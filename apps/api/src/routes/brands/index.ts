@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Prisma, PrismaClient } from "../../../generated/prisma/client.js";
 import multipart from "@fastify/multipart";
 import { randomUUID } from "crypto";
 import { createBrandSchema, updateBrandSchema } from "@martly/shared/schemas";
@@ -7,7 +8,7 @@ import { authenticate, authenticateOptional } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
 import { Permission, ownBrandStoreId } from "@martly/shared/constants";
 import type { JwtUser } from "../../types/jwt.js";
-import { brandVisibility, uniqueBrandSlug } from "../../services/brands.js";
+import { brandVisibility, rankBrandMatches, uniqueBrandSlug } from "../../services/brands.js";
 import { cleanLogo } from "../../services/brand-logo.js";
 import { putObject } from "../../services/media.js";
 import { brandSpotlight } from "../../services/brand-spotlight.js";
@@ -60,6 +61,18 @@ const SEGMENTS: Record<BrandSegment, () => Record<string, unknown>> = {
 
 const isSegment = (value: string): value is BrandSegment => Object.hasOwn(SEGMENTS, value);
 
+const BRAND_LIST_INCLUDE = { _count: { select: { products: true } } } as const;
+
+/** One page of the visible brands matching a search, in match order, with the total match count */
+async function rankedBrandPage(prisma: PrismaClient, where: Prisma.BrandWhereInput, q: string, skip: number, take: number) {
+  const ranked = await rankBrandMatches(prisma, q);
+  const visible = new Set((await prisma.brand.findMany({ where: { AND: [where, { id: { in: ranked } }] }, select: { id: true } })).map((b) => b.id));
+  const pageIds = ranked.filter((id) => visible.has(id)).slice(skip, skip + take);
+  const rows = await prisma.brand.findMany({ where: { id: { in: pageIds } }, include: BRAND_LIST_INCLUDE });
+  const byId = new Map(rows.map((b) => [b.id, b]));
+  return [pageIds.flatMap((id) => byId.get(id) ?? []), visible.size] as const;
+}
+
 export async function brandRoutes(app: FastifyInstance) {
   await app.register(multipart, { limits: { fileSize: 5 * 1024 * 1024 } });
   // List brands (master brands plus the caller's organization's own)
@@ -70,26 +83,16 @@ export async function brandRoutes(app: FastifyInstance) {
     const skip = (Number(page) - 1) * Number(pageSize);
 
     if (segment !== undefined && !isSegment(segment)) return reply.badRequest("Unknown brand segment");
-    const where: Record<string, unknown> = {
+    const where: Prisma.BrandWhereInput = {
       AND: [brandVisibility(request.user), segment === undefined ? {} : SEGMENTS[segment]()],
     };
-    if (q) {
-      where.OR = [
-        { name: { contains: q, mode: "insensitive" } },
-        { slug: { contains: q, mode: "insensitive" } },
-      ];
-    }
-
-    const [brands, total] = await Promise.all([
-      app.prisma.brand.findMany({
-        where,
-        skip,
-        take: Number(pageSize),
-        orderBy: { name: "asc" },
-        include: { _count: { select: { products: true } } },
-      }),
-      app.prisma.brand.count({ where }),
-    ]);
+    // A search ranks best matches first (typos included); a plain list stays alphabetical
+    const [brands, total] = q
+      ? await rankedBrandPage(app.prisma, where, q, skip, Number(pageSize))
+      : await Promise.all([
+          app.prisma.brand.findMany({ where, skip, take: Number(pageSize), orderBy: { name: "asc" }, include: BRAND_LIST_INCLUDE }),
+          app.prisma.brand.count({ where }),
+        ]);
 
     const response: PaginatedResponse<(typeof brands)[0]> = {
       success: true,

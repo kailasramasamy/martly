@@ -46,3 +46,26 @@ export function storeBrands(prisma: PrismaClient, storeId: string, limit: number
     ORDER BY (b.theme_color IS NOT NULL) DESC, "productCount" DESC, b.name ASC
     LIMIT ${limit}`;
 }
+
+// How closely a typed query must match some stretch of a brand name ("kangro" → Kangaro, "surf exel" → Surf Excel)
+const MIN_WORD_SIMILARITY = 0.5;
+
+/** Ids of brands matching a search, best first: exact name, name prefix, name or slug containing it, then close spellings */
+export async function rankBrandMatches(prisma: PrismaClient, q: string): Promise<string[]> {
+  const term = q.trim().toLowerCase();
+  if (!term) return [];
+  const escaped = term.replace(/[%_\\]/g, "\\$&");
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM (
+      SELECT id, name, CASE
+          WHEN lower(name) = ${term} THEN 0
+          WHEN lower(name) LIKE ${`${escaped}%`} THEN 1
+          WHEN lower(name) LIKE ${`%${escaped}%`} OR slug LIKE ${`%${escaped}%`} THEN 2
+          ELSE 3 END AS tier,
+        word_similarity(${term}, lower(name)) AS sim
+      FROM brands
+    ) b
+    WHERE tier < 3 OR sim >= ${MIN_WORD_SIMILARITY}
+    ORDER BY tier, sim DESC, name`;
+  return rows.map((r) => r.id);
+}
