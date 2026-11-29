@@ -17,7 +17,7 @@ import {
 
 import { FOOD_TYPE_CONFIG, PRODUCT_TYPE_CONFIG, STORAGE_TYPE_CONFIG } from "../../constants/tag-colors";
 import { sectionTitle } from "../../theme";
-import { ReadableSection } from "../../components/ReadableSection";
+import { READABLE_MAX_WIDTH, ReadableSection } from "../../components/ReadableSection";
 import { OwnerPickCard } from "./owner-pick";
 import { DraftBanner } from "./draft-banner";
 import { ProductImages } from "./product-images";
@@ -118,11 +118,11 @@ export const ProductShow = () => {
 
   return (
     <Show canEdit={canEdit} canDelete={canEdit}>
-      <ReadableSection>
+      <ReadableSection style={{ maxWidth: READABLE_MAX_WIDTH + 440 }}>
         {record.isDraft && <DraftBanner productId={String(record.id)} canLaunch={canEdit} onLaunched={() => void query.refetch()} />}
         <Row gutter={[16, 16]}>
           {/* Left column: details */}
-          <Col xs={24} lg={record.imageUrl || record.images?.length > 0 ? 16 : 24}>
+          <Col xs={24} lg={record.imageUrl || record.images?.length > 0 ? 14 : 24}>
             <Card title={sectionTitle(<InfoCircleOutlined />, "Basic Information")} size="small" style={{ marginBottom: 16 }}>
               <Descriptions column={{ xs: 1, sm: 2 }} size="small" bordered>
                 <Descriptions.Item label="Name">{record.name}</Descriptions.Item>
@@ -186,7 +186,7 @@ export const ProductShow = () => {
 
           {/* Right column: images */}
           {(record.imageUrl || record.images?.length > 0) && (
-            <Col xs={24} lg={8}>
+            <Col xs={24} lg={10}>
               <Card
                 title={sectionTitle(<PictureOutlined />, "Images")}
                 size="small"

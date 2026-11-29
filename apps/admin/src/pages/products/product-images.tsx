@@ -21,7 +21,7 @@ const Photo = ({ url, isMain, draggable }: { url: string; isMain: boolean; dragg
         cursor: draggable ? "grab" : undefined,
       }}
     >
-      <Image width={100} height={100} style={{ borderRadius: 6, objectFit: "contain", background: "#f5f5f5" }} src={url} />
+      <Image width="100%" style={{ aspectRatio: "1", borderRadius: 6, objectFit: "contain", background: "#f5f5f5" }} src={url} />
       {isMain && <Tag color="#0d9488" style={{ position: "absolute", top: 4, left: 4, margin: 0 }}>Main</Tag>}
     </div>
   );
@@ -58,7 +58,7 @@ export const ProductImages = ({ productId, images, canEdit, onSaved }: {
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={order} strategy={rectSortingStrategy}>
         <Image.PreviewGroup>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
             {order.map((url, i) => <Photo key={url} url={url} isMain={i === 0} draggable={draggable} />)}
           </div>
         </Image.PreviewGroup>
