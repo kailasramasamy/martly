@@ -14,7 +14,7 @@ import {
 } from "@ant-design/icons";
 
 import { ORDER_STATUS_CONFIG, PAYMENT_STATUS_CONFIG, FULFILLMENT_TYPE_CONFIG, RETURN_REQUEST_STATUS_CONFIG } from "../../constants/tag-colors";
-import { canUndoDelivery, permittedNextStatuses } from "@martly/shared/order-flow";
+import { awaitingPayment, canUndoDelivery, permittedNextStatuses } from "@martly/shared/order-flow";
 import { hasPermission } from "@martly/shared/permissions";
 import { CANCEL_ORDER, ReasonConfirmButton, UNDO_DELIVERY } from "../../components/ReasonConfirmButton";
 import { ConfirmFinalStep } from "../../components/ConfirmFinalStep";
@@ -72,8 +72,14 @@ export const OrderShow = () => {
   const canDispatch = identity?.role === "SUPER_ADMIN" || hasPermission(identity?.permissions, "ORDERS_DISPATCH");
   // Sent out before riders were required: still on the road with nobody assigned
   const riderless = canDispatch && record.status === "OUT_FOR_DELIVERY" && !record.deliveryTripId;
+  // Confirming an unpaid online order asks Razorpay whether the payment came in, and confirms it only if it did
   const forwardLabel = forwardTransition === "OUT_FOR_DELIVERY"
     ? "Send out with rider"
+    : forwardTransition === "CONFIRMED" && awaitingPayment({
+      status: record.status, paymentMethod: record.paymentMethod, paymentStatus: record.paymentStatus,
+      totalAmount: record.totalAmount, isSubscriptionOrder: record.isSubscriptionOrder,
+    })
+    ? "Check payment"
     : forwardTransition && ((isPickup && NEXT_ACTION[forwardTransition]?.pickupLabel) || NEXT_ACTION[forwardTransition]?.label);
 
   const handleStatusChange = async (newStatus: string, note?: string) => {
@@ -190,7 +196,7 @@ export const OrderShow = () => {
           )}
 
           {/* Payment Status Actions */}
-          {canSetPayment && record.paymentStatus !== "REFUNDED" && (
+          {canSetPayment && record.paymentStatus !== "REFUNDED" && record.paymentMethod === "COD" && (
             <Col xs={24}>
               <Card size="small">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>

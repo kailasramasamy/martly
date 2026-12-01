@@ -24,7 +24,7 @@ import { pendingPickups } from "../../services/returns/pickups.js";
 import { notifyReplacementRefunds } from "../../services/notify/return-alerts.js";
 import { formatVariantUnit } from "../../services/units.js";
 import { isRazorpayConfigured, getRazorpayKeyId, isUpiS2SEnabled } from "../../services/payment.js";
-import { prepareOrderPayment, verifyOrderPayment } from "../../services/order-payment.js";
+import { pollOrderPayment, prepareOrderPayment, verifyOrderPayment } from "../../services/order-payment.js";
 import { upiPaymentRoutes } from "./upi-payment.js";
 import { reorderRoutes } from "./reorder.js";
 import { broadcastOrderUpdate } from "../../services/order-broadcast.js";
@@ -34,7 +34,7 @@ import { notifyOrderPlaced, notifySlotFullIfNeeded } from "../../services/notify
 import { applyCancelRefunds, cancelOrder, notifyOrderCancelled } from "../../services/order-cancel.js";
 import { deliveryFeeAfterWaivers, priceLine } from "../../services/line-pricing.js";
 import { claimSlotPlace, claimStatus, lockCoupon, lockLoyaltyPoints, lockWalletBalance, releaseCoupon, toPaise } from "../../services/order-guards.js";
-import { DELIVERY_TRANSITIONS, PICKUP_TRANSITIONS } from "@martly/shared/order-flow";
+import { DELIVERY_TRANSITIONS, PICKUP_TRANSITIONS, awaitingPayment } from "@martly/shared/order-flow";
 import { OrderStatus, Permission } from "@martly/shared/constants";
 import { recordMonthlyListOrder } from "../../services/monthly-list/index.js";
 import { idempotencyKeyOf, isIdempotencyConflict, replayAfterConflict, replayPlacedOrder } from "../../services/order-idempotency.js";
@@ -60,6 +60,13 @@ function canViewOrders(user: { role: string; permissions?: readonly string[] }):
 }
 
 export async function orderRoutes(app: FastifyInstance) {
+  /** Whether Razorpay holds a captured payment the order never heard about; an unreachable Razorpay counts as no */
+  const paidMeanwhile = (orderId: string) => pollOrderPayment(app, orderId).then((status) => status === "PAID", (err: { statusCode?: number }) => {
+    if (typeof err.statusCode !== "number") throw err;
+    app.log.warn(err, `Payment re-check for order ${orderId} failed`);
+    return false;
+  });
+
   /** A cancelled stop left a gap in its trip: put the rest back in road order (in the background, best effort) */
   const reorderTripAfterCancel = (tripId: string | null) => {
     if (!tripId) return;
@@ -192,7 +199,7 @@ export async function orderRoutes(app: FastifyInstance) {
   // Create order (authenticated) — reserve stock + create order in one transaction
   app.post("/", { preHandler: [authenticate, replayPlacedOrder(app.prisma)] }, async (request, reply) => {
     const body = createOrderSchema.parse(request.body);
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const fulfillmentType = body.fulfillmentType ?? "DELIVERY";
     const isPickup = fulfillmentType === "PICKUP";
 
@@ -499,7 +506,8 @@ export async function orderRoutes(app: FastifyInstance) {
         }
 
         const remainingAmount = remainingAfterWallet;
-        const walletFullyCovered = remainingAmount === 0 && (walletDeduction > 0 || loyaltyDeduction > 0 || credit.amount > 0);
+        // Nothing left to pay, whether wallet, points, credit or a coupon covered it, so there is no payment to wait for
+        const walletFullyCovered = remainingAmount === 0;
 
         // Determine initial payment status
         let paymentStatus: "PENDING" | "PAID" = "PENDING";
@@ -546,7 +554,7 @@ export async function orderRoutes(app: FastifyInstance) {
               create: walletFullyCovered
                 ? [
                     { status: "PENDING" },
-                    { status: "CONFIRMED", note: "Fully paid via wallet" },
+                    { status: "CONFIRMED", note: "Nothing left to pay" },
                   ]
                 : { status: "PENDING" },
             },
@@ -696,11 +704,18 @@ export async function orderRoutes(app: FastifyInstance) {
           statusCode: 400,
         });
       }
+      if (body.status !== "CANCELLED" && awaitingPayment(existing)) {
+        // The payment may have come in without reaching us (app closed before verify, webhook missed), so ask Razorpay first
+        if (await paidMeanwhile(existing.id)) {
+          return { success: true, data: await app.prisma.order.findUniqueOrThrow({ where: { id: existing.id }, include: { items: true } }) };
+        }
+        return reply.badRequest("This order is waiting for the customer's online payment. It can only be cancelled until it's paid.");
+      }
       // Orders go out on a trip, so every one on the road has a rider
       if (body.status === "OUT_FOR_DELIVERY") {
         return reply.badRequest("Assign a rider to send this order out");
       }
-      const denied = await transitionDenial(app.prisma, request.user, existing, body.status);
+      const denied = await transitionDenial(app.prisma, getOrgUser(request), existing, body.status);
       if (denied) return reply.forbidden(denied);
 
       const stockItems = existing.items.map((i) => ({
@@ -715,7 +730,7 @@ export async function orderRoutes(app: FastifyInstance) {
           await releaseCoupon(tx, existing);
           await releaseCredits(tx, existing.id);
         }
-        const refusal = body.status === "DELIVERED" ? await deliverWithRefusals(tx, existing, body.refused ?? [], request.user.sub) : null;
+        const refusal = body.status === "DELIVERED" ? await deliverWithRefusals(tx, existing, body.refused ?? [], getOrgUser(request).sub) : null;
         const updateData: Record<string, unknown> = { status: body.status };
         if (refusal?.refusedAmount) updateData.refusedAmount = refusal.refusedAmount;
 
@@ -908,7 +923,7 @@ export async function orderRoutes(app: FastifyInstance) {
       const { referralCompleted, referralReferrerId, referralReferrerReward, referralRefereeReward } = txResult;
 
       if (txResult.refunds) {
-        notifyOrderCancelled(app, existing, { by: "store", reason: body.note, refunds: txResult.refunds, actorId: request.user.sub });
+        notifyOrderCancelled(app, existing, { by: "store", reason: body.note, refunds: txResult.refunds, actorId: getOrgUser(request).sub });
         reorderTripAfterCancel(existing.deliveryTripId);
       } else {
         sendOrderStatusNotification(app.fcm, app.prisma, order.id, body.status);
@@ -944,8 +959,9 @@ export async function orderRoutes(app: FastifyInstance) {
         }
       }
 
-      // Auto-complete delivery trip when last order is delivered
-      if (body.status === "DELIVERED" && existing.deliveryTripId) await stopFinished(app.prisma, app.fcm, existing.deliveryTripId);
+      // Auto-complete the delivery trip once its last stop is delivered, or cancelled while out on the road
+      const stopEnded = body.status === "DELIVERED" || (body.status === "CANCELLED" && existing.status === "OUT_FOR_DELIVERY");
+      if (stopEnded && existing.deliveryTripId) await stopFinished(app.prisma, app.fcm, existing.deliveryTripId);
 
       const response: ApiResponse<typeof order> = { success: true, data: order };
       return response;
@@ -965,6 +981,12 @@ export async function orderRoutes(app: FastifyInstance) {
 
       if (!(await verifyStoreOrgAccess(request, app.prisma, existing.storeId))) {
         return reply.forbidden("Access denied");
+      }
+
+      // Online payments are settled by Razorpay. A hand-set status would make a cancel refund money that never came in,
+      // skip a refund that's owed, or hide a late payment from its automatic refund. Cash orders move no online money.
+      if (existing.paymentMethod === "ONLINE") {
+        return reply.badRequest("An online order's payment status is set by Razorpay and can't be changed by hand");
       }
 
       if (existing.paymentStatus === "REFUNDED") {
@@ -1053,7 +1075,7 @@ export async function orderRoutes(app: FastifyInstance) {
         });
       }
 
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       const { rpOrderId, amountInPaise, customerId } = await prepareOrderPayment(app, request.params.id, user.sub);
 
       const response: ApiResponse<{
@@ -1088,7 +1110,7 @@ export async function orderRoutes(app: FastifyInstance) {
       const order = await app.prisma.order.findUnique({ where: { id: request.params.id } });
       if (!order) return reply.notFound("Order not found");
 
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       if (order.userId !== user.sub) return reply.forbidden("Access denied");
 
       const updated = await verifyOrderPayment(app, order.id, body);
@@ -1266,7 +1288,7 @@ export async function orderRoutes(app: FastifyInstance) {
     { preHandler: [authenticate] },
     async (request, reply) => {
       const body = bulkUpdateOrderStatusSchema.parse(request.body);
-      const denied = await transitionDenial(app.prisma, request.user, { deliveryTripId: null }, body.status);
+      const denied = await transitionDenial(app.prisma, getOrgUser(request), { deliveryTripId: null }, body.status);
       if (denied) return reply.forbidden(denied);
 
       const orders = await app.prisma.order.findMany({
@@ -1300,6 +1322,10 @@ export async function orderRoutes(app: FastifyInstance) {
           errors.push({ orderId, reason: `Cannot transition from ${order.status} to ${body.status}` });
           continue;
         }
+        if (awaitingPayment(order)) {
+          errors.push({ orderId, reason: "Waiting for the customer's online payment" });
+          continue;
+        }
         validOrders.push(order);
       }
 
@@ -1311,29 +1337,28 @@ export async function orderRoutes(app: FastifyInstance) {
         return response;
       }
 
-      // Process valid orders in a transaction
-      await app.prisma.$transaction(async (tx) => {
-        for (const order of validOrders) {
-          await tx.order.update({
-            where: { id: order.id },
-            data: { status: body.status },
-          });
-
-          await tx.orderStatusLog.create({
-            data: { orderId: order.id, status: body.status, note: "Bulk status update" },
-          });
-        }
-      });
-
-      // Broadcast and tell each customer, outside the transaction
+      // Each order moves only from the status it was read in: a cancel or payment that landed meanwhile wins
+      const updated: typeof validOrders = [];
       for (const order of validOrders) {
+        const moved = await app.prisma.$transaction(async (tx) => {
+          await claimStatus(tx, order.id, order, body.status);
+          await tx.orderStatusLog.create({ data: { orderId: order.id, status: body.status, note: "Bulk status update" } });
+        }).then(() => true, (err: unknown) => {
+          if ((err as { statusCode?: number }).statusCode !== 409) throw err;
+          return false;
+        });
+        if (!moved) {
+          errors.push({ orderId: order.id, reason: "Changed by someone else just now" });
+          continue;
+        }
+        updated.push(order);
         broadcastOrderUpdate(app.prisma, order.id, body.status);
         sendOrderStatusNotification(app.fcm, app.prisma, order.id, body.status);
       }
 
       const response: ApiResponse<{ updated: number; skipped: number; errors: typeof errors }> = {
         success: true,
-        data: { updated: validOrders.length, skipped: errors.length, errors },
+        data: { updated: updated.length, skipped: errors.length, errors },
       };
       return response;
     },
@@ -1344,7 +1369,7 @@ export async function orderRoutes(app: FastifyInstance) {
     "/payment-preferences",
     { preHandler: [authenticate] },
     async (request) => {
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       const dbUser = await app.prisma.user.findUniqueOrThrow({
         where: { id: user.sub },
         select: { preferredPaymentMethod: true, lastUpiVpa: true, razorpayCustomerId: true },
@@ -1370,7 +1395,7 @@ export async function orderRoutes(app: FastifyInstance) {
     "/payment-preferences",
     { preHandler: [authenticate] },
     async (request) => {
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       const body = request.body as { preferredPaymentMethod?: string; lastUpiVpa?: string };
 
       const data: Record<string, string> = {};

@@ -47,7 +47,7 @@ export default function ManageOrderDetailScreen() {
       {order && (
         <OrderDetailBody
           order={order}
-          canEdit={canPay}
+          canEdit={canPay && order.paymentMethod === "COD"}
           running={detail.running}
           onMarkPaid={() => detail.setPaymentStatus("PAID", "")}
           onChangePayment={() => setPaymentSheet(true)}

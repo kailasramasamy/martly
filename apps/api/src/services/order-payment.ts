@@ -29,6 +29,11 @@ export async function prepareOrderPayment(app: FastifyInstance, orderId: string,
   if (order.userId !== userId) throw httpError("Access denied", 403);
   if (order.paymentStatus === "PAID") throw httpError("Order is already paid", 400);
   if (order.status === "CANCELLED") throw httpError("This order was cancelled because payment wasn't completed in time", 400);
+  // Once a cash order is with the rider, the rider collects it: an online payment then would be counted twice
+  const handedOver = order.status === "OUT_FOR_DELIVERY" || order.status === "DELIVERED" || (order.fulfillmentType === "PICKUP" && order.status === "READY");
+  if (order.paymentMethod === "COD" && handedOver) {
+    throw httpError("This order is already on its way. Please pay the delivery partner.", 400);
+  }
 
   const chargeAmount = onlineCharge(order);
   if (chargeAmount <= 0) throw httpError("Order is fully covered by wallet and points", 400);
@@ -104,6 +109,7 @@ export async function pollOrderPayment(app: FastifyInstance, orderId: string): P
 /** Marks an order paid and auto-confirms it; safe to call repeatedly (checkout verify, status poll and webhook race) */
 export async function settleOrderPayment(app: FastifyInstance, orderId: string, paymentId: string) {
   const order = await app.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+  if (order.paymentMethod === "COD" && order.paymentStatus === "PAID") return refundCashPaidOrder(app, order, paymentId);
   if (order.paymentStatus === "PAID" || order.paymentStatus === "REFUNDED") return order;
   if (order.status === "CANCELLED") return refundLatePayment(app, order, paymentId);
 
@@ -115,6 +121,8 @@ export async function settleOrderPayment(app: FastifyInstance, orderId: string, 
       data: {
         paymentStatus: "PAID",
         razorpayPaymentId: paymentId,
+        // A cash-on-delivery order paid online is an online order now, so a cancel refunds the payment
+        paymentMethod: "ONLINE",
         // Auto-confirm on successful payment
         ...(order.status === "PENDING" ? { status: "CONFIRMED" } : {}),
       },
@@ -138,11 +146,22 @@ export async function settleOrderPayment(app: FastifyInstance, orderId: string, 
     sendOrderStatusNotification(app.fcm, app.prisma, order.id, "CONFIRMED", { paidAmount: onlineCharge(order) });
   }
   broadcastOrderUpdate(app.prisma, order.id, updated.status);
-  notifyStaffOfNewOrder(app.fcm, app.prisma, order.id);
+  // Staff heard about a cash order when it was placed; an online one reaches them once it's paid
+  if (order.paymentMethod === "ONLINE") notifyStaffOfNewOrder(app.fcm, app.prisma, order.id);
   return updated;
 }
 
 type PaidOrder = Payable & { id: string; userId: string; storeId: string };
+
+/**
+ * An online payment for a cash order whose cash was already collected (the customer paid both ways): refund the online
+ * one, once. Claiming the payment id on the order first makes repeat settles (verify, poll, webhook) do nothing.
+ */
+async function refundCashPaidOrder(app: FastifyInstance, order: PaidOrder, paymentId: string) {
+  const { count } = await app.prisma.order.updateMany({ where: { id: order.id, razorpayPaymentId: null }, data: { razorpayPaymentId: paymentId } });
+  if (count > 0) await refundAndTell(app, order, paymentId, "was already paid in cash");
+  return app.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+}
 
 /**
  * Money arrived for an order that was already cancelled (customer paid in a stale checkout, or the
@@ -154,28 +173,36 @@ async function refundLatePayment(app: FastifyInstance, order: PaidOrder, payment
     data: { paymentStatus: "PAID", razorpayPaymentId: paymentId },
   });
   if (count === 0) return app.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+  const refunded = await refundAndTell(app, order, paymentId, "was already cancelled");
+  if (refunded) await app.prisma.order.update({ where: { id: order.id }, data: { paymentStatus: "REFUNDED" } });
+  return app.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+}
 
+/**
+ * Refunds a payment the order doesn't need (`why` it isn't needed, e.g. "was already cancelled"), tells the customer,
+ * and tells finance, who refund it by hand in Razorpay if the automatic refund failed. Whether the refund went through.
+ */
+async function refundAndTell(app: FastifyInstance, order: PaidOrder, paymentId: string, why: string): Promise<boolean> {
   const ref = formatOrderRef(order.id);
   const amount = formatINR(onlineCharge(order));
   const refunded = await refundRazorpayPayment(paymentId).then(() => true, (err: unknown) => {
-    app.log.error(err, `Refund of late payment ${paymentId} for cancelled order ${order.id} failed`);
+    app.log.error(err, `Refund of payment ${paymentId} for order ${order.id} (${why}) failed`);
     return false;
   });
   if (refunded) {
-    await app.prisma.order.update({ where: { id: order.id }, data: { paymentStatus: "REFUNDED" } });
     sendNotification(app.fcm, app.prisma, {
       userId: order.userId, type: "PAYMENT", title: "Payment refunded",
-      body: `Order ${ref} was already cancelled, so your payment of ${amount} is being refunded to your original payment method.`,
+      body: `Order ${ref} ${why}, so your payment of ${amount} is being refunded to your original payment method.`,
       data: { screen: "order", orderId: order.id },
     });
   }
   notifyStaff(app.fcm, app.prisma, order.storeId, { permissions: ["FINANCE_MANAGE"], escalation: true }, {
     type: "STAFF_ORDER",
-    title: refunded ? "Payment refunded on cancelled order" : "Refund needed on cancelled order",
+    title: refunded ? "Extra payment refunded" : "Refund needed",
     body: refunded
-      ? `${amount} arrived for cancelled order ${ref} and was refunded automatically.`
-      : `${amount} arrived for cancelled order ${ref}. The automatic refund failed — refund payment ${paymentId} in Razorpay.`,
+      ? `${amount} arrived for order ${ref}, which ${why}. It was refunded automatically.`
+      : `${amount} arrived for order ${ref}, which ${why}. The automatic refund failed — refund payment ${paymentId} in Razorpay.`,
     data: { screen: "manage-order", orderId: order.id },
   });
-  return app.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+  return refunded;
 }

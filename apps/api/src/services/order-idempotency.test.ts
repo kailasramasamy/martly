@@ -73,6 +73,17 @@ test("an order paid entirely by wallet and points replays as fully covered", () 
   assert.equal(data.razorpayAmount, 0);
 });
 
+test("an order credit or a coupon brought to nothing replays as fully covered, like the first answer", () => {
+  const { data } = placedOrderResponse({ ...placed, totalAmount: new Prisma.Decimal("0"), walletAmountUsed: null, loyaltyPointsUsed: null } as never);
+  assert.equal(data.walletFullyCovered, true);
+  assert.equal(data.razorpayAmount, 0);
+});
+
+test("paise left over from wallet and points don't stop an order counting as fully covered", () => {
+  const { data } = placedOrderResponse({ ...placed, totalAmount: new Prisma.Decimal("0.3"), walletAmountUsed: new Prisma.Decimal("0.1"), loyaltyPointsUsed: 0.2 } as never);
+  assert.equal(data.walletFullyCovered, true);
+});
+
 test("a key this user already placed an order with returns that order without placing another", async () => {
   const asked: unknown[] = [];
   const { reply, sent } = fakeReply();

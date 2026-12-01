@@ -4,7 +4,7 @@ import { Permission } from "@martly/shared/constants";
 import type { ApiResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
-import { verifyStoreOrgAccess } from "../../middleware/org-scope.js";
+import { verifyStoreOrgAccess, getOrgUser } from "../../middleware/org-scope.js";
 import { undoDelivery, undoDenial } from "../../services/order-undo.js";
 import { broadcastOrderUpdate } from "../../services/order-broadcast.js";
 import { sendNotification } from "../../services/notification.js";
@@ -25,7 +25,7 @@ export async function undoDeliveryRoutes(app: FastifyInstance) {
       const denied = await undoDenial(app.prisma, order);
       if (denied) return reply.conflict(denied);
 
-      const status = await app.prisma.$transaction((tx) => undoDelivery(tx, order, { userId: request.user.sub, reason }));
+      const status = await app.prisma.$transaction((tx) => undoDelivery(tx, order, { userId: getOrgUser(request).sub, reason }));
 
       broadcastOrderUpdate(app.prisma, order.id, status);
       sendNotification(app.fcm, app.prisma, {

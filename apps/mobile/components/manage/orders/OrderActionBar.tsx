@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { awaitingPayment } from "@martly/shared/order-flow";
 import { Button } from "../ui/Button";
 import { useAuth } from "../../../lib/auth-context";
 import { actionColor, actionLabel, canCancel, forwardStatus } from "./order-flow";
@@ -19,7 +20,8 @@ export function OrderActionBar({ order, running, onAdvance, onCancel }: OrderAct
       {canCancel(order, user) && <Button label="Cancel" variant="danger" icon="close-circle-outline" onPress={onCancel} disabled={running} style={styles.cancel} />}
       {next && (
         <Button
-          label={actionLabel(next, order.fulfillmentType)}
+          // Confirming an unpaid online order asks Razorpay whether the payment came in, and confirms it only if it did
+          label={next === "CONFIRMED" && awaitingPayment(order) ? "Check payment" : actionLabel(next, order.fulfillmentType)}
           onPress={() => onAdvance(next)}
           loading={running}
           style={{ ...styles.primary, backgroundColor: actionColor(next), borderColor: actionColor(next) }}

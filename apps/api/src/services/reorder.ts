@@ -80,12 +80,18 @@ function predict(g: PurchaseGroup, now: Date): ReorderPrediction {
 }
 
 /**
- * Reorder predictions from a customer's delivered/confirmed orders at a store,
+ * Reorder predictions from a customer's orders at a store (all but cancelled ones, so an order on its way counts),
  * most-needed first. predictedNeed = days since last order / average interval.
  */
 export async function predictReorders(prisma: PrismaClient, userId: string, storeId: string): Promise<ReorderPrediction[]> {
   const orderItems = await prisma.orderItem.findMany({
-    where: { order: { userId, storeId, status: { in: ["DELIVERED", "CONFIRMED"] } } },
+    where: {
+      order: {
+        userId, storeId, status: { not: "CANCELLED" },
+        // An unpaid online checkout isn't a purchase yet: abandoned ones would count twice with their retry
+        NOT: { status: "PENDING", paymentMethod: "ONLINE", paymentStatus: { in: ["PENDING", "FAILED"] } },
+      },
+    },
     select: {
       productId: true, variantId: true, storeProductId: true, quantity: true,
       order: { select: { createdAt: true } }, product: { select: { subcategory: { select: { restockable: true } } } },

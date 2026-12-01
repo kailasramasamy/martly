@@ -54,7 +54,8 @@ async function moveLoyalty(tx: Tx, order: CancellableOrder, organizationId: stri
 /** Refunds what the customer paid to their wallet and reverses loyalty points; runs inside the cancel transaction */
 export async function applyCancelRefunds(tx: Tx, order: CancellableOrder, opts: { reverseEarned: boolean }): Promise<CancelRefunds> {
   const ref = formatOrderRef(order.id);
-  const paymentRefunded = order.paymentMethod === "ONLINE" && order.paymentStatus === "PAID";
+  // An order a coupon brought to ₹0 is PAID with nothing paid, so there is no payment to refund
+  const paymentRefunded = order.paymentMethod === "ONLINE" && order.paymentStatus === "PAID" && Number(order.totalAmount) > 0;
   // Points come back as points below, so the wallet gets back only what was paid in money
   const refundAmount = paymentRefunded ? Number(order.totalAmount) - (order.loyaltyPointsUsed ?? 0) : Number(order.walletAmountUsed ?? 0);
   const store = await tx.store.findUniqueOrThrow({ where: { id: order.storeId }, select: { organizationId: true } });

@@ -3,6 +3,7 @@ import type { ApiResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
 import { createUpiIntentPayment, isUpiS2SEnabled } from "../../services/payment.js";
 import { pollOrderPayment, prepareOrderPayment } from "../../services/order-payment.js";
+import { getOrgUser } from "../../middleware/org-scope.js";
 
 /** UPI-intent checkout: our server starts the payment, the app opens the UPI app and then polls for the result */
 export async function upiPaymentRoutes(app: FastifyInstance) {
@@ -11,7 +12,7 @@ export async function upiPaymentRoutes(app: FastifyInstance) {
     { preHandler: [authenticate] },
     async (request, reply) => {
       if (!isUpiS2SEnabled()) return reply.badRequest("UPI intent payments are not enabled");
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       const { rpOrderId, amountInPaise, customerId } = await prepareOrderPayment(app, request.params.id, user.sub);
       const customer = await app.prisma.user.findUniqueOrThrow({
         where: { id: user.sub },
@@ -43,7 +44,7 @@ export async function upiPaymentRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const order = await app.prisma.order.findUnique({ where: { id: request.params.id } });
       if (!order) return reply.notFound("Order not found");
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       if (order.userId !== user.sub) return reply.forbidden("Access denied");
 
       let paymentStatus: string = order.paymentStatus;

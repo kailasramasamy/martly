@@ -1,7 +1,10 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "../../generated/prisma/index.js";
 import type { ApiResponse } from "@martly/shared/types";
+import { onlineCharge } from "@martly/shared/order-flow";
 import { formatVariantUnit } from "./units.js";
+import { toPaise } from "./order-guards.js";
+import { getOrgUser } from "../middleware/org-scope.js";
 
 /**
  * Checkout idempotency: the app sends one Idempotency-Key per checkout attempt and reuses it when it retries (a timeout,
@@ -43,11 +46,11 @@ type KeyedOrder = NonNullable<Awaited<ReturnType<typeof findKeyedOrder>>>;
 export function placedOrderResponse(order: KeyedOrder) {
   const walletAmountUsed = Number(order.walletAmountUsed ?? 0);
   const loyaltyPointsUsed = order.loyaltyPointsUsed ?? 0;
-  const remainingAmount = Number(order.totalAmount) - walletAmountUsed - loyaltyPointsUsed;
+  const remainingAmount = toPaise(onlineCharge(order));
   const data = {
     ...order,
     items: order.items.map((item) => ({ ...item, variant: formatVariantUnit(item.variant) })),
-    walletFullyCovered: remainingAmount === 0 && (walletAmountUsed > 0 || loyaltyPointsUsed > 0),
+    walletFullyCovered: remainingAmount === 0,
     walletAmountUsed,
     loyaltyPointsUsed,
     razorpayAmount: Math.round(remainingAmount * 100),
@@ -61,7 +64,7 @@ export function replayPlacedOrder(prisma: OrderReader) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const key = idempotencyKeyOf(request);
     if (!key) return;
-    const order = await findKeyedOrder(prisma, (request.user as { sub: string }).sub, key);
+    const order = await findKeyedOrder(prisma, getOrgUser(request).sub, key);
     if (order) return reply.send(placedOrderResponse(order));
   };
 }
@@ -69,7 +72,7 @@ export function replayPlacedOrder(prisma: OrderReader) {
 /** After an idempotency conflict: answers with the order the request that won the race placed */
 export async function replayAfterConflict(prisma: OrderReader, request: FastifyRequest, reply: FastifyReply) {
   const key = idempotencyKeyOf(request)!;
-  const order = await findKeyedOrder(prisma, (request.user as { sub: string }).sub, key);
+  const order = await findKeyedOrder(prisma, getOrgUser(request).sub, key);
   if (!order) return reply.conflict("This order is still being placed; try again in a moment");
   return reply.send(placedOrderResponse(order));
 }

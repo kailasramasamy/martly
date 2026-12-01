@@ -1,0 +1,146 @@
+# Full-repo code review plan
+
+The repo had never been through a code review before 2026-12-01. This plan works through it in small chunks, riskiest code
+first. From 2026-12-01, every change is also reviewed with `/code-review` before it's committed.
+
+**Size:** about 2,300 TypeScript files and 216K lines.
+
+| Area | Lines |
+|---|---|
+| API (`apps/api/src`) | 46K |
+| Admin | 39K |
+| Mobile | 96K, of which 35K is the Manage persona |
+| Website | 6K |
+| Shared package | 7K |
+| Prisma and scripts | 20K |
+| Rider app | 3K |
+
+## How each chunk runs
+
+1. Run `/code-review <level> <paths>` with the chunk's paths. Use `high` for money, orders, access and prod-data code, and
+   `medium` for the rest. Don't pass `--fix` on the first run.
+2. Go through the findings together. For each one, decide:
+   - **fix now**
+   - **later**: add it to the backlog below
+   - **not a problem**: note why, so the next review doesn't raise it again
+3. Fix the "fix now" findings, run `/code-review` on the fix, then commit. One commit per chunk, `fix(review): <chunk>`.
+4. Deploy API and admin fixes. Mobile fixes wait for the next app build. Update the chunk's status and finding counts here.
+
+Rules for every chunk:
+- **Stay inside the chunk.** A finding that leads into another chunk goes in the backlog, not into this chunk's fix.
+- **Behaviour changes need the user's OK** before fixing: pricing, permissions, anything customers see. Plain bugs can just be fixed.
+- **Test what you fix:**
+  - API fixes: run `npx tsx --test 'src/**/*.test.ts'` plus a check of the changed endpoint on the local DB.
+  - App fixes: run the typecheck.
+
+Status values: `todo` · `reviewing` · `fixing` · `done`. "Findings" is written as found / fixed / deferred.
+
+## Phase 1: money and orders (API, `high`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 1.1 | Orders | `apps/api/src/routes/orders/`, `services/order-*.ts`, `services/returns/`, `services/reorder.ts`, `services/cart-review.ts`, `services/cart-transfer.ts` | 3.2K | done (2026-12-01) | 10 / 9 / 1; the fix reviews found 9 more, fixed or backlogged |
+| 1.2 | Payments and wallet | `services/payment.ts`, `services/wallet-recharge.ts`, `services/membership-purchase.ts`, `routes/payment-webhooks/`, `routes/wallet/`, `routes/memberships/` | 1.3K | triage: waiting on the user's calls | 10 found |
+| 1.3 | Pricing, offers, price review | `services/pricing.ts`, `services/line-pricing.ts`, `services/store-offers.ts`, `services/coupons.ts`, `services/coupon-offers.ts`, `services/pack-deals.ts`, `services/master-price.ts`, `services/price-review/`, `services/promo/`, `routes/coupons/`, `routes/promos/`, `routes/offers/`, `routes/price-review/`, `routes/store-products/` | 3.4K | todo | |
+| 1.4 | Ledger, credits, loyalty, referrals | `services/ledger/`, `services/credits/`, `services/referral-code.ts`, `routes/ledger/`, `routes/credits/`, `routes/loyalty/`, `routes/referrals/` | 2.4K | todo | |
+| 1.5 | Subscriptions and monthly list | `routes/subscriptions/`, `services/subscriptions/`, `services/monthly-list/`, `routes/monthly-list/` | 2.0K | todo | |
+| 1.6 | Stock | `services/stock.ts`, `services/stock-ledger.ts`, `services/stock-count-review.ts`, `services/stock-check/`, `routes/stock/`, `routes/stock-check/` | 1.4K | todo | |
+
+Paths in this table and the next two are under `apps/api/src/`.
+
+## Phase 2: access and platform (`high`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 2.1 | Auth and access | `middleware/`, `services/otp.ts`, `services/auth-tokens.ts`, `services/permissions.ts`, `services/ws-access.ts`, `services/order-access.ts`, `services/catalog-access.ts`, `services/rate-limit.ts`, `services/secrets.ts`, `services/signed-link.ts`, `services/account-deletion.ts`, `routes/auth/`, `routes/users/`, `routes/organizations/` | 1.9K | todo | |
+| 2.2 | Server setup | `app.ts`, `server.ts`, `load-env.ts`, `plugins/`, `lib/`, `utils/`, `services/ws-manager.ts`, `services/error-reply.ts` | 1.8K | todo | |
+| 2.3 | Shared permissions and constants | `packages/shared/src/permissions/`, `packages/shared/src/constants/` | ~1.5K | todo | |
+
+## Phase 3: rest of the API (`medium`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 3.1 | Catalog | `routes/products/`, `routes/brands/`, `routes/categories/`, `routes/catalog-drafts/`, `services/catalog-agent/`, `services/product-delete.ts`, `services/brands.ts`, `services/brand-*.ts`, `services/loose-staples.ts`, `services/units.ts` | 3.5K | todo | |
+| 3.2 | Store onboarding and stores | `services/onboarding/`, `routes/onboarding/`, `routes/stores/`, `services/store-resolve.ts`, `services/store-discovery.ts`, `services/towns.ts`, `routes/towns/` | 2.0K | todo | |
+| 3.3 | Search | `services/search*.ts`, `services/store-search.ts`, `services/spell.ts`, `services/sponsored*.ts`, `services/ranked-page.ts`, `routes/search/` | 1.5K | todo | |
+| 3.4 | Delivery | `services/delivery/`, `services/delivery-trips.ts`, `services/driving-distance.ts`, `routes/delivery-*/`, `routes/riders/`, `routes/rider-location/`, `routes/express-delivery/` | 2.6K | todo | |
+| 3.5 | Notifications and support | `services/notify/`, `services/notification.ts`, `services/staff-alerts.ts`, `services/order-broadcast.ts`, `services/whatsapp/`, `services/scheduler/`, `routes/notifications/`, `routes/support/` | 3.1K | todo | |
+| 3.6 | Home, storefront, web shop | `services/home/`, `services/storefront/`, `routes/home/`, `routes/home-layout/`, `routes/storefront/` | 2.8K | todo | |
+| 3.7 | Web shop and seasonal | `services/web-shop/`, `services/seasonal/`, `services/festive-hero.ts`, `services/festival-rank.ts`, `routes/web/`, `routes/festive/`, `routes/festival-events/` | 2.8K | todo | |
+| 3.8 | Marketing | `services/marketing/`, `services/brand-campaigns/`, `routes/marketing/`, `routes/marketing-admin/`, `routes/brand-campaigns/`, `routes/collections/`, `services/collection-*.ts`, `routes/banners/` | 3.0K | todo | |
+| 3.9 | AI, media, images | `services/item-sketch/`, `services/pack-render/`, `services/pack-tiles/`, `services/pack-images.ts`, `services/media.ts`, `services/translate/`, `services/speech/`, `services/store-voice/`, `services/cart-builder/`, `routes/ai/`, `routes/uploads/`, `routes/speech/`, `routes/store-voice/` | 2.7K | todo | |
+| 3.10 | Remaining routes | `routes/recipes/`, `routes/reviews/`, `routes/store-ratings/`, `routes/review-analytics/`, `routes/customer-insights/`, `routes/store-intelligence/`, `routes/dashboard/`, `routes/shopping-list/`, `routes/wishlist/`, `routes/addresses/`, `routes/places/`, `routes/smart-reorder/`, `routes/list-*/`, `routes/store-walk/`, `services/store-walk.ts`, everything else not covered above | 4.5K | todo | |
+
+## Phase 4: shared schemas and types (`medium`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 4.1 | Schemas and types | `packages/shared/src/schemas/`, `packages/shared/src/types/`, the rest of `packages/shared/src/` | 5.5K | todo | |
+
+## Phase 5: mobile, customer side (`medium`; checkout chunk `high`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 5.1 | Cart, checkout, payments (`high`) | `apps/mobile/components/{cart,checkout,order,orders,credits,membership}/`, `apps/mobile/app/{order,order-success,subscription}/`, `apps/mobile/app/{checkout,wallet,membership,live-tracking,return-request}.tsx` | 5.5K | todo | |
+| 5.2 | App core | `apps/mobile/lib/`, `apps/mobile/app/_layout.tsx`, `apps/mobile/app/(auth)/`, `apps/mobile/app/(tabs)/`, `apps/mobile/components/account/`, `apps/mobile/components/location/` | 12K: split if the review is too long | todo | |
+| 5.3 | Browse | `apps/mobile/components/{home,search,store-discovery,brands,collection,category-directory,festival}/`, `apps/mobile/app/{product,category,brand,collection,store,festival,deals}/` | 9K | todo | |
+| 5.4 | Store walk and lists | `apps/mobile/components/{store-walk,monthly-list,cart-builder,shopping-list,store-voice}/`, `apps/mobile/app/recipe/`, the rest of `apps/mobile/app/*.tsx` | 7K | todo | |
+
+## Phase 6: mobile Manage persona (`medium`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 6.1 | Orders and money | `components/manage/{orders,finance,returns,customers,today,credits}/`, matching `app/manage/` screens | 4.5K | todo | |
+| 6.2 | Catalog and pricing | `components/manage/{products,add-product,price-review,loose-staples,catalog-drafts,item-capture}/`, matching screens | 5.5K | todo | |
+| 6.3 | Stock | `components/manage/{inventory,stock,stock-check}/`, matching screens | 3.2K | todo | |
+| 6.4 | Delivery and riders | `components/manage/{delivery,rider,fleet,delivery-config}/`, matching screens | 5.2K | todo | |
+| 6.5 | Marketing and storefront | `components/manage/{marketing,storefront,home-layout,collections,offers,recipes,reviews}/`, matching screens | 7K | todo | |
+| 6.6 | Platform (super admin) | `components/manage/platform/`, matching screens | 5.5K | todo | |
+| 6.7 | Shared Manage UI and the rest | `components/manage/{ui,org,taxonomy,insights,store-voice,onboard,support}/`, `components/manage/*.tsx`, `app/(manage)/`, the remaining `app/manage/` | 6K | todo | |
+
+Paths in this table are under `apps/mobile/`.
+
+## Phase 7: admin panel (`medium`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 7.1 | Shell, providers, shared parts | `App.tsx`, `providers/`, `hooks/`, `components/` | 3K | todo | |
+| 7.2 | Catalog | `pages/{products,brands,categories,catalog-drafts,store-products,price-review,loose-staples,featured-products}/` | 7K | todo | |
+| 7.3 | Orders, money, customers | `pages/{orders,finance,customers,return-requests,subscriptions,subscription-config,loyalty,referrals,welcome-credit,coupons,memberships,offers}/` | 6K | todo | |
+| 7.4 | Marketing | `pages/{brand-campaigns,marketing,notifications,promos,collections,home-layout,storefront,store-posts,festival-calendar,recipes}/` | 10K: split if the review is too long | todo | |
+| 7.5 | Stores, stock, delivery, the rest | `pages/{stores,users,stock,stock-counts,stock-check,stock-receive,delivery-*,riders,express-delivery,dashboard,store-intelligence,customer-insights,support-tickets,reviews,review-analytics,onboarding,list-glossary}/` | 8K | todo | |
+
+Paths in this table are under `apps/admin/src/`.
+
+## Phase 8: website and rider app (`medium`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 8.1 | martlyshop.in | `apps/web/src/` | 5.6K | todo | |
+| 8.2 | Rider app | `apps/rider/` | 3.1K | todo | |
+
+## Phase 9: scripts that write to prod (`low`)
+
+| # | Chunk | Paths | ~Lines | Status | Findings |
+|---|---|---|---|---|---|
+| 9.1 | Imports | `apps/api/scripts/shelf-photos/`, `apps/api/scripts/item-batch/` | 3K | todo | |
+| 9.2 | Prod seeds still in use | `apps/api/prisma/seed-generic-*.ts`, `seed-pack-designs.ts`, `seed-search-intents.ts`, `seed-hsn-gst.ts`, `seed-master-prices.ts`, `prisma/lib/` | ~4K | todo | |
+
+Demo seeds (`prisma/seed.ts` and the like) and old one-off scripts are skipped.
+
+## Backlog
+
+Findings deferred from a chunk go here, with the chunk number. Each one waits until a later chunk or feature work picks it up.
+
+| From | Finding | Why deferred |
+|---|---|---|
+| 1.1 | `routes/orders/index.ts` is 1,394 lines: the POST / handler is about 465 and PATCH /:id/status about 290, far over the 500-line file and 50-line function limits. `order-broadcast.ts` has a bare `catch {}`. Move order placement, delivery side effects (loyalty, referral) and the delivery board into services, and catch only expected errors. | A large refactor of the order flow. It is safer done on its own than mixed into bug fixes. |
+| 1.1 | The success screen says "paid by wallet" for an order a coupon or credit brought to ₹0 (`checkout.tsx` reads `walletFullyCovered`). Send a separate `nothingToPay` flag, or check `walletAmountUsed` before saying so. | Mobile change; goes with chunk 5.1. |
+| 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
+
+## Progress
+
+- **Phases:** 0 of 9 done. Phase 1 is in progress.
+- **Chunks:** 1 of 40 done.
+- **Started:** 2026-12-01.
+- **Now:** Phase 1, chunk 1.2 (Payments and wallet): review done, 10 findings, deciding what to fix. Chunks 1.2–1.6 follow it one at a time.
