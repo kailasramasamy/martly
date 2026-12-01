@@ -448,6 +448,20 @@ export const verifyPaymentSchema = z.object({
 });
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
 
+// ── Wallet ────────────────────────────────────────────
+export const walletRechargeSchema = z.object({
+  amount: z.number().min(1, "Amount must be at least \u20B91").max(50000, "Amount can be at most \u20B950,000"),
+});
+
+export const walletAdjustSchema = z.object({
+  type: z.enum(["CREDIT", "DEBIT"]),
+  amount: z.number().positive("Amount must be more than \u20B90").max(100000, "Amount can be at most \u20B91,00,000"),
+  description: z.string().max(500).optional(),
+  orderId: z.string().uuid().optional(),
+  fundedBy: z.enum(["ORG", "PLATFORM"]).optional(),
+});
+export type WalletAdjustInput = z.infer<typeof walletAdjustSchema>;
+
 // ── Order ─────────────────────────────────────────────
 export const orderItemSchema = z.object({
   id: z.string().uuid(),

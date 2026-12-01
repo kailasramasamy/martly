@@ -11,7 +11,7 @@ import {
   verifyPaymentSchema,
 } from "@martly/shared/schemas";
 import { getRazorpayKeyId, verifyRazorpaySignature, fetchPayment } from "../../services/payment.js";
-import { DURATION_DAYS, settleMembershipPurchase, startMembershipPurchase } from "../../services/membership-purchase.js";
+import { DAY_MS, DURATION_DAYS, settleMembershipPurchase, startMembershipPurchase, upgradeQuote } from "../../services/membership-purchase.js";
 import type { ApiResponse, PaginatedResponse } from "@martly/shared/types";
 import { notifyMembershipWelcome } from "../../services/notify/service-alerts.js";
 
@@ -46,22 +46,10 @@ export async function membershipRoutes(app: FastifyInstance) {
     // Compute upgrade options if user has an active membership
     let upgradeOptions: { plan: Record<string, unknown>; credit: number; upgradeCharge: number; isFree: boolean }[] = [];
     if (activeMembership) {
-      const now = new Date();
-      const daysLeft = Math.max(0, Math.ceil((activeMembership.endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-      const totalDays = DURATION_DAYS[activeMembership.plan.duration] ?? 30;
-      const pricePaid = Number(activeMembership.pricePaid);
-      const credit = Math.round((daysLeft / totalDays) * pricePaid * 100) / 100;
-
       const higherPlans = plans.filter((p) => p.sortOrder > activeMembership.plan.sortOrder);
       upgradeOptions = higherPlans.map((plan) => {
-        const planPrice = Number(plan.price);
-        const charge = Math.max(0, Math.round((planPrice - credit) * 100) / 100);
-        return {
-          plan: { ...plan, price: planPrice },
-          credit: Number(credit.toFixed(2)),
-          upgradeCharge: Number(charge.toFixed(2)),
-          isFree: charge < 1,
-        };
+        const { credit, charge, isFree } = upgradeQuote(activeMembership, Number(plan.price));
+        return { plan: { ...plan, price: Number(plan.price) }, credit, upgradeCharge: charge, isFree };
       });
     }
 
@@ -191,24 +179,23 @@ export async function membershipRoutes(app: FastifyInstance) {
       throw Object.assign(new Error("Can only upgrade to a higher plan"), { statusCode: 400 });
     }
 
-    // Compute proration
     const now = new Date();
-    const daysLeft = Math.max(0, Math.ceil((activeMembership.endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-    const totalDays = DURATION_DAYS[activeMembership.plan.duration] ?? 30;
-    const pricePaid = Number(activeMembership.pricePaid);
-    const credit = Math.round((daysLeft / totalDays) * pricePaid * 100) / 100;
-    const upgradeCharge = Math.max(0, Math.round((Number(targetPlan.price) - credit) * 100) / 100);
+    const { charge: upgradeCharge, isFree } = upgradeQuote(activeMembership, Number(targetPlan.price), now);
 
-    if (upgradeCharge < 1) {
+    if (isFree) {
       // Free upgrade — activate directly
       const days = DURATION_DAYS[targetPlan.duration] ?? 30;
-      const endDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+      const endDate = new Date(now.getTime() + days * DAY_MS);
 
       const membership = await app.prisma.$transaction(async (tx) => {
-        await tx.userMembership.update({
-          where: { id: activeMembership.id },
+        // The same lock a paid purchase settles under, so the two see each other
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.sub} FOR UPDATE`;
+        // Only while it is still the live one: a paid upgrade settling at the same moment replaces it once
+        const { count } = await tx.userMembership.updateMany({
+          where: { id: activeMembership.id, status: "ACTIVE" },
           data: { status: "CANCELLED" },
         });
+        if (count === 0) throw Object.assign(new Error("Your membership just changed. Refresh and try again."), { statusCode: 409 });
         return tx.userMembership.create({
           data: {
             userId: user.sub,
@@ -218,6 +205,7 @@ export async function membershipRoutes(app: FastifyInstance) {
             startDate: now,
             endDate,
             pricePaid: 0,
+            planPrice: targetPlan.price,
             previousMembershipId: activeMembership.id,
           },
           include: { plan: true },
@@ -275,6 +263,7 @@ export async function membershipRoutes(app: FastifyInstance) {
     const settled = await settleMembershipPurchase(app, payment, user.sub);
     if (!settled) throw Object.assign(new Error("Payment does not match a membership purchase"), { statusCode: 400 });
     if ("mismatch" in settled) throw Object.assign(new Error(settled.mismatch), { statusCode: 400 });
+    if ("refunded" in settled) throw Object.assign(new Error(settled.refunded), { statusCode: 409 });
 
     const { membership } = settled;
     return {

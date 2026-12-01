@@ -2064,6 +2064,8 @@ model UserMembership {
   startDate            DateTime         @map("start_date")
   endDate              DateTime         @map("end_date")
   pricePaid            Decimal          @map("price_paid") @db.Decimal(10, 2)
+  /// The plan's price when this membership began: what an upgrade credits for its unused days
+  planPrice            Decimal          @map("plan_price") @db.Decimal(10, 2)
   razorpayOrderId      String?          @map("razorpay_order_id")
   razorpayPaymentId    String?          @map("razorpay_payment_id")
   previousMembershipId String?          @unique @map("previous_membership_id")

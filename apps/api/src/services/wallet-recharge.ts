@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { createRazorpayOrder, ensureRazorpayCustomer } from "./payment.js";
+import { createRazorpayOrder, ensureRazorpayCustomer, paymentMismatch, type RazorpayPayment } from "./payment.js";
 import { sendWalletNotification } from "./notification.js";
 
 /** Creates the Razorpay order for a top-up and records the amount server-side, so verify never trusts the client */
@@ -12,12 +12,17 @@ export async function createRecharge(app: FastifyInstance, userId: string, amoun
 }
 
 /**
- * Credits a paid top-up exactly once. The app's verify call and Razorpay's webhook both land here;
- * whichever flips PENDING→PAID first credits, the other is a no-op. Returns null for an unknown order.
+ * Credits a top-up exactly once, and only for a payment Razorpay captured in full for it. The app's verify call and
+ * Razorpay's webhook both land here; whichever flips PENDING→PAID first credits, the other is a no-op.
+ * Null for an unknown order (of `userId`, when given); a mismatch when the payment didn't pay the top-up in full.
  */
-export async function settleRecharge(app: FastifyInstance, razorpayOrderId: string, paymentId: string, userId?: string) {
-  const recharge = await app.prisma.walletRecharge.findUnique({ where: { razorpayOrderId } });
+export async function settleRecharge(app: FastifyInstance, payment: RazorpayPayment, userId?: string) {
+  if (!payment.orderId) return null;
+  const recharge = await app.prisma.walletRecharge.findUnique({ where: { razorpayOrderId: payment.orderId } });
   if (!recharge || (userId && recharge.userId !== userId)) return null;
+  const mismatch = paymentMismatch(payment, { razorpayOrderId: recharge.razorpayOrderId, amountInPaise: Math.round(Number(recharge.amount) * 100) });
+  if (mismatch) return { mismatch };
+  const paymentId = payment.id;
 
   const credited = await app.prisma.$transaction(async (tx) => {
     const { count } = await tx.walletRecharge.updateMany({
@@ -35,6 +40,11 @@ export async function settleRecharge(app: FastifyInstance, razorpayOrderId: stri
     });
     return true;
   });
+  // Already credited: by this payment (a repeat verify or webhook), or by another, which makes this one extra
+  if (!credited) {
+    const paid = await app.prisma.walletRecharge.findUniqueOrThrow({ where: { id: recharge.id }, select: { razorpayPaymentId: true } });
+    if (paid.razorpayPaymentId !== paymentId) return { mismatch: "This top-up was already paid" };
+  }
 
   if (credited) sendWalletNotification(app.fcm, app.prisma, recharge.userId, "CREDIT", recharge.amount.toNumber(), "Wallet recharge");
   const user = await app.prisma.user.findUniqueOrThrow({ where: { id: recharge.userId }, select: { walletBalance: true } });

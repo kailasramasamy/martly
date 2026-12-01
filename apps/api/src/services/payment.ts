@@ -27,13 +27,13 @@ export function getRazorpayKeyId(): string {
 
 export async function createRazorpayOrder(amountInPaise: number, orderId: string, customerId?: string, notes?: Record<string, string>) {
   const rp = getRazorpay();
-  return rp.orders.create({
+  return refused(() => rp.orders.create({
     amount: amountInPaise,
     currency: "INR",
     receipt: orderId,
     ...(customerId ? { customer_id: customerId } : {}),
     ...(notes ? { notes } : {}),
-  });
+  }));
 }
 
 /** Razorpay rejected a call; its status must not leak through as our own (a 401 would log users out) */
@@ -64,6 +64,9 @@ async function providerCall<T>(work: () => Promise<T>, notEnabled: string, notEn
     );
   }
 }
+
+/** Runs a Razorpay call whose refusal surfaces as a 502, never as Razorpay's own status */
+const refused = <T>(work: () => Promise<T>) => providerCall(work, "", []);
 
 export function isUpiS2SEnabled(): boolean {
   return process.env.RAZORPAY_UPI_S2S === "true";
@@ -113,13 +116,15 @@ const asPayment = (p: { id: string; order_id?: string | null; amount: number | s
 
 /** The captured payment against a Razorpay order, or null while none has succeeded */
 export async function findCapturedPayment(razorpayOrderId: string): Promise<RazorpayPayment | null> {
-  const { items } = await getRazorpay().orders.fetchPayments(razorpayOrderId);
+  const rp = getRazorpay();
+  const { items } = await refused(() => rp.orders.fetchPayments(razorpayOrderId));
   const captured = items.find((payment) => payment.status === "captured");
   return captured ? asPayment(captured) : null;
 }
 
 export async function fetchPayment(paymentId: string): Promise<RazorpayPayment> {
-  return asPayment(await getRazorpay().payments.fetch(paymentId));
+  const rp = getRazorpay();
+  return asPayment(await refused(() => rp.payments.fetch(paymentId)));
 }
 
 /** Why a payment can't settle the Razorpay order it is claimed for, or null when it paid exactly that order in full */
@@ -157,7 +162,8 @@ export function verifySubscriptionSignature(paymentId: string, subscriptionId: s
 
 /** Refunds a captured payment in full */
 export async function refundRazorpayPayment(paymentId: string) {
-  return getRazorpay().payments.refund(paymentId, {});
+  const rp = getRazorpay();
+  return refused(() => rp.payments.refund(paymentId, {}));
 }
 
 export async function ensureRazorpayCustomer(
@@ -168,12 +174,12 @@ export async function ensureRazorpayCustomer(
   if (user.razorpayCustomerId) return user.razorpayCustomerId;
 
   const rp = getRazorpay();
-  const customer = await (rp.customers as { create: (opts: Record<string, unknown>) => Promise<{ id: string }> }).create({
+  const customer = await refused(() => (rp.customers as { create: (opts: Record<string, unknown>) => Promise<{ id: string }> }).create({
     name: user.name,
     email: user.email,
     ...(user.phone ? { contact: user.phone } : {}),
     fail_existing: 0,
-  });
+  }));
 
   await prisma.user.update({
     where: { id: userId },

@@ -4,32 +4,39 @@ import { authenticate } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
 import { Permission } from "@martly/shared/constants";
 import {
+  fetchPayment,
   getRazorpayKeyId,
   isRazorpayConfigured,
   verifyRazorpaySignature,
 } from "../../services/payment.js";
 import { sendWalletNotification } from "../../services/notification.js";
 import { createRecharge, settleRecharge } from "../../services/wallet-recharge.js";
-import { getOrgUser } from "../../middleware/org-scope.js";
-import { type FundedBy, goodwillPayer, supportCreditLeft } from "../../services/ledger/goodwill.js";
+import { getOrgStoreIds, getOrgUser } from "../../middleware/org-scope.js";
+import { verifyPaymentSchema, walletAdjustSchema, walletRechargeSchema } from "@martly/shared/schemas";
+import { goodwillPayer, supportCreditLeft } from "../../services/ledger/goodwill.js";
 import { postEntries } from "../../services/ledger/post.js";
 import { formatOrderRef } from "../../services/notify/copy.js";
 import { lockWalletBalance } from "../../services/order-guards.js";
 
+const STORE_LEVEL = new Set(["STORE_MANAGER", "STAFF", "RIDER"]);
+
 export async function walletRoutes(app: FastifyInstance) {
+  /** The stores a staff member is limited to; undefined for super and org admins, who act for the whole organization */
+  async function ownStores(request: FastifyRequest): Promise<string[] | undefined> {
+    return STORE_LEVEL.has(getOrgUser(request).role) ? getOrgStoreIds(request, app.prisma) : undefined;
+  }
+
+  /** A customer of the stores the staff member works for: any in the org for an org admin, their own stores' for the rest */
   async function customerInOrg(request: FastifyRequest, userId: string): Promise<boolean> {
-    const user = getOrgUser(request);
-    if (user.role === "SUPER_ADMIN") return true;
-    const ordered = await app.prisma.order.findFirst({
-      where: { userId, store: { organizationId: user.organizationId } },
-      select: { id: true },
-    });
+    const storeIds = await getOrgStoreIds(request, app.prisma);
+    if (!storeIds) return getOrgUser(request).role === "SUPER_ADMIN";
+    const ordered = await app.prisma.order.findFirst({ where: { userId, storeId: { in: storeIds } }, select: { id: true } });
     return !!ordered;
   }
 
   // Get wallet balance + recent transactions
   app.get("/", { preHandler: [authenticate] }, async (request) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
 
     const [userData, transactions] = await Promise.all([
       app.prisma.user.findUnique({
@@ -67,16 +74,12 @@ export async function walletRoutes(app: FastifyInstance) {
   });
 
   // Create Razorpay order for wallet recharge
-  app.post<{ Body: { amount: number } }>(
+  app.post(
     "/recharge",
     { preHandler: [authenticate] },
-    async (request, reply) => {
-      const user = request.user as { sub: string };
-      const { amount } = request.body ?? {} as { amount?: number };
-
-      if (!amount || amount < 1 || amount > 50000) {
-        throw Object.assign(new Error("Amount must be between 1 and 50000"), { statusCode: 400 });
-      }
+    async (request) => {
+      const user = getOrgUser(request);
+      const { amount } = walletRechargeSchema.parse(request.body);
 
       if (!isRazorpayConfigured()) {
         throw Object.assign(new Error("Payment gateway not configured"), { statusCode: 503 });
@@ -104,29 +107,23 @@ export async function walletRoutes(app: FastifyInstance) {
   );
 
   // Verify Razorpay payment and credit wallet
-  app.post<{
-    Body: {
-      razorpay_payment_id: string;
-      razorpay_order_id: string;
-      razorpay_signature: string;
-    };
-  }>(
+  app.post(
     "/recharge/verify",
     { preHandler: [authenticate] },
     async (request) => {
-      const user = request.user as { sub: string };
-      const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = request.body;
+      const user = getOrgUser(request);
+      const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = verifyPaymentSchema.parse(request.body);
 
-      if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
-        throw Object.assign(new Error("Missing payment verification fields"), { statusCode: 400 });
-      }
       if (!verifyRazorpaySignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
         throw Object.assign(new Error("Invalid payment signature"), { statusCode: 400 });
       }
 
       // The credited amount is the one recorded when the top-up was created, never the client's
-      const settled = await settleRecharge(app, razorpay_order_id, razorpay_payment_id, user.sub);
+      const payment = await fetchPayment(razorpay_payment_id);
+      if (payment.orderId !== razorpay_order_id) throw Object.assign(new Error("Payment does not belong to this recharge"), { statusCode: 400 });
+      const settled = await settleRecharge(app, payment, user.sub);
       if (!settled) throw Object.assign(new Error("Recharge not found"), { statusCode: 404 });
+      if ("mismatch" in settled) throw Object.assign(new Error(settled.mismatch), { statusCode: 400 });
 
       return { success: true, data: settled } satisfies ApiResponse<{ balance: number }>;
     },
@@ -141,7 +138,8 @@ export async function walletRoutes(app: FastifyInstance) {
       if (!(await customerInOrg(request, userId))) return reply.forbidden("Access denied");
       // Org staff see the wallet moves their organization made, not the customer's dealings with other stores
       const actor = getOrgUser(request);
-      const scope = actor.role === "SUPER_ADMIN" ? {} : { organizationId: actor.organizationId };
+      const storeIds = await ownStores(request);
+      const scope = actor.role === "SUPER_ADMIN" ? {} : { organizationId: actor.organizationId, ...(storeIds ? { storeId: { in: storeIds } } : {}) };
 
       const [userData, transactions] = await Promise.all([
         app.prisma.user.findUnique({
@@ -184,25 +182,13 @@ export async function walletRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { userId } = request.params;
       if (!(await customerInOrg(request, userId))) return reply.forbidden("Access denied");
-      const { type, amount, description, orderId, fundedBy } = request.body as {
-        type: "CREDIT" | "DEBIT";
-        amount: number;
-        description?: string;
-        orderId?: string;
-        fundedBy?: FundedBy;
-      };
-
-      if (!type || !["CREDIT", "DEBIT"].includes(type)) {
-        return reply.badRequest("type must be CREDIT or DEBIT");
-      }
-      if (!amount || amount <= 0 || amount > 100000) {
-        return reply.badRequest("amount must be between 1 and 100000");
-      }
+      const { type, amount, description, orderId, fundedBy } = walletAdjustSchema.parse(request.body);
 
       const user = await app.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
       if (!user) return reply.notFound("User not found");
 
-      const payer = await goodwillPayer(app.prisma, getOrgUser(request), userId, { orderId, fundedBy });
+      const storeIds = await ownStores(request);
+      const payer = await goodwillPayer(app.prisma, { ...getOrgUser(request), storeIds }, userId, { orderId, fundedBy });
       const note = description || "Balance adjusted by support";
 
       const result = await app.prisma.$transaction(async (tx) => {
@@ -214,7 +200,7 @@ export async function walletRoutes(app: FastifyInstance) {
         // Org staff can only take back support credit their own organization gave; the rest of the wallet is the
         // customer's money (top-ups, refunds from other stores)
         if (type === "DEBIT" && payer && getOrgUser(request).role !== "SUPER_ADMIN") {
-          const reclaimable = await supportCreditLeft(tx, userId, payer.organizationId);
+          const reclaimable = await supportCreditLeft(tx, userId, payer.organizationId, storeIds);
           if (amount > reclaimable) {
             throw Object.assign(new Error(`You can take back at most \u20B9${reclaimable.toFixed(0)} of support credit your stores gave`), { statusCode: 400 });
           }
@@ -248,7 +234,7 @@ export async function walletRoutes(app: FastifyInstance) {
           await postEntries(tx, [{
             ...payer, type: "GOODWILL_DEBIT", amount: type === "CREDIT" ? -amount : amount,
             sourceType: "WALLET_TXN", sourceId: txn.id, memo: `Support wallet ${type === "CREDIT" ? "credit" : "debit"}: ${note}${onOrder}`,
-            createdBy: request.user.sub,
+            createdBy: getOrgUser(request).sub,
           }]);
         }
 

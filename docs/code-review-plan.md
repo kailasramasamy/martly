@@ -40,7 +40,7 @@ Status values: `todo` · `reviewing` · `fixing` · `done`. "Findings" is writte
 | # | Chunk | Paths | ~Lines | Status | Findings |
 |---|---|---|---|---|---|
 | 1.1 | Orders | `apps/api/src/routes/orders/`, `services/order-*.ts`, `services/returns/`, `services/reorder.ts`, `services/cart-review.ts`, `services/cart-transfer.ts` | 3.2K | done (2026-12-01) | 10 / 9 / 1; the fix reviews found 9 more, fixed or backlogged |
-| 1.2 | Payments and wallet | `services/payment.ts`, `services/wallet-recharge.ts`, `services/membership-purchase.ts`, `routes/payment-webhooks/`, `routes/wallet/`, `routes/memberships/` | 1.3K | triage: waiting on the user's calls | 10 found |
+| 1.2 | Payments and wallet | `services/payment.ts`, `services/wallet-recharge.ts`, `services/membership-purchase.ts`, `routes/payment-webhooks/`, `routes/wallet/`, `routes/memberships/` | 1.3K | done (2026-12-01) | 10 / 9 / 1; the fix review found 8 more, 7 fixed, 1 accepted |
 | 1.3 | Pricing, offers, price review | `services/pricing.ts`, `services/line-pricing.ts`, `services/store-offers.ts`, `services/coupons.ts`, `services/coupon-offers.ts`, `services/pack-deals.ts`, `services/master-price.ts`, `services/price-review/`, `services/promo/`, `routes/coupons/`, `routes/promos/`, `routes/offers/`, `routes/price-review/`, `routes/store-products/` | 3.4K | todo | |
 | 1.4 | Ledger, credits, loyalty, referrals | `services/ledger/`, `services/credits/`, `services/referral-code.ts`, `routes/ledger/`, `routes/credits/`, `routes/loyalty/`, `routes/referrals/` | 2.4K | todo | |
 | 1.5 | Subscriptions and monthly list | `routes/subscriptions/`, `services/subscriptions/`, `services/monthly-list/`, `routes/monthly-list/` | 2.0K | todo | |
@@ -136,11 +136,13 @@ Findings deferred from a chunk go here, with the chunk number. Each one waits un
 |---|---|---|
 | 1.1 | `routes/orders/index.ts` is 1,394 lines: the POST / handler is about 465 and PATCH /:id/status about 290, far over the 500-line file and 50-line function limits. `order-broadcast.ts` has a bare `catch {}`. Move order placement, delivery side effects (loyalty, referral) and the delivery board into services, and catch only expected errors. | A large refactor of the order flow. It is safer done on its own than mixed into bug fixes. |
 | 1.1 | The success screen says "paid by wallet" for an order a coupon or credit brought to ₹0 (`checkout.tsx` reads `walletFullyCovered`). Send a separate `nothingToPay` flag, or check `walletAmountUsed` before saying so. | Mobile change; goes with chunk 5.1. |
+| 1.2 | `routes/memberships/index.ts` upgrade handler (~95 lines) and the wallet admin adjust handler (~85 lines) are over the 50-line limit. | Split with the order refactor; the shared upgrade credit (`upgradeQuote`) is already out. |
+| 1.2 | A top-up verify that runs before Razorpay captures the payment answers 400. The app shows "verification pending" and the webhook credits it moments later. | Reads right to the customer; a pending answer can come with the next wallet work. |
 | 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
 
 ## Progress
 
 - **Phases:** 0 of 9 done. Phase 1 is in progress.
-- **Chunks:** 1 of 40 done.
+- **Chunks:** 2 of 40 done.
 - **Started:** 2026-12-01.
-- **Now:** Phase 1, chunk 1.2 (Payments and wallet): review done, 10 findings, deciding what to fix. Chunks 1.2–1.6 follow it one at a time.
+- **Now:** Phase 1, chunk 1.3 (Pricing, offers, price review) is next. Chunks 1.3–1.6 follow one at a time.

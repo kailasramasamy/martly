@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { verifyRazorpayWebhook } from "../../services/payment.js";
+import { refundRazorpayPayment, verifyRazorpayWebhook } from "../../services/payment.js";
 import { settleAttemptPayment } from "../../services/order-payment.js";
 import { settleMembershipPurchase } from "../../services/membership-purchase.js";
 import { settleRecharge } from "../../services/wallet-recharge.js";
@@ -46,13 +46,26 @@ async function onOrderPaid(app: FastifyInstance, event: RazorpayEvent) {
   }
   const entity = event.payload?.payment?.entity;
   const payment = { id: paymentId, orderId: entity?.order_id ?? razorpayOrderId, amount: Number(entity?.amount), status: entity?.status ?? "" };
-  // Customer orders (any of their attempts) and memberships are bound to the amount they were raised for
-  const settled = (await settleAttemptPayment(app, payment)) ?? (await settleMembershipPurchase(app, payment));
-  if (settled && "mismatch" in settled) {
-    app.log.error({ razorpayOrderId, paymentId, reason: settled.mismatch }, "Webhook payment not settled");
-    return;
-  }
-  if (!settled) await settleRecharge(app, razorpayOrderId, paymentId);
+  // Customer orders (any of their attempts), memberships and wallet top-ups are bound to the amount they were raised for
+  const settled = (await settleAttemptPayment(app, payment)) ?? (await settleMembershipPurchase(app, payment)) ?? (await settleRecharge(app, payment));
+  const unsettled = settled && "mismatch" in settled ? settled.mismatch : null;
+  if (unsettled) await refundUnsettled(app, payment, unsettled);
+}
+
+/**
+ * Captured money that settles nothing (a wrong amount, or an order it doesn't fit) goes back to the customer, so it's
+ * never kept for nothing. A failed refund is logged at error level for finance to refund by hand in Razorpay.
+ */
+async function refundUnsettled(app: FastifyInstance, payment: { id: string; orderId: string | null; status: string }, reason: string) {
+  if (payment.status !== "captured") return;
+  // An older order's expected amount is worked out afresh and can drift after it was paid; a redelivered webhook for
+  // the payment that already settled it must not refund it
+  const settledOrder = await app.prisma.order.findFirst({ where: { razorpayPaymentId: payment.id }, select: { id: true } });
+  if (settledOrder) return;
+  await refundRazorpayPayment(payment.id).then(
+    () => app.log.warn({ paymentId: payment.id, razorpayOrderId: payment.orderId, reason }, "Webhook payment refunded: it settles nothing"),
+    (err: unknown) => app.log.error({ err, paymentId: payment.id, razorpayOrderId: payment.orderId, reason }, "Webhook payment settles nothing and its refund failed: refund it by hand"),
+  );
 }
 
 /** A failed payment attempt on a customer order: flag it and tell the customer (they can retry the same order) */

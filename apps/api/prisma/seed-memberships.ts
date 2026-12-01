@@ -118,6 +118,7 @@ async function main() {
         startDate: now,
         endDate,
         pricePaid: 49,
+        planPrice: monthlyPlan.price,
       },
     });
     console.log(`  Active monthly membership until ${endDate.toLocaleDateString()}\n`);
