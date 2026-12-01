@@ -1,7 +1,7 @@
 // ── Storefront health ────────────────────────────────
 // What makes a store's app look rich, how much each part counts, and where an owner turns it on
 
-import { HERO_BUY_GET_MIN, HERO_COLLECTION_MIN, HERO_MOST_BOUGHT_PRODUCTS, HERO_RIGHT_NOW_MIN, type HeroCardKind } from "./home";
+import { HERO_BUY_GET_MIN, HERO_COLLECTION_MIN, HERO_MIN_CARDS, HERO_MOST_BOUGHT_PRODUCTS, HERO_RIGHT_NOW_MIN, type HeroCardKind } from "./home";
 
 export const STOREFRONT_GROUPS = ["LOOKS", "HOME", "DEALS", "FRESH", "SERVICE"] as const;
 export type StorefrontGroup = (typeof STOREFRONT_GROUPS)[number];
@@ -41,6 +41,27 @@ export interface StorefrontCheckMeta {
   /** The marketing-plan allowance setting it up spends */
   uses?: StorefrontAllowance;
 }
+
+// Minimums behind the checks
+export const STOREFRONT_MIN = {
+  HIGHLIGHTS: 3,
+  /** Staple aisles (rice, dal, atta…) with at least one loose item listed */
+  LOOSE_STAPLE_AISLES: 6,
+  /** Ready hero cards; Home shows the carousel from 2, but a fuller one is the goal */
+  HERO_CARDS: 4,
+  BANNERS: 2,
+  BUY_GET: 3,
+  DISCOUNTS: 5,
+  MEMBER_PRICES: 5,
+  PICKS: 3,
+  NEW_PRODUCTS: 5,
+  NEW_PRODUCT_DAYS: 14,
+  REVIEW_WAIT_DAYS: 3,
+  /** A festival collection counts as due this many days before the festival's offers go live */
+  FESTIVAL_AHEAD_DAYS: 21,
+  /** A post that expired within this many days reads as stale rather than missing */
+  POST_STALE_DAYS: 30,
+} as const;
 
 export const STOREFRONT_CHECKS = {
   LOGO: {
@@ -92,7 +113,7 @@ export const STOREFRONT_CHECKS = {
     unit: { en: "cards ready", ta: "அட்டைகள் தயார்" },
     title: { en: "Big cards at the top of Home", ta: "முகப்பின் மேல் பெரிய அட்டைகள்" },
     what: { en: "Swipeable cards for offers, bestsellers and specials", ta: "சலுகைகள், அதிகம் விற்பவை, சிறப்புகளுக்கான அட்டைகள்" },
-    why: { en: "The first thing shoppers see. It shows from 2 cards; 4 keeps it lively", ta: "வாடிக்கையாளர் முதலில் பார்ப்பது. 2 அட்டைகளில் தெரியும்; 4 இருந்தால் நிறைவாக இருக்கும்" },
+    why: { en: `The first thing shoppers see. It shows from ${HERO_MIN_CARDS} cards; ${STOREFRONT_MIN.HERO_CARDS} keeps it lively`, ta: `வாடிக்கையாளர் முதலில் பார்ப்பது. ${HERO_MIN_CARDS} அட்டைகளில் தெரியும்; ${STOREFRONT_MIN.HERO_CARDS} இருந்தால் நிறைவாக இருக்கும்` },
     screen: "/manage/storefront/hero-cards", adminPath: "/home-layout", ai: "COLLECTION",
   },
   BANNERS: {
@@ -133,7 +154,7 @@ export const STOREFRONT_CHECKS = {
     unit: { en: "offers running", ta: "சலுகைகள் நடப்பில்" },
     title: { en: "Buy X get Y offers", ta: "X வாங்கினால் Y இலவசம்" },
     what: { en: "Like \"Buy 2 Get 1 free\" on a product", ta: "ஒரு பொருளில் \"2 வாங்கினால் 1 இலவசம்\" போல" },
-    why: { en: "3 or more add a Buy X get Y card at the top of Home", ta: "3 அல்லது அதற்கு மேல் இருந்தால் முகப்பின் மேல் அட்டை வரும்" },
+    why: { en: `${HERO_BUY_GET_MIN} or more add a Buy X get Y card at the top of Home`, ta: `${HERO_BUY_GET_MIN} அல்லது அதற்கு மேல் இருந்தால் முகப்பின் மேல் அட்டை வரும்` },
     screen: "/manage/offers/new", adminPath: "/offers/create", ai: "OFFER_PICKS",
   },
   DISCOUNTS: {
@@ -186,7 +207,7 @@ export const STOREFRONT_CHECKS = {
     group: "FRESH", weight: 4,
     unit: { en: "new products", ta: "புதிய பொருட்கள்" },
     title: { en: "New products", ta: "புதிய பொருட்கள்" },
-    what: { en: "Products added in the last 2 weeks", ta: "கடந்த 2 வாரங்களில் சேர்த்த பொருட்கள்" },
+    what: { en: `Products added in the last ${STOREFRONT_MIN.NEW_PRODUCT_DAYS} days`, ta: `கடந்த ${STOREFRONT_MIN.NEW_PRODUCT_DAYS} நாட்களில் சேர்த்த பொருட்கள்` },
     why: { en: "New items give regulars something to discover", ta: "புதிய பொருட்கள் வழக்கமான வாடிக்கையாளர்களுக்குப் புதுமை தரும்" },
     screen: "/manage/add-product", adminPath: "/store-products/create",
   },
@@ -228,34 +249,13 @@ export const STOREFRONT_CHECKS = {
   REVIEWS: {
     group: "SERVICE", weight: 3,
     title: { en: "Reviews answered", ta: "மதிப்புரைகளுக்குப் பதில்" },
-    what: { en: "New product reviews approved within 3 days", ta: "புதிய மதிப்புரைகள் 3 நாட்களுக்குள் அனுமதிக்கப்படுதல்" },
+    what: { en: `New product reviews approved within ${STOREFRONT_MIN.REVIEW_WAIT_DAYS} days`, ta: `புதிய மதிப்புரைகள் ${STOREFRONT_MIN.REVIEW_WAIT_DAYS} நாட்களுக்குள் அனுமதிக்கப்படுதல்` },
     why: { en: "Reviews help other shoppers decide", ta: "மதிப்புரைகள் மற்றவர்கள் முடிவெடுக்க உதவும்" },
     screen: "/manage/reviews", adminPath: "/reviews",
   },
 } as const satisfies Record<string, StorefrontCheckMeta>;
 
 export type StorefrontCheckKey = keyof typeof STOREFRONT_CHECKS;
-
-// Minimums behind the checks
-export const STOREFRONT_MIN = {
-  HIGHLIGHTS: 3,
-  /** Staple aisles (rice, dal, atta…) with at least one loose item listed */
-  LOOSE_STAPLE_AISLES: 6,
-  /** Ready hero cards; Home shows the carousel from 2, but a fuller one is the goal */
-  HERO_CARDS: 4,
-  BANNERS: 2,
-  BUY_GET: 3,
-  DISCOUNTS: 5,
-  MEMBER_PRICES: 5,
-  PICKS: 3,
-  NEW_PRODUCTS: 5,
-  NEW_PRODUCT_DAYS: 14,
-  REVIEW_WAIT_DAYS: 3,
-  /** A festival collection counts as due this many days before the festival's offers go live */
-  FESTIVAL_AHEAD_DAYS: 21,
-  /** A post that expired within this many days reads as stale rather than missing */
-  POST_STALE_DAYS: 30,
-} as const;
 
 /** Where a hero card that isn't ready gets what it needs; self-filling cards have nothing to set up */
 export type HeroCardFix = "OFFERS" | "STORE_SPECIAL" | "RIGHT_NOW" | "COLLECTION";

@@ -89,3 +89,18 @@ export const BALANCE_DUE_THRESHOLD = 500;
 export const LARGE_REFUND_ALERT = 1000;
 /** Commission rates include GST at this rate; statements show the GST share for information */
 export const COMMISSION_GST_PCT = 18;
+
+// What a ledger entry came from (mirrors Prisma LedgerSourceType)
+export const LedgerSourceType = {
+  ORDER: "ORDER",
+  RETURN: "RETURN",
+  REFERRAL: "REFERRAL",
+  MEMBERSHIP: "MEMBERSHIP",
+  WALLET_TXN: "WALLET_TXN",
+  AD_ORDER: "AD_ORDER",
+  BALANCE_DUE: "BALANCE_DUE",
+  SETTLEMENT: "SETTLEMENT",
+  LEDGER_ENTRY: "LEDGER_ENTRY",
+  MANUAL: "MANUAL",
+} as const;
+export type LedgerSourceType = (typeof LedgerSourceType)[keyof typeof LedgerSourceType];

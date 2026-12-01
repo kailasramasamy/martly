@@ -8,7 +8,7 @@ import { sectionTitle } from "../../theme";
 import { BrandingCard } from "./branding-card";
 import { ReadableSection } from "../../components/ReadableSection";
 import { TownSelect } from "../../components/TownSelect";
-import { URL_SEGMENT_RULE } from "@martly/shared/constants";
+import { SHOP_SITE_HOST, URL_SEGMENT_RULE } from "@martly/shared/constants";
 
 export const StoreEdit = () => {
   const { formProps, saveButtonProps, query } = useForm({ resource: "stores" });
@@ -31,7 +31,7 @@ export const StoreEdit = () => {
                 <Form.Item label="Town" name="townId" rules={[{ required: true }]} extra="Sets the store's state and district, and its web address">
                   <TownSelect initialTown={record?.town} onChange={(_, town) => setPickedTownSlug(town.slug)} />
                 </Form.Item>
-                <Form.Item label="Slug" name="slug" rules={[{ required: true }, URL_SEGMENT_RULE]} extra={`Web address: onmartly.in/${townSlug ?? "{town}"}/${slug || "{slug}"}`}>
+                <Form.Item label="Slug" name="slug" rules={[{ required: true }, URL_SEGMENT_RULE]} extra={`Web address: ${SHOP_SITE_HOST}/${townSlug ?? "{town}"}/${slug || "{slug}"}`}>
                   <Input />
                 </Form.Item>
                 <Form.Item label="Status" name="status" rules={[{ required: true }]}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { INDIAN_STATES } from "@martly/shared/constants";
+import { INDIAN_STATES, SHOP_SITE_HOST } from "@martly/shared/constants";
 import { createTownSchema } from "@martly/shared/schemas";
 import type { Town } from "@martly/shared/types";
 import { api } from "../../../../lib/api";
@@ -64,7 +64,7 @@ export function TownForm({ id }: { id?: string }) {
     >
       <SectionCard title="Town details">
         <TextField label="Name" required value={f.name} onChangeText={onName} maxLength={60} autoCapitalize="words" error={errors.name} />
-        <TextField label="Slug" required value={f.slug} onChangeText={set("slug")} autoCapitalize="none" maxLength={60} hint="The town part of a store's address: onmartly.in/{slug}/store" error={errors.slug} />
+        <TextField label="Slug" required value={f.slug} onChangeText={set("slug")} autoCapitalize="none" maxLength={60} hint={`The town part of a store's address: ${SHOP_SITE_HOST}/{slug}/store`} error={errors.slug} />
         <TextField label="District" required value={f.district} onChangeText={set("district")} maxLength={60} autoCapitalize="words" error={errors.district} />
         <SelectField label="State" required value={f.state} options={STATE_OPTIONS} onChange={set("state")} placeholder="Choose a state" error={errors.state} />
       </SectionCard>

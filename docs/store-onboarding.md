@@ -46,7 +46,7 @@ reload or a later visit resumes there. Opening a store without `?step` jumps to 
 
 ## Towns and store addresses
 
-A store's web shop will live at `onmartly.in/{town.slug}/{store.slug}`, so `Store.slug` is unique per town
+A store's web shop will live at `martlyshop.in/{town.slug}/{store.slug}`, so `Store.slug` is unique per town
 (`@@unique([townId, slug])`), not across Martly. Two Sree Ranga stores in Dharmapuri and Attur can both be
 `sreeranga`.
 

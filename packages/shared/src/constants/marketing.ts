@@ -168,7 +168,10 @@ export function storeBrandName(store: { name: string; brandName?: string | null 
 
 /** A product title with the store's brand in front, as branded products carry theirs; never doubled */
 export function withStoreBrand(title: string, brand: string): string {
-  return title.toLowerCase().startsWith(brand.toLowerCase()) ? title : `${brand} ${title}`;
+  // The brand counts as there unless an English letter or digit runs on from it: "Ran" still goes in front of
+  // "Rani masala", while "Sree Ranga's Sambar Powder" and Tamil case endings (ஸ்ரீ ரங்காவின்) keep theirs
+  const there = title.toLowerCase().startsWith(brand.toLowerCase()) && !/[a-z0-9]/i.test(title.charAt(brand.length));
+  return there ? title : `${brand} ${title}`;
 }
 
 /** Own-brand or local products each store plan lists free, counted once over the store's life; each one after that costs LISTING_FEE, once */
@@ -176,3 +179,39 @@ export const OWN_LISTINGS_INCLUDED: Record<string, number> = { FREE: 10, GROWTH:
 export const LISTING_FEE = 100;
 /** Size of the master catalog stores list from free, as owners are told it */
 export const CATALOG_SIZE_LABEL = "12,000+";
+
+// How often a store plan is billed (mirrors Prisma BillingInterval)
+export const BillingInterval = {
+  MONTHLY: "MONTHLY",
+  YEARLY: "YEARLY",
+} as const;
+export type BillingInterval = (typeof BillingInterval)[keyof typeof BillingInterval];
+
+// A store plan's Razorpay subscription state (mirrors Prisma MarketingSubscriptionStatus)
+export const MarketingSubscriptionStatus = {
+  CREATED: "CREATED",
+  ACTIVE: "ACTIVE",
+  PENDING: "PENDING",
+  HALTED: "HALTED",
+  CANCELLED: "CANCELLED",
+  COMPLETED: "COMPLETED",
+} as const;
+export type MarketingSubscriptionStatus = (typeof MarketingSubscriptionStatus)[keyof typeof MarketingSubscriptionStatus];
+
+// Why promotion credits moved (mirrors Prisma PromotionCreditReason)
+export const PromotionCreditReason = {
+  TOPUP: "TOPUP",
+  USED: "USED",
+  REFUND: "REFUND",
+  ADJUST: "ADJUST",
+} as const;
+export type PromotionCreditReason = (typeof PromotionCreditReason)[keyof typeof PromotionCreditReason];
+
+// What a generated banner artwork is for (mirrors Prisma BannerArtPurpose)
+export const BannerArtPurpose = {
+  PROMO: "PROMO",
+  SEASONAL: "SEASONAL",
+  BANNER: "BANNER",
+  BRAND: "BRAND",
+} as const;
+export type BannerArtPurpose = (typeof BannerArtPurpose)[keyof typeof BannerArtPurpose];

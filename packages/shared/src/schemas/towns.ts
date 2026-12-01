@@ -4,7 +4,7 @@ import { RESERVED_TOWN_SLUGS, URL_SEGMENT_RULE } from "../constants/towns.js";
 
 const urlSegment = z.string().regex(URL_SEGMENT_RULE.pattern, URL_SEGMENT_RULE.message);
 
-/** A store's part of onmartly.in/{town}/{store}; unique within its town */
+/** A store's part of martlyshop.in/{town}/{store}; unique within its town */
 export const storeSlugSchema = urlSegment;
 
 const townSlugSchema = urlSegment.refine((s) => !(RESERVED_TOWN_SLUGS as readonly string[]).includes(s), "That word is reserved for Martly pages");

@@ -19,13 +19,13 @@ const P = Permission;
 const read = (req: Requirement, write: Requirement): Rule =>
   ({ list: req, show: req, create: write, edit: write, delete: write });
 
-/** Resource → the requirement for each action. SUPER_ADMIN is implicitly granted everything. */
 /** Any of these lets a member see the store's inventory (listings, stock and prices) */
 export const INVENTORY_DUTIES = [
   P.LISTING_AVAILABILITY, P.LISTING_MANAGE, P.LISTING_PRICES, P.CATALOG_PRODUCTS,
   P.STOCK_VIEW, P.STOCK_RECEIVE, P.STOCK_COUNT, P.STOCK_ADJUST, P.STOCK_APPROVE,
 ];
 
+/** Resource → the requirement for each action. SUPER_ADMIN is implicitly granted everything. */
 export const RESOURCE_PERMISSIONS = {
   // Menu groups (containers only)
   inventory: "STAFF",
@@ -65,7 +65,8 @@ export const RESOURCE_PERMISSIONS = {
   // Organization
   organizations: "PLATFORM",
   users: P.TEAM_MANAGE,
-  customers: { list: P.REFUNDS_ISSUE, show: P.REFUNDS_ISSUE, edit: P.REFUNDS_ISSUE, delete: "PLATFORM" },
+  // The owner's view of their shoppers (the API's customer list needs TEAM_MANAGE); wallet credits need REFUNDS_ISSUE
+  customers: { list: P.TEAM_MANAGE, show: P.TEAM_MANAGE, edit: P.REFUNDS_ISSUE, delete: "PLATFORM" },
   stores: { list: "STAFF", show: "STAFF", edit: P.STORE_SETTINGS, create: "OWNER", delete: "OWNER" },
 
   // Catalog
@@ -155,8 +156,9 @@ export function can(
 }
 
 /**
- * Catalog records are either master (organizationId null, platform-owned) or an organization's own.
- * The platform admin edits master records; members with the permission edit their own organization's.
+ * Catalog records are either master (organizationId null, platform-owned) or an organization's own. The platform
+ * admin edits master records and, with an organization selected, that organization's; members with the permission
+ * edit their own organization's. The API's brand ownership check is the same rule.
  */
 export function canEditCatalogRecord(
   subject: (PermissionSubject & { organizationId?: string | null }) | null | undefined,
@@ -164,7 +166,7 @@ export function canEditCatalogRecord(
   record: { organizationId: string | null },
 ): boolean {
   if (!subject) return false;
-  if (subject.role === "SUPER_ADMIN") return record.organizationId === null;
+  if (subject.role === "SUPER_ADMIN") return record.organizationId === null || (subject.organizationId != null && record.organizationId === subject.organizationId);
   return record.organizationId !== null && record.organizationId === subject.organizationId && can(subject, resource, "edit");
 }
 

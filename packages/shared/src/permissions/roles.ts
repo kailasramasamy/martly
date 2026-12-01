@@ -25,7 +25,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
 export const ROLE_ADDONS: Record<string, readonly Permission[]> = {
   STORE_MANAGER: [
     P.CATALOG_BRANDS, P.CATALOG_COLLECTIONS, P.MARKETING_MANAGE, P.DELIVERY_CONFIG,
-    P.RETURNS_HANDLE, P.SUPPORT_HANDLE, P.REFUNDS_ISSUE,
+    P.RETURNS_HANDLE, P.SUPPORT_HANDLE,
   ],
   STAFF: [
     P.ORDERS_VIEW, P.ORDERS_PROCESS, P.ORDERS_DISPATCH, P.ORDERS_CANCEL, P.DELIVERY_DELIVER,
@@ -60,13 +60,13 @@ export const PERMISSION_META: Record<Permission, { label: string; description: s
   STOCK_APPROVE: { group: "Stock", label: "Approve counts", description: "Review and apply stock count differences" },
   RETURNS_HANDLE: { group: "Customers", label: "Handle returns", description: "Approve or reject return requests" },
   SUPPORT_HANDLE: { group: "Customers", label: "Support tickets", description: "Reply to and resolve support tickets" },
-  REFUNDS_ISSUE: { group: "Customers", label: "Issue refunds", description: "Credit or debit customer wallets" },
-  MARKETING_MANAGE: { group: "Business", label: "Marketing", description: "Banners, offers, coupons, loyalty and campaigns for the whole organization" },
+  REFUNDS_ISSUE: { group: "Customers", label: "Issue refunds", description: "Credit or debit customer wallets from the Customers screen" },
+  MARKETING_MANAGE: { group: "Business", label: "Marketing", description: "Banners, coupons, loyalty and campaigns for the whole organization" },
   DELIVERY_CONFIG: { group: "Business", label: "Delivery setup", description: "Delivery zones, fees, slots and express delivery" },
   STORE_SETTINGS: { group: "Business", label: "Store settings", description: "Edit store hours, contact and profile" },
   TEAM_MANAGE: { group: "Business", label: "Manage team", description: "Add staff and grant responsibilities" },
   REPORTS_VIEW: { group: "Business", label: "Reports", description: "Dashboard, store intelligence and customer insights" },
-  FINANCE_MANAGE: { group: "Business", label: "Payments", description: "Payments, ledger and payouts" },
+  FINANCE_MANAGE: { group: "Business", label: "Payments", description: "The stores' payments and ledger (payouts and bank details stay with the owner)" },
 };
 
 /** A member's full permission set: their role's preset plus the add-ons that role may hold */

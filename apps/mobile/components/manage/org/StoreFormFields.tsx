@@ -10,6 +10,7 @@ import { parseNumber } from "../delivery-config/numbers";
 import { LocationPicker } from "./LocationPicker";
 import { colors, fonts } from "../../../constants/theme";
 import { STORE_STATUS_OPTIONS } from "./constants";
+import { SHOP_SITE_HOST } from "@martly/shared/constants";
 import type { Town } from "@martly/shared/types";
 import { api } from "../../../lib/api";
 import { slugify, type StoreDraft } from "./store-draft";
@@ -36,7 +37,7 @@ function DetailsCard({ draft, set, creating, orgOptions }: StoreFormFieldsProps)
     <SectionCard title="Store details">
       {orgOptions && <SelectField label="Organization" required value={draft.organizationId || null} options={orgOptions} onChange={(organizationId) => set({ organizationId })} />}
       <TextField label="Name" required value={draft.name} onChangeText={rename} />
-      <TextField label="Slug" required autoCapitalize="none" hint="Part of the web address: onmartly.in/town/slug" value={draft.slug} onChangeText={(slug) => set({ slug })} />
+      <TextField label="Slug" required autoCapitalize="none" hint={`Part of the web address: ${SHOP_SITE_HOST}/town/slug`} value={draft.slug} onChangeText={(slug) => set({ slug })} />
       {!creating && <SelectField label="Status" required value={draft.status} options={STORE_STATUS_OPTIONS} onChange={(status) => set({ status })} />}
     </SectionCard>
   );

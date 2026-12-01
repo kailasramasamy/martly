@@ -7,7 +7,7 @@ import { ShopOutlined, EnvironmentOutlined, ShoppingCartOutlined, CalendarOutlin
 import { sectionTitle } from "../../theme";
 import { ReadableSection } from "../../components/ReadableSection";
 import { TownSelect } from "../../components/TownSelect";
-import { URL_SEGMENT_RULE } from "@martly/shared/constants";
+import { SHOP_SITE_HOST, URL_SEGMENT_RULE } from "@martly/shared/constants";
 
 interface Identity {
   role: string;
@@ -60,7 +60,7 @@ export const StoreCreate = () => {
                 <Form.Item label="Town" name="townId" rules={[{ required: true }]} extra="Sets the store's state and district, and its web address">
                   <TownSelect onChange={(_, town) => setTownSlug(town.slug)} />
                 </Form.Item>
-                <Form.Item label="Slug" name="slug" rules={[{ required: true }, URL_SEGMENT_RULE]} extra={`Web address: onmartly.in/${townSlug ?? "{town}"}/${slug || "{slug}"}`}>
+                <Form.Item label="Slug" name="slug" rules={[{ required: true }, URL_SEGMENT_RULE]} extra={`Web address: ${SHOP_SITE_HOST}/${townSlug ?? "{town}"}/${slug || "{slug}"}`}>
                   <Input />
                 </Form.Item>
               </Card>
