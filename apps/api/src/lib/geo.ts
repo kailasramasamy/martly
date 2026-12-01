@@ -25,33 +25,51 @@ function getGoogleMapsKey(): string | undefined {
   return process.env.GOOGLE_MAPS_API_KEY;
 }
 
-/** Geocode an address string to coordinates via Google Maps Geocoding API */
-export async function geocodeAddress(
-  address: string,
-): Promise<{ lat: number; lng: number; pincode?: string } | null> {
+/** A Geocoding API reply, or null when Google can't be reached, takes too long or answers with something other than JSON */
+async function geocodeJson<T>(url: string): Promise<T | null> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) }).catch((err: unknown) => {
+    if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) return null;
+    throw err;
+  });
+  if (!res?.ok) return null;
+  return (res.json() as Promise<T>).catch((err: unknown) => {
+    // SyntaxError: not JSON; TypeError: the connection dropped mid-reply; TimeoutError: too slow
+    if (err instanceof SyntaxError || err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) return null;
+    throw err;
+  });
+}
+
+type Placed = { lat: number; lng: number; pincode?: string };
+
+/**
+ * Where Google places an address: the coordinates, "not-found" when it answered but couldn't place it, or
+ * "unavailable" when it couldn't be asked (no key, unreachable, too slow, a bad reply).
+ */
+export async function lookupAddress(address: string): Promise<Placed | "not-found" | "unavailable"> {
   const key = getGoogleMapsKey();
-  if (!key) return null;
+  if (!key) return "unavailable";
 
   const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${key}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
-  const data = (await res.json()) as {
+  const data = await geocodeJson<{
     status: string;
     results: Array<{
       geometry: { location: { lat: number; lng: number } };
       address_components: Array<{ types: string[]; long_name: string }>;
     }>;
-  };
-
-  if (data.status !== "OK" || !data.results[0]) return null;
+  }>(url);
+  if (!data) return "unavailable";
+  if (data.status === "ZERO_RESULTS" || (data.status === "OK" && !data.results[0])) return "not-found";
+  if (data.status !== "OK") return "unavailable";
 
   const result = data.results[0];
   const pinComp = result.address_components.find((c) => c.types.includes("postal_code"));
+  return { lat: result.geometry.location.lat, lng: result.geometry.location.lng, pincode: pinComp?.long_name };
+}
 
-  return {
-    lat: result.geometry.location.lat,
-    lng: result.geometry.location.lng,
-    pincode: pinComp?.long_name,
-  };
+/** Geocode an address string to coordinates; null when Google can't place it or can't be asked, so a save still goes through */
+export async function geocodeAddress(address: string): Promise<Placed | null> {
+  const placed = await lookupAddress(address);
+  return typeof placed === "string" ? null : placed;
 }
 
 /** Reverse geocode coordinates to address + pincode */
@@ -63,16 +81,15 @@ export async function reverseGeocode(
   if (!key) return null;
 
   const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
-  const data = (await res.json()) as {
+  const data = await geocodeJson<{
     status: string;
     results: Array<{
       formatted_address: string;
       address_components: Array<{ types: string[]; long_name: string }>;
     }>;
-  };
+  }>(url);
 
-  if (data.status !== "OK" || !data.results[0]) return null;
+  if (data?.status !== "OK" || !data.results[0]) return null;
 
   const result = data.results[0];
   const pinComp = result.address_components.find((c) => c.types.includes("postal_code"));
@@ -207,11 +224,5 @@ export async function getDirectionsRoute(
 
 /** Coordinates (and pincode) for a typed delivery address; null when Google can't place it or can't be reached */
 export async function locateAddress(address: string, pincode: string | null) {
-  try {
-    return await geocodeAddress([address, pincode, "India"].filter(Boolean).join(", "));
-  } catch (err) {
-    // fetch rejects with a TypeError when the network is down; an order must still go through
-    if (err instanceof TypeError) return null;
-    throw err;
-  }
+  return geocodeAddress([address, pincode, "India"].filter(Boolean).join(", "));
 }

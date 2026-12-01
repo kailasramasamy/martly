@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { createUserAddressSchema, updateUserAddressSchema } from "@martly/shared/schemas";
 import type { ApiResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
-import { geocodeAddress } from "../../lib/geo.js";
+import { geocodeAddress, lookupAddress } from "../../lib/geo.js";
 
 const MAX_ADDRESSES = 5;
 
@@ -83,11 +83,16 @@ export async function addressRoutes(app: FastifyInstance) {
     // Auto-geocode if address changed but lat/lng not provided
     const updateData: Record<string, unknown> = { ...body };
     if (body.address && body.latitude == null && body.longitude == null) {
-      const geo = await geocodeAddress(body.address);
-      if (geo) {
+      const geo = await lookupAddress(body.address);
+      if (typeof geo === "object") {
         updateData.latitude = geo.lat;
         updateData.longitude = geo.lng;
         if (!body.pincode && geo.pincode) updateData.pincode = geo.pincode;
+      } else if (geo === "not-found" && body.address !== existing.address) {
+        // Google can't place the new address: drop the old pin rather than keep it on another street. When Google
+        // couldn't be asked, the pin stays: an edit like "Flat 3B" shouldn't lose it.
+        updateData.latitude = null;
+        updateData.longitude = null;
       }
     }
 

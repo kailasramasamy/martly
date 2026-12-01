@@ -12,10 +12,9 @@ import { Loader } from "../components/Loader";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
-import * as SecureStore from "expo-secure-store";
 import { api } from "../lib/api";
+import { useTripSocket } from "../lib/useTripSocket";
 import { colors, spacing, fontSize } from "../constants/theme";
-import { API_URL } from "../lib/config";
 import { strings } from "../lib/i18n";
 import { formatTime } from "../lib/i18n/format";
 import { useStrings } from "../lib/i18n/use-strings";
@@ -23,7 +22,6 @@ import { useLanguage } from "../lib/language-context";
 import type { Store } from "../lib/types";
 import { withSignIn } from "../components/SignInPrompt";
 
-const WS_URL = API_URL.replace(/^http/, "ws");
 
 const ROUTE_TEAL = colors.primary;
 const STOP_GRAY = "#94a3b8";
@@ -72,8 +70,6 @@ function LiveTrackingScreen() {
   const [tracking, setTracking] = useState<TrackingData | null>(null);
   const [routeData, setRouteData] = useState<RouteData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [wsConnected, setWsConnected] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
   const mapRef = useRef<MapView>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const routeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -148,49 +144,15 @@ function LiveTrackingScreen() {
     };
   }, [tracking?.tripId]);
 
-  // Connect to WebSocket for real-time location updates
+  // Real-time rider updates; on a stop completed, refetch the stops and the route
+  const wsConnected = useTripSocket(tracking?.tripId, {
+    onLocation: (location) => setTracking((prev) => prev ? { ...prev, location } : prev),
+    onStopCompleted: () => { fetchTracking(); fetchRoute(); },
+  });
+
+  // Fallback: poll every 10s
   useEffect(() => {
     if (!tracking?.tripId) return;
-
-    let ws: WebSocket | null = null;
-
-    const connect = async () => {
-      const token = await SecureStore.getItemAsync("martly_access_token");
-      if (!token) return;
-
-      ws = new WebSocket(`${WS_URL}/ws?token=${token}`);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        setWsConnected(true);
-        ws?.send(JSON.stringify({ type: "subscribe", tripId: tracking.tripId }));
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(typeof event.data === "string" ? event.data : "");
-          if (msg.type === "location:updated" && msg.tripId === tracking.tripId) {
-            setTracking((prev) => prev ? { ...prev, location: msg.data } : prev);
-          }
-          if (msg.type === "trip:stop_completed" && msg.tripId === tracking.tripId) {
-            // Re-fetch both tracking data and route on stop completion
-            fetchTracking();
-            fetchRoute();
-          }
-        } catch {}
-      };
-
-      ws.onclose = () => {
-        setWsConnected(false);
-        setTimeout(() => { if (wsRef.current === ws) connect(); }, 3000);
-      };
-
-      ws.onerror = () => {};
-    };
-
-    connect();
-
-    // Fallback: poll every 10s
     const pollInterval = setInterval(async () => {
       try {
         const res = await api.get<TrackingData>(`/api/v1/rider-location/by-order/${orderId}`);
@@ -199,13 +161,8 @@ function LiveTrackingScreen() {
         }
       } catch {}
     }, 10_000);
-
-    return () => {
-      clearInterval(pollInterval);
-      if (ws) { ws.onclose = null; ws.close(); }
-      wsRef.current = null;
-    };
-  }, [tracking?.tripId, orderId, fetchTracking, fetchRoute]);
+    return () => clearInterval(pollInterval);
+  }, [tracking?.tripId, orderId]);
 
   // Fit map to route when route data arrives
   useEffect(() => {

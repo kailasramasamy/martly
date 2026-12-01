@@ -53,7 +53,7 @@ Paths in this table and the next two are under `apps/api/src/`.
 | # | Chunk | Paths | ~Lines | Status | Findings |
 |---|---|---|---|---|---|
 | 2.1 | Auth and access | `middleware/`, `services/otp.ts`, `services/auth-tokens.ts`, `services/permissions.ts`, `services/ws-access.ts`, `services/order-access.ts`, `services/catalog-access.ts`, `services/rate-limit.ts`, `services/secrets.ts`, `services/signed-link.ts`, `services/account-deletion.ts`, `routes/auth/`, `routes/users/`, `routes/organizations/` | 1.9K | done (2026-12-01) | 10 / 10 / 0; the fix reviews found about 20 more over 6 passes, fixed or backlogged (7) |
-| 2.2 | Server setup | `app.ts`, `server.ts`, `load-env.ts`, `plugins/`, `lib/`, `utils/`, `services/ws-manager.ts`, `services/error-reply.ts` | 1.8K | todo | |
+| 2.2 | Server setup | `app.ts`, `server.ts`, `load-env.ts`, `plugins/`, `lib/`, `utils/`, `services/ws-manager.ts`, `services/error-reply.ts` | 1.8K | done (2026-12-02) | 10 / 10 / 0; the fix reviews found about 25 more over 5 passes, fixed or backlogged (4) |
 | 2.3 | Shared permissions and constants | `packages/shared/src/permissions/`, `packages/shared/src/constants/` | ~1.5K | todo | |
 
 ## Phase 3: rest of the API (`medium`)
@@ -153,11 +153,15 @@ Findings deferred from a chunk go here, with the chunk number. Each one waits un
 | 2.1 | A super admin demoting staff to CUSTOMER leaves their store links, and can delete an organization's only ORG_ADMIN with no warning. | Admin guardrails. |
 | 2.1 | `verify-otp` for a brand-new number double-tapped can 500 on the unique phone. | Catch P2002 on create and re-read by phone. |
 | 2.1 | Owners lost "Delete customer" (it always returned 403). If owners should be able to drop a shopper from their org, that needs its own route. | Product decision. |
+| 2.2 | A catalog draft whose run hangs (an AI or image call that never returns) stays PROCESSING and holds a worker slot until the API restarts. A time limit alone lets a second run overlap the abandoned one. | Make `runDraft` cancellable (AbortSignal through the pipeline), then fail it after a time limit. |
+| 2.2 | A slot auto-planned with no rider rostered isn't re-planned when a rider is added later; staff re-plan by hand (they get the "0 trips, N over capacity" notice). | Product decision: re-try automatically when the roster changes. |
+| 2.2 | `services/order-broadcast.ts` swallows every error in a bare `catch {}`. | Orders chunk: catch only what a broadcast can throw, and log it. |
+| 2.2 | Live sockets learn about a removed account, role change or new store assignment within 5 minutes (access re-check), not instantly. | Fine for now; push a close to the user's sockets from the team routes if it matters. |
 | 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
 
 ## Progress
 
 - **Phases:** 1 of 9 done (phase 1, 2026-12-01). Phase 2 in progress.
-- **Chunks:** 7 of 40 done.
+- **Chunks:** 8 of 40 done.
 - **Started:** 2026-12-01.
-- **Now:** Phase 2, chunk 2.2: next.
+- **Now:** Phase 2, chunk 2.3: next.

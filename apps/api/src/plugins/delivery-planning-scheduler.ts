@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { istNow, istWeekday } from "../services/ist-day.js";
 import { DEFAULT_DELIVERY_SETTINGS, deliverySettings } from "../services/delivery/settings.js";
 import { notifyWavePlanned } from "../services/notify/delivery-alerts.js";
+import { alertOnce } from "../services/notify/once.js";
 import { planWave, waveTripWhere, wavePoolWhere, type Wave } from "../services/delivery/plan-wave.js";
 
 const INTERVAL_MS = 60_000;
@@ -25,8 +26,12 @@ async function deliveryPlanningSchedulerPlugin(app: FastifyInstance) {
         app.prisma.deliveryTrip.count({ where: waveTripWhere(storeId, wave) }),
         app.prisma.order.count({ where: wavePoolWhere(storeId, wave) }),
       ]);
-      if (trips === 0 && waiting > 0) {
+      // A plan that made no trips (no rider rostered) is marked, so it isn't re-run every minute: staff re-plan by
+      // hand. A plan that made trips needs no mark (trips > 0), and one that failed or was cut off just runs again.
+      const key = `autoplan:${slot.id}:${now.key}`;
+      if (trips === 0 && waiting > 0 && !(await app.prisma.alertOnce.findUnique({ where: { key } }))) {
         const result = await planWave(app.prisma, storeId, wave);
+        if (result.tripIds.length === 0) await alertOnce(app.prisma, key);
         await notifyWavePlanned(app.fcm, app.prisma, { storeId, slot, dateKey: now.key, tripIds: result.tripIds, overflow: result.overflow });
         app.log.info(`Auto-planned slot ${slot.startTime}–${slot.endTime} at store ${storeId}: ${result.tripIds.length} trips, ${result.overflow} over capacity`);
       }

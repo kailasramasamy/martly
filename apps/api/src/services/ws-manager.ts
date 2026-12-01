@@ -5,7 +5,10 @@ export interface WsClient {
   userId: string;
   role: string;
   organizationId?: string;
+  /** Stores a store-level member works at; null for owners, super admins and shoppers, who don't need them */
+  storeIds: Set<string> | null;
   subscribedOrders: Set<string>;
+  subscribedTrips: Set<string>;
 }
 
 // Three tracking maps
@@ -13,8 +16,8 @@ const orderSubscriptions = new Map<string, Set<WsClient>>();
 const userConnections = new Map<string, Set<WsClient>>();
 const clients = new Map<WebSocket, WsClient>();
 
-export function registerClient(ws: WebSocket, userId: string, role: string, organizationId?: string): WsClient {
-  const client: WsClient = { ws, userId, role, organizationId, subscribedOrders: new Set() };
+export function registerClient(ws: WebSocket, userId: string, role: string, organizationId?: string, storeIds: string[] | null = null): WsClient {
+  const client: WsClient = { ws, userId, role, organizationId, storeIds: storeIds && new Set(storeIds), subscribedOrders: new Set(), subscribedTrips: new Set() };
   clients.set(ws, client);
 
   if (!userConnections.has(userId)) {
@@ -37,6 +40,8 @@ export function removeClient(ws: WebSocket) {
       if (subs.size === 0) orderSubscriptions.delete(orderId);
     }
   }
+
+  for (const tripId of client.subscribedTrips) dropTripSubscriber(client, tripId);
 
   // Remove from user connections
   const userConns = userConnections.get(client.userId);
@@ -110,9 +115,17 @@ export function broadcastNotification(userId: string, notification: unknown) {
 // ── Trip location tracking ───────────────────────
 const tripSubscriptions = new Map<string, Set<WsClient>>();
 
+function dropTripSubscriber(client: WsClient, tripId: string) {
+  const subs = tripSubscriptions.get(tripId);
+  if (!subs) return;
+  subs.delete(client);
+  if (subs.size === 0) tripSubscriptions.delete(tripId);
+}
+
 export function subscribeToTrip(ws: WebSocket, tripId: string) {
   const client = clients.get(ws);
   if (!client) return;
+  client.subscribedTrips.add(tripId);
   if (!tripSubscriptions.has(tripId)) {
     tripSubscriptions.set(tripId, new Set());
   }
@@ -122,11 +135,8 @@ export function subscribeToTrip(ws: WebSocket, tripId: string) {
 export function unsubscribeFromTrip(ws: WebSocket, tripId: string) {
   const client = clients.get(ws);
   if (!client) return;
-  const subs = tripSubscriptions.get(tripId);
-  if (subs) {
-    subs.delete(client);
-    if (subs.size === 0) tripSubscriptions.delete(tripId);
-  }
+  client.subscribedTrips.delete(tripId);
+  dropTripSubscriber(client, tripId);
 }
 
 /** Send a generic message to all clients subscribed to a trip */
@@ -148,14 +158,24 @@ export function broadcastRiderLocation(tripId: string, location: { lat: number; 
   }
 }
 
-/** Send lightweight hint to all admin connections for an org (or all for SUPER_ADMIN) */
-export function broadcastToAdmins(organizationId: string | null, orderId: string, status: string) {
+/** Replaces a store-level member's store list, after their assignments were checked again */
+export function setClientStores(ws: WebSocket, storeIds: string[]) {
+  const client = clients.get(ws);
+  if (client) client.storeIds = new Set(storeIds);
+}
+
+const ORG_WIDE_ROLES = new Set(["ORG_ADMIN"]);
+
+/**
+ * Sends a lightweight order hint to the team: super admins see every order, owners their organization's, and
+ * store-level members (managers, staff, riders) only the stores they work at.
+ */
+export function broadcastToAdmins(organizationId: string, storeId: string, orderId: string, status: string) {
   const message = { type: "orders:changed", orderId, status };
   for (const client of clients.values()) {
     if (client.role === "CUSTOMER") continue;
-    // SUPER_ADMIN sees all; org-scoped admins see their org's orders
-    if (client.role === "SUPER_ADMIN" || client.organizationId === organizationId) {
-      send(client, message);
-    }
+    const sees = client.role === "SUPER_ADMIN"
+      || (client.organizationId === organizationId && (ORG_WIDE_ROLES.has(client.role) || !!client.storeIds?.has(storeId)));
+    if (sees) send(client, message);
   }
 }

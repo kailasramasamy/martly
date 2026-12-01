@@ -5,7 +5,7 @@ import type { WebSocket } from "ws";
 import type { JwtUser } from "../types/jwt.js";
 import { tokenKind } from "../middleware/auth.js";
 import { canWatchOrder, canWatchTrip } from "../services/ws-access.js";
-import { registerClient, removeClient, subscribeToOrder, unsubscribeFromOrder, subscribeToTrip, unsubscribeFromTrip } from "../services/ws-manager.js";
+import { registerClient, removeClient, setClientStores, subscribeToOrder, unsubscribeFromOrder, subscribeToTrip, unsubscribeFromTrip } from "../services/ws-manager.js";
 
 interface WsMessage {
   type?: string;
@@ -32,6 +32,44 @@ async function handleMessage(app: FastifyInstance, socket: WebSocket, request: F
       socket.send(JSON.stringify({ type: "pong" }));
       break;
   }
+}
+
+const STORE_LEVEL_ROLES = new Set(["STORE_MANAGER", "STAFF", "RIDER"]);
+
+/** The stores a store-level member hears order hints for (in the token's organization); null for everyone else */
+async function memberStores(app: FastifyInstance, user: JwtUser) {
+  if (!STORE_LEVEL_ROLES.has(user.role)) return null;
+  return user.organizationId ? memberStoreIds(app, user.sub, user.organizationId) : [];
+}
+
+async function memberStoreIds(app: FastifyInstance, userId: string, organizationId: string) {
+  const links = await app.prisma.userStore.findMany({ where: { userId, store: { organizationId } }, select: { storeId: true } });
+  return links.map((l) => l.storeId);
+}
+
+const RECHECK_MS = 5 * 60_000;
+
+/**
+ * Whether the account behind a socket still has the access it connected with: not deleted, same role, and for an
+ * organization role still in that organization. Refreshes a store-level member's store list on the way.
+ */
+export async function stillAllowed(app: FastifyInstance, socket: WebSocket, user: JwtUser) {
+  const account = await app.prisma.user.findUnique({ where: { id: user.sub }, select: { role: true, deletedAt: true } });
+  if (!account || account.deletedAt || account.role !== user.role) return false;
+  if (!user.organizationId || user.role === "SUPER_ADMIN") return true;
+  const stores = await memberStoreIds(app, user.sub, user.organizationId);
+  if (stores.length === 0) return false;
+  if (STORE_LEVEL_ROLES.has(user.role)) setClientStores(socket, stores);
+  return true;
+}
+
+/** A socket outlives its 15-minute token, so its access is checked again every few minutes and it closes once lost */
+function recheckAccess(app: FastifyInstance, socket: WebSocket, user: JwtUser) {
+  return setInterval(() => {
+    stillAllowed(app, socket, user)
+      .then((allowed) => { if (!allowed) socket.close(4001, "Access changed"); })
+      .catch((err: unknown) => app.log.warn({ err, userId: user.sub }, "WebSocket access check failed"));
+  }, RECHECK_MS);
 }
 
 function parseMessage(raw: unknown): WsMessage | null {
@@ -69,17 +107,28 @@ export const websocketPlugin = fp(async (app: FastifyInstance) => {
     // The org-scope helpers read the user from the request
     request.user = payload;
 
-    registerClient(socket, payload.sub, payload.role, payload.organizationId);
-    app.log.info({ userId: payload.sub, role: payload.role }, "WebSocket client connected");
+    const recheck = recheckAccess(app, socket, payload);
+    // Registered once a store-level member's stores are known, so no order hint goes out before then; messages wait
+    const ready = memberStores(app, payload).then(
+      (storeIds) => {
+        registerClient(socket, payload.sub, payload.role, payload.organizationId, storeIds);
+        app.log.info({ userId: payload.sub, role: payload.role }, "WebSocket client connected");
+      },
+      (err: unknown) => {
+        app.log.warn({ err, userId: payload.sub }, "WebSocket store lookup failed");
+        socket.close(1011, "Try again");
+      },
+    );
 
     socket.on("message", (raw) => {
       const msg = parseMessage(raw);
       if (!msg) return;
-      handleMessage(app, socket, request, msg).catch((err) => app.log.warn({ err, userId: payload.sub }, "WebSocket message failed"));
+      ready.then(() => handleMessage(app, socket, request, msg)).catch((err) => app.log.warn({ err, userId: payload.sub }, "WebSocket message failed"));
     });
 
     socket.on("close", () => {
-      removeClient(socket);
+      clearInterval(recheck);
+      void ready.then(() => removeClient(socket));
       app.log.info({ userId: payload.sub }, "WebSocket client disconnected");
     });
   });

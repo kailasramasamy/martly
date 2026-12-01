@@ -57,10 +57,10 @@ export function calculateNextDeliveryDate(
       candidate.setUTCDate(targetDate);
       return candidate;
     }
-    // Otherwise, move to the target day next month
-    candidate.setUTCMonth(candidate.getUTCMonth() + 1);
-    candidate.setUTCDate(targetDate);
-    return candidate;
+    // Otherwise the target day next month, built in one step (moving the month first overflows from the 29th-31st)
+    // and kept inside that month, as advanceNextDeliveryDate does
+    const lastDay = new Date(Date.UTC(candidate.getUTCFullYear(), candidate.getUTCMonth() + 2, 0)).getUTCDate();
+    return new Date(Date.UTC(candidate.getUTCFullYear(), candidate.getUTCMonth() + 1, Math.min(targetDate, lastDay)));
   }
 
   return tomorrow;
@@ -106,11 +106,10 @@ export function advanceNextDeliveryDate(
   }
 
   if (frequency === "MONTHLY") {
-    // Same day next month
+    // Same day next month, kept inside that month (a 31st with no chosen day falls on its last day)
     const targetDate = selectedDays[0] ?? next.getUTCDate();
-    next.setUTCMonth(next.getUTCMonth() + 1);
-    next.setUTCDate(targetDate);
-    return next;
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 2, 0)).getUTCDate();
+    return new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, Math.min(targetDate, lastDay)));
   }
 
   next.setUTCDate(next.getUTCDate() + 1);

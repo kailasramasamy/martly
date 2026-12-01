@@ -1,4 +1,4 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import sensible from "@fastify/sensible";
@@ -111,39 +111,8 @@ import schedulerLockPlugin from "./plugins/scheduler-lock.js";
 import alertPruneSchedulerPlugin from "./plugins/alert-prune-scheduler.js";
 import { checkReadiness } from "./services/health.js";
 
-export async function buildApp() {
-  const app = Fastify({
-    // One Railway proxy hop sits in front of the API, so request.ip is the client it saw
-    trustProxy: 1,
-    logger: {
-      level: process.env.LOG_LEVEL ?? "info",
-      serializers: {
-        // The WebSocket handshake carries the JWT in its query string; never write it to the logs
-        req: (request) => ({ method: request.method, url: redactUrl(request.url), host: request.host, remoteAddress: request.ip }),
-      },
-    },
-  });
-  checkSecrets(app.log);
-
-  // ── Plugins ───────────────────────────────────────
-  await app.register(cors, {
-    origin: (process.env.CORS_ORIGIN ?? "http://localhost:7000").split(","),
-    credentials: true,
-    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-  });
-
-  await app.register(jwt, {
-    secret: authSecret(),
-    sign: { expiresIn: process.env.JWT_EXPIRES_IN ?? "7d" },
-  });
-
-  await app.register(sensible);
-  // Limits are set per route with rateLimits() from middleware/rate-limit.ts
-  await app.register(rateLimit, { global: false });
-  app.addHook("preValidation", async (request) => clampPageSize(request.query));
-  await app.register(prismaPlugin);
-  await app.register(firebasePlugin);
-  await app.register(websocketPlugin);
+/** Schedulers and background workers; scheduler-lock first, so each job runs on one instance at a time */
+async function registerBackgroundJobs(app: FastifyInstance) {
   await app.register(schedulerLockPlugin);
   await app.register(notificationSchedulerPlugin);
   await app.register(reorderNudgeSchedulerPlugin);
@@ -168,16 +137,92 @@ export async function buildApp() {
   await app.register(packImagesPlugin);
   await app.register(storeBrandNamesPlugin);
   await app.register(preferredSizesPlugin);
+}
 
-  // ── Error Handler ────────────────────────────────
-  app.setErrorHandler((error, _request, reply) => {
-    const { statusCode, body } = errorReply(error);
-    if (!(error instanceof ZodError)) app.log.error(error);
-    return reply.status(statusCode).send(body);
-  });
+/** Store, catalog, order and team routes */
+async function coreRoutes(api: FastifyInstance) {
+  await api.register(authRoutes, { prefix: "/auth" });
+  await api.register(organizationRoutes, { prefix: "/organizations" });
+  await api.register(storeRoutes, { prefix: "/stores" });
+  await api.register(onboardingRoutes, { prefix: "/onboarding" });
+  await api.register(townRoutes, { prefix: "/towns" });
+  await api.register(webRoutes, { prefix: "/web" });
+  await api.register(productRoutes, { prefix: "/products" });
+  await api.register(orderRoutes, { prefix: "/orders" });
+  await api.register(storeProductRoutes, { prefix: "/store-products" });
+  await api.register(offerRoutes, { prefix: "/offers" });
+  await api.register(priceReviewRoutes, { prefix: "/price-review" });
+  await api.register(stockCheckRoutes, { prefix: "/stock-check" });
+  await api.register(storefrontRoutes, { prefix: "/storefront" });
+  await api.register(looseStapleRoutes, { prefix: "/loose-staples" });
+  await api.register(uploadRoutes, { prefix: "/uploads" });
+  await api.register(deviceTokenRoutes, { prefix: "/device-tokens" });
+  await api.register(dashboardRoutes, { prefix: "/dashboard" });
+  await api.register(categoryRoutes, { prefix: "/categories" });
+  await api.register(brandRoutes, { prefix: "/brands" });
+  await api.register(brandRankingRoutes, { prefix: "/brand-ranking" });
+  await api.register(userRoutes, { prefix: "/users" });
+  await api.register(stockRoutes, { prefix: "/stock" });
+  await api.register(addressRoutes, { prefix: "/addresses" });
+  await api.register(collectionRoutes, { prefix: "/collections" });
+  await api.register(festivalEventRoutes, { prefix: "/festival-events" });
+  await api.register(homeRoutes, { prefix: "/home" });
+  await api.register(homeLayoutRoutes, { prefix: "/home-layout" });
+  await api.register(festiveRoutes, { prefix: "/festive" });
+  await api.register(promoRoutes, { prefix: "/promos" });
+  await api.register(catalogDraftRoutes, { prefix: "/catalog-drafts" });
+  await api.register(wishlistRoutes, { prefix: "/wishlist" });
+  await api.register(reviewRoutes, { prefix: "/reviews" });
+  await api.register(couponRoutes, { prefix: "/coupons" });
+  await api.register(creditRoutes, { prefix: "/credits" });
+  await api.register(deliveryZoneRoutes, { prefix: "/delivery-zones" });
+  await api.register(deliveryTierRoutes, { prefix: "/delivery-tiers" });
+  await api.register(deliverySlotRoutes, { prefix: "/delivery-slots" });
+}
 
-  // ── Health Check ──────────────────────────────────
-  // Liveness: the process answers. Readiness (Railway's deploy healthcheck): the database answers too
+/** Delivery, engagement, payments and the rest */
+async function moreRoutes(api: FastifyInstance) {
+  await api.register(walletRoutes, { prefix: "/wallet" });
+  await api.register(loyaltyRoutes, { prefix: "/loyalty" });
+  await api.register(expressDeliveryRoutes, { prefix: "/express-delivery" });
+  await api.register(deliveryTripRoutes, { prefix: "/delivery-trips" });
+  await api.register(deliveryPlanRoutes, { prefix: "/delivery-plan" });
+  await api.register(riderRoutes, { prefix: "/riders" });
+  await api.register(bannerRoutes, { prefix: "/banners" });
+  await api.register(notificationRoutes, { prefix: "/notifications" });
+  await api.register(storeRatingRoutes, { prefix: "/store-ratings" });
+  await api.register(reviewAnalyticsRoutes, { prefix: "/review-analytics" });
+  await api.register(referralRoutes, { prefix: "/referrals" });
+  await api.register(placesRoutes, { prefix: "/places" });
+  await api.register(aiRoutes, { prefix: "/ai" });
+  await api.register(listToCartRoutes, { prefix: "/list-to-cart" });
+  await api.register(cartRoutes, { prefix: "/cart" });
+  await api.register(storeWalkRoutes, { prefix: "/store-walk" });
+  await api.register(monthlyListRoutes, { prefix: "/monthly-list" });
+  await api.register(storeVoiceRoutes, { prefix: "/store-voice" });
+  await api.register(shoppingListRoutes, { prefix: "/shopping-list" });
+  await api.register(listGlossaryRoutes, { prefix: "/list-glossary" });
+  await api.register(speechRoutes, { prefix: "/speech" });
+  await api.register(supportRoutes, { prefix: "/support" });
+  await api.register(smartReorderRoutes, { prefix: "/smart-reorder" });
+  await api.register(storeIntelligenceRoutes, { prefix: "/store-intelligence" });
+  await api.register(customerInsightsRoutes, { prefix: "/customer-insights" });
+  await api.register(returnRequestRoutes, { prefix: "/return-requests" });
+  await api.register(ledgerRoutes, { prefix: "/ledger" });
+  await api.register(riderLocationRoutes, { prefix: "/rider-location" });
+  await api.register(membershipRoutes, { prefix: "/memberships" });
+  await api.register(marketingRoutes, { prefix: "/marketing" });
+  await api.register(marketingAdminRoutes, { prefix: "/marketing-admin" });
+  await api.register(paymentWebhookRoutes, { prefix: "/payments/webhooks" });
+  await api.register(brandCampaignAdminRoutes, { prefix: "/brand-campaigns" });
+  await api.register(brandPortalRoutes, { prefix: "/brand-portal" });
+  await api.register(subscriptionRoutes, { prefix: "/subscriptions" });
+  await api.register(recipeRoutes, { prefix: "/recipes" });
+  await api.register(searchRoutes, { prefix: "/search" });
+}
+
+/** Liveness: the process answers. Readiness (Railway's deploy healthcheck): the database answers too */
+function healthRoutes(app: FastifyInstance) {
   app.get("/health", async () => {
     return { status: "ok" };
   });
@@ -186,87 +231,60 @@ export async function buildApp() {
     if (statusCode !== 200) app.log.warn(body, "Readiness check failed");
     return reply.status(statusCode).send(body);
   });
+}
+
+async function apiRoutes(api: FastifyInstance) {
+  await coreRoutes(api);
+  await moreRoutes(api);
+}
+
+const LOGGER = {
+  level: process.env.LOG_LEVEL ?? "info",
+  serializers: {
+    // The WebSocket handshake carries the JWT in its query string; never write it to the logs
+    req: (request: FastifyRequest) => ({ method: request.method, url: redactUrl(request.url), host: request.host, remoteAddress: request.ip }),
+  },
+};
+
+export async function buildApp() {
+  // One Railway proxy hop sits in front of the API, so request.ip is the client it saw
+  const app = Fastify({ trustProxy: 1, logger: LOGGER });
+  checkSecrets(app.log);
+
+  // ── Plugins ───────────────────────────────────────
+  await app.register(cors, {
+    origin: (process.env.CORS_ORIGIN ?? "http://localhost:7000").split(",").map((o) => o.trim()).filter(Boolean),
+    credentials: true,
+    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+  });
+
+  await app.register(jwt, {
+    secret: authSecret(),
+    sign: { expiresIn: process.env.JWT_EXPIRES_IN ?? "7d" },
+  });
+
+  await app.register(sensible);
+  // Limits are set per route with rateLimits() from middleware/rate-limit.ts
+  await app.register(rateLimit, { global: false });
+  app.addHook("preValidation", async (request) => clampPageSize(request.query));
+  await app.register(prismaPlugin);
+  await app.register(firebasePlugin);
+  await app.register(websocketPlugin);
+  await registerBackgroundJobs(app);
+
+  // ── Error Handler ────────────────────────────────
+  // A refused request (4xx) is a warning; only a server fault (5xx) is an error. Either carries the request id.
+  app.setErrorHandler((error, request, reply) => {
+    const { statusCode, body } = errorReply(error);
+    if (statusCode >= 500) request.log.error(error);
+    else if (!(error instanceof ZodError)) request.log.warn({ err: error, statusCode }, "Request refused");
+    return reply.status(statusCode).send(body);
+  });
+
+  healthRoutes(app);
 
   // ── API Routes ────────────────────────────────────
-  await app.register(
-    async (api) => {
-      await api.register(authRoutes, { prefix: "/auth" });
-      await api.register(organizationRoutes, { prefix: "/organizations" });
-      await api.register(storeRoutes, { prefix: "/stores" });
-      await api.register(onboardingRoutes, { prefix: "/onboarding" });
-      await api.register(townRoutes, { prefix: "/towns" });
-      await api.register(webRoutes, { prefix: "/web" });
-      await api.register(productRoutes, { prefix: "/products" });
-      await api.register(orderRoutes, { prefix: "/orders" });
-      await api.register(storeProductRoutes, { prefix: "/store-products" });
-      await api.register(offerRoutes, { prefix: "/offers" });
-      await api.register(priceReviewRoutes, { prefix: "/price-review" });
-      await api.register(stockCheckRoutes, { prefix: "/stock-check" });
-      await api.register(storefrontRoutes, { prefix: "/storefront" });
-      await api.register(looseStapleRoutes, { prefix: "/loose-staples" });
-      await api.register(uploadRoutes, { prefix: "/uploads" });
-      await api.register(deviceTokenRoutes, { prefix: "/device-tokens" });
-      await api.register(dashboardRoutes, { prefix: "/dashboard" });
-      await api.register(categoryRoutes, { prefix: "/categories" });
-      await api.register(brandRoutes, { prefix: "/brands" });
-      await api.register(brandRankingRoutes, { prefix: "/brand-ranking" });
-      await api.register(userRoutes, { prefix: "/users" });
-      await api.register(stockRoutes, { prefix: "/stock" });
-      await api.register(addressRoutes, { prefix: "/addresses" });
-      await api.register(collectionRoutes, { prefix: "/collections" });
-      await api.register(festivalEventRoutes, { prefix: "/festival-events" });
-      await api.register(homeRoutes, { prefix: "/home" });
-      await api.register(homeLayoutRoutes, { prefix: "/home-layout" });
-      await api.register(festiveRoutes, { prefix: "/festive" });
-      await api.register(promoRoutes, { prefix: "/promos" });
-      await api.register(catalogDraftRoutes, { prefix: "/catalog-drafts" });
-      await api.register(wishlistRoutes, { prefix: "/wishlist" });
-      await api.register(reviewRoutes, { prefix: "/reviews" });
-      await api.register(couponRoutes, { prefix: "/coupons" });
-      await api.register(creditRoutes, { prefix: "/credits" });
-      await api.register(deliveryZoneRoutes, { prefix: "/delivery-zones" });
-      await api.register(deliveryTierRoutes, { prefix: "/delivery-tiers" });
-      await api.register(deliverySlotRoutes, { prefix: "/delivery-slots" });
-      await api.register(walletRoutes, { prefix: "/wallet" });
-      await api.register(loyaltyRoutes, { prefix: "/loyalty" });
-      await api.register(expressDeliveryRoutes, { prefix: "/express-delivery" });
-      await api.register(deliveryTripRoutes, { prefix: "/delivery-trips" });
-      await api.register(deliveryPlanRoutes, { prefix: "/delivery-plan" });
-      await api.register(riderRoutes, { prefix: "/riders" });
-      await api.register(bannerRoutes, { prefix: "/banners" });
-      await api.register(notificationRoutes, { prefix: "/notifications" });
-      await api.register(storeRatingRoutes, { prefix: "/store-ratings" });
-      await api.register(reviewAnalyticsRoutes, { prefix: "/review-analytics" });
-      await api.register(referralRoutes, { prefix: "/referrals" });
-      await api.register(placesRoutes, { prefix: "/places" });
-      await api.register(aiRoutes, { prefix: "/ai" });
-      await api.register(listToCartRoutes, { prefix: "/list-to-cart" });
-      await api.register(cartRoutes, { prefix: "/cart" });
-      await api.register(storeWalkRoutes, { prefix: "/store-walk" });
-      await api.register(monthlyListRoutes, { prefix: "/monthly-list" });
-      await api.register(storeVoiceRoutes, { prefix: "/store-voice" });
-      await api.register(shoppingListRoutes, { prefix: "/shopping-list" });
-      await api.register(listGlossaryRoutes, { prefix: "/list-glossary" });
-      await api.register(speechRoutes, { prefix: "/speech" });
-      await api.register(supportRoutes, { prefix: "/support" });
-      await api.register(smartReorderRoutes, { prefix: "/smart-reorder" });
-      await api.register(storeIntelligenceRoutes, { prefix: "/store-intelligence" });
-      await api.register(customerInsightsRoutes, { prefix: "/customer-insights" });
-      await api.register(returnRequestRoutes, { prefix: "/return-requests" });
-      await api.register(ledgerRoutes, { prefix: "/ledger" });
-      await api.register(riderLocationRoutes, { prefix: "/rider-location" });
-      await api.register(membershipRoutes, { prefix: "/memberships" });
-      await api.register(marketingRoutes, { prefix: "/marketing" });
-      await api.register(marketingAdminRoutes, { prefix: "/marketing-admin" });
-      await api.register(paymentWebhookRoutes, { prefix: "/payments/webhooks" });
-      await api.register(brandCampaignAdminRoutes, { prefix: "/brand-campaigns" });
-      await api.register(brandPortalRoutes, { prefix: "/brand-portal" });
-      await api.register(subscriptionRoutes, { prefix: "/subscriptions" });
-      await api.register(recipeRoutes, { prefix: "/recipes" });
-      await api.register(searchRoutes, { prefix: "/search" });
-    },
-    { prefix: "/api/v1" },
-  );
+  await app.register(apiRoutes, { prefix: "/api/v1" });
 
   return app;
 }

@@ -14,7 +14,7 @@ export async function broadcastOrderUpdate(prisma: PrismaClient, orderId: string
       include: {
         items: { include: { product: true, variant: true } },
         statusLogs: { orderBy: { createdAt: "asc" } },
-        store: { select: { organizationId: true } },
+        store: { select: { id: true, organizationId: true } },
       },
     });
     if (!order) return;
@@ -27,7 +27,7 @@ export async function broadcastOrderUpdate(prisma: PrismaClient, orderId: string
     broadcastToUser(order.userId, orderId, newStatus);
 
     // Lightweight hint to all admins in the same org
-    broadcastToAdmins(store.organizationId, orderId, newStatus);
+    broadcastToAdmins(store.organizationId, store.id, orderId, newStatus);
   } catch {
     // WebSocket broadcast is best-effort; don't fail the HTTP response
   }
