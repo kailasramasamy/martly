@@ -8,6 +8,7 @@ import { sendLoyaltyNotification, sendOrderStatusNotification } from "./notifica
 import { formatINR, formatOrderRef, plural, type CancelledBy } from "./notify/copy.js";
 import { notifyStaff } from "./notify/staff.js";
 import { reopenReplacements } from "./returns/replacement.js";
+import { refreshListFromOrders } from "./monthly-list/index.js";
 import { claimStatus, lockLoyaltyPoints, releaseCoupon } from "./order-guards.js";
 import { releaseCredits } from "./credits/spend.js";
 
@@ -142,6 +143,7 @@ export async function cancelOrder(app: FastifyInstance, orderId: string, ctx: Ca
       include: { items: true },
     });
     await tx.orderStatusLog.create({ data: { orderId, status: "CANCELLED", note: ctx.note } });
+    if (existing.monthlyListId) await refreshListFromOrders(tx, existing.monthlyListId, existing.createdAt);
     await releaseFromUnstartedTrip(tx, orderId);
     return { order, refunds };
   });

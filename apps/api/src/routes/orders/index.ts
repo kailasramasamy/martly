@@ -36,7 +36,7 @@ import { deliveryFeeAfterWaivers, priceLine } from "../../services/line-pricing.
 import { claimSlotPlace, claimStatus, lockCoupon, lockLoyaltyPoints, lockWalletBalance, releaseCoupon, toPaise } from "../../services/order-guards.js";
 import { DELIVERY_TRANSITIONS, PICKUP_TRANSITIONS, awaitingPayment } from "@martly/shared/order-flow";
 import { OrderStatus, Permission } from "@martly/shared/constants";
-import { recordMonthlyListOrder } from "../../services/monthly-list/index.js";
+import { refreshListFromOrders } from "../../services/monthly-list/index.js";
 import { idempotencyKeyOf, isIdempotencyConflict, replayAfterConflict, replayPlacedOrder } from "../../services/order-idempotency.js";
 import { releaseCredits, reserveCredits, spendCredits, usableCredit } from "../../services/credits/spend.js";
 import { payableReferral } from "../../services/referral-code.js";
@@ -518,11 +518,17 @@ export async function orderRoutes(app: FastifyInstance) {
           orderStatus = "CONFIRMED";
         }
 
+        // Only the shopper's own list at this store; it counts as ordered once the order is confirmed
+        const monthlyList = body.monthlyListId
+          ? await tx.monthlyList.findFirst({ where: { id: body.monthlyListId, userId: user.sub, storeId: body.storeId }, select: { id: true } })
+          : null;
+
         // Create order in the same transaction
         const newOrder = await tx.order.create({
           data: {
             userId: user.sub,
             storeId: body.storeId,
+            monthlyListId: monthlyList?.id,
             fulfillmentType,
             deliveryAddress,
             deliveryLat: deliveryLat ?? undefined,
@@ -629,6 +635,8 @@ export async function orderRoutes(app: FastifyInstance) {
           });
         }
 
+        // A cash or fully covered list order counts now; an online one when it's paid (settleOrderPayment)
+        if (monthlyList && (newOrder.paymentMethod === "COD" || walletFullyCovered)) await refreshListFromOrders(tx, monthlyList.id);
         const replacements = await attachReplacements(tx, { id: newOrder.id, userId: user.sub, storeId: body.storeId });
         return { order: newOrder, walletFullyCovered, walletDeduction, loyaltyDeduction, remainingAmount, replacements };
       });
@@ -641,7 +649,6 @@ export async function orderRoutes(app: FastifyInstance) {
         notifyOrderPlaced(app, result.order.id);
       }
       if (result.order.deliverySlotId && body.scheduledDate) notifySlotFullIfNeeded(app, result.order.deliverySlotId, body.scheduledDate);
-      if (body.monthlyListId) await recordMonthlyListOrder(app.prisma, body.monthlyListId, user.sub, result.order.id);
 
       const responseData = {
         ...formatOrderUnits(result.order),
@@ -901,6 +908,8 @@ export async function orderRoutes(app: FastifyInstance) {
           include: { items: true },
         });
         if (body.status === "CANCELLED") await releaseFromUnstartedTrip(tx, request.params.id);
+        // A cancelled list order no longer counts as the month's order
+        if (body.status === "CANCELLED" && existing.monthlyListId) await refreshListFromOrders(tx, existing.monthlyListId, existing.createdAt);
         const paidNote = (body.status === "DELIVERED" && existing.paymentMethod === "COD" && existing.paymentStatus === "PENDING")
           ? (body.collectedVia === "UPI" ? "COD paid by UPI on delivery" : "COD collected in cash on delivery")
           : body.note;

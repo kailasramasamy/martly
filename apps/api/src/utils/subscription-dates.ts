@@ -117,59 +117,17 @@ export function advanceNextDeliveryDate(
   return next;
 }
 
-export function isDeliveryDay(
-  date: Date,
-  frequency: string,
-  selectedDays: number[],
-  subscriptionCreatedAt: Date,
-): boolean {
-  if (frequency === "DAILY") return true;
-
-  if (frequency === "ALTERNATE_DAYS") {
-    // First delivery is the day after creation (diffDays=1), then every 2 days (3,5,7...)
-    const created = new Date(Date.UTC(
-      subscriptionCreatedAt.getUTCFullYear(),
-      subscriptionCreatedAt.getUTCMonth(),
-      subscriptionCreatedAt.getUTCDate(),
-    ));
-    const target = new Date(Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth(),
-      date.getUTCDate(),
-    ));
-    const diffDays = Math.round((target.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
-    return diffDays > 0 && diffDays % 2 === 1;
+/**
+ * The delivery dates from `from` to `to` (inclusive) as the scheduler will place them: stepping on from the
+ * subscription's next delivery date, so previews agree with the orders.
+ */
+export function scheduledDates(next: Date, frequency: string, selectedDays: number[], from: Date, to: Date): Date[] {
+  const dates: Date[] = [];
+  let day = next;
+  while (day < from) day = advanceNextDeliveryDate(day, frequency, selectedDays);
+  while (day <= to) {
+    dates.push(day);
+    day = advanceNextDeliveryDate(day, frequency, selectedDays);
   }
-
-  if (frequency === "SPECIFIC_DAYS") {
-    return selectedDays.includes(date.getUTCDay());
-  }
-
-  if (frequency === "WEEKLY") {
-    return date.getUTCDay() === (selectedDays[0] ?? 0);
-  }
-
-  if (frequency === "BIWEEKLY") {
-    if (date.getUTCDay() !== (selectedDays[0] ?? 0)) return false;
-    // Check if it's an even number of weeks from creation
-    const created = new Date(Date.UTC(
-      subscriptionCreatedAt.getUTCFullYear(),
-      subscriptionCreatedAt.getUTCMonth(),
-      subscriptionCreatedAt.getUTCDate(),
-    ));
-    const target = new Date(Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth(),
-      date.getUTCDate(),
-    ));
-    const diffDays = Math.round((target.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
-    const diffWeeks = Math.round(diffDays / 7);
-    return diffWeeks % 2 === 0;
-  }
-
-  if (frequency === "MONTHLY") {
-    return date.getUTCDate() === (selectedDays[0] ?? 1);
-  }
-
-  return false;
+  return dates;
 }

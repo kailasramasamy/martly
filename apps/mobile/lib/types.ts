@@ -593,6 +593,8 @@ export interface TomorrowsBasket {
   deliveryFee: number;
   total: number;
   walletBalance: number;
+  /** What the wallet still has to cover: orders not placed yet that pay by wallet */
+  walletDue: number;
   hasActiveSubscriptions: boolean;
 }
 

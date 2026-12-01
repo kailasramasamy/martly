@@ -52,7 +52,9 @@ export async function sendNotification(
   fcm: Messaging | null,
   prisma: PrismaClient,
   options: SendNotificationOptions,
-) {
+): Promise<boolean> {
+  // Whether the shopper has it: saved in their notifications, even if the push to the phone then failed
+  let saved = false;
   try {
     // 1. Persist to DB
     const notification = await prisma.notification.create({
@@ -66,6 +68,7 @@ export async function sendNotification(
         campaignId: options.campaignId,
       },
     });
+    saved = true;
 
     // 2. Broadcast via WebSocket
     broadcastNotification(options.userId, {
@@ -117,9 +120,11 @@ export async function sendNotification(
         }
       }
     }
+    return true;
   } catch (err) {
     // Never block the calling flow on a notification failure, but leave a trace
     console.error(`sendNotification failed (${options.type} → ${options.userId})`, err);
+    return saved;
   }
 }
 

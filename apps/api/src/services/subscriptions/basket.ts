@@ -21,6 +21,21 @@ export interface DeliveryDay {
   end: Date;
 }
 
+/**
+ * Subscriptions the scheduler handles for a day starting `dayStart`: active ones, and paused ones whose pause ended
+ * before it (pausedUntil is the last paused moment), which it resumes.
+ */
+export const dueStatus = (dayStart: Date) => ({
+  OR: [{ status: "ACTIVE" as const }, { status: "PAUSED" as const, pausedUntil: { lt: dayStart } }],
+});
+
+/** The same rule as dueStatus, for a subscription already loaded */
+export const isDue = (sub: { status: string; pausedUntil: Date | null }, dayStart: Date) =>
+  sub.status === "ACTIVE" || (sub.status === "PAUSED" && sub.pausedUntil != null && sub.pausedUntil < dayStart);
+
+/** A listing the store still sells: hidden or delisted items are left out of the order, not charged */
+export const orderable = (sp: { isActive: boolean; product: { isActive: boolean } }) => sp.isActive && sp.product.isActive;
+
 /** The first delivery date on or after `day`, stepping a missed date forward on the subscription's own rhythm */
 export function catchUpDate(current: Date, frequency: string, selectedDays: number[], day: Date): Date {
   let next = current;
@@ -38,7 +53,7 @@ function line(sp: Listing, quantity: number, isMember: boolean): BasketLine {
 /**
  * Tomorrow's basket for a subscription: its items with that day's quantity changes, then the one-off add-ons,
  * priced like checkout (discounts, member price, buy X get Y). Subscription items come first, so they get the
- * wallet before add-ons when it runs short.
+ * wallet before add-ons when it runs short. Items the store no longer sells are named in `unavailable`.
  */
 export async function buildBasket(prisma: PrismaClient, sub: DueSubscription, day: DeliveryDay, isMember: boolean) {
   const [overrides, addOns] = await Promise.all([
@@ -58,8 +73,10 @@ export async function buildBasket(prisma: PrismaClient, sub: DueSubscription, da
     if (entry) entry.quantity += addOn.quantity;
     else quantities.set(addOn.storeProductId, { sp: addOn.storeProduct, quantity: addOn.quantity });
   }
-  const lines = [...quantities.values()].map(({ sp, quantity }) => line(sp, quantity, isMember));
-  return { lines, hadOverrides: overrides.length > 0, hadAddOns: addOns.length > 0 };
+  const wanted = [...quantities.values()];
+  const lines = wanted.filter(({ sp }) => orderable(sp)).map(({ sp, quantity }) => line(sp, quantity, isMember));
+  const unavailable = wanted.filter(({ sp }) => !orderable(sp)).map(({ sp }) => sp.product.name);
+  return { lines, unavailable, hadOverrides: overrides.length > 0, hadAddOns: addOns.length > 0 };
 }
 
 /**

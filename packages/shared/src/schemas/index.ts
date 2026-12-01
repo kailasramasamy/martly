@@ -1257,6 +1257,23 @@ export const upgradeMembershipSchema = z.object({
 export type UpgradeMembershipInput = z.infer<typeof upgradeMembershipSchema>;
 
 // ── Subscription ──────────────────────────────────
+/** Why a frequency and its days can't be delivered on (null when they can); checked on create and on every edit */
+export function subscriptionScheduleProblem(frequency: string, days: number[]): string | null {
+  const weekdays = days.every((d) => d >= 0 && d <= 6);
+  if (frequency === "SPECIFIC_DAYS") {
+    if (days.length === 0) return "selectedDays is required for SPECIFIC_DAYS frequency";
+    if (!weekdays) return "selectedDays values must be 0-6 for SPECIFIC_DAYS";
+  }
+  if ((frequency === "WEEKLY" || frequency === "BIWEEKLY") && (days.length !== 1 || !weekdays)) {
+    return "selectedDays must have exactly 1 day (0-6) for WEEKLY/BIWEEKLY";
+  }
+  // 1–28, so every month (February too) has the day
+  if (frequency === "MONTHLY" && (days.length !== 1 || days[0] < 1 || days[0] > 28)) {
+    return "selectedDays must have exactly 1 day (1-28) for MONTHLY";
+  }
+  return null;
+}
+
 export const createSubscriptionSchema = z.object({
   storeId: z.string().uuid(),
   frequency: z.nativeEnum(SubscriptionFrequency),
@@ -1273,35 +1290,8 @@ export const createSubscriptionSchema = z.object({
     quantity: z.number().int().positive(),
   })).min(1),
 }).superRefine((data, ctx) => {
-  const freq = data.frequency;
-  const days = data.selectedDays ?? [];
-
-  if (freq === "SPECIFIC_DAYS") {
-    if (days.length === 0) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays is required for SPECIFIC_DAYS frequency", path: ["selectedDays"] });
-    }
-    if (days.some((d) => d < 0 || d > 6)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays values must be 0-6 for SPECIFIC_DAYS", path: ["selectedDays"] });
-    }
-  }
-
-  if (freq === "WEEKLY" || freq === "BIWEEKLY") {
-    if (days.length !== 1) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays must have exactly 1 day (0-6) for WEEKLY/BIWEEKLY", path: ["selectedDays"] });
-    }
-    if (days.some((d) => d < 0 || d > 6)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays values must be 0-6 for WEEKLY/BIWEEKLY", path: ["selectedDays"] });
-    }
-  }
-
-  if (freq === "MONTHLY") {
-    if (days.length !== 1) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays must have exactly 1 day (1-28) for MONTHLY", path: ["selectedDays"] });
-    }
-    if (days.some((d) => d < 1 || d > 28)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "selectedDays values must be 1-28 for MONTHLY", path: ["selectedDays"] });
-    }
-  }
+  const problem = subscriptionScheduleProblem(data.frequency, data.selectedDays ?? []);
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem, path: ["selectedDays"] });
 });
 export type CreateSubscriptionInput = z.infer<typeof createSubscriptionSchema>;
 
@@ -1315,7 +1305,7 @@ export const updateSubscriptionSchema = z.object({
   addressId: z.string().uuid().nullish(),
   autoPayWithWallet: z.boolean().optional(),
   status: z.enum(["ACTIVE", "PAUSED"]).optional(),
-  pausedUntil: z.string().optional(),
+  pausedUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   items: z.array(z.object({
     storeProductId: z.string().uuid(),
     quantity: z.number().int().positive(),
@@ -1356,6 +1346,19 @@ export const subscriptionItemOverrideSchema = z.object({
   quantity: z.number().int().min(0),
 });
 export type SubscriptionItemOverrideInput = z.infer<typeof subscriptionItemOverrideSchema>;
+
+export const basketAddOnQuantitySchema = z.object({ quantity: z.number().int().positive() });
+
+/** Store staff pausing, resuming, cancelling or changing quantities; pausedUntil is the last paused moment */
+export const adminUpdateSubscriptionSchema = z.object({
+  status: z.enum(["ACTIVE", "PAUSED", "CANCELLED"]).optional(),
+  pausedUntil: z.string().datetime().optional(),
+  items: z.array(z.object({
+    storeProductId: z.string().uuid(),
+    quantity: z.number().int().positive(),
+  })).optional(),
+});
+export type AdminUpdateSubscriptionInput = z.infer<typeof adminUpdateSubscriptionSchema>;
 
 // ── Recipe ──────────────────────────────────────────
 export const recipeItemSchema = z.object({

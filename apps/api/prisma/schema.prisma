@@ -1152,6 +1152,8 @@ model Order {
   slotStartTime       String?         @map("slot_start_time")
   slotEndTime         String?         @map("slot_end_time")
   subscriptionId      String?         @map("subscription_id")
+  /// The monthly list the order was placed from: the list counts as ordered for the month once the order is confirmed
+  monthlyListId       String?         @map("monthly_list_id")
   isSubscriptionOrder Boolean         @default(false) @map("is_subscription_order")
   /// The Idempotency-Key the app sent when placing it: a repeat of that request returns this order instead of placing another
   idempotencyKey      String?         @map("idempotency_key")
@@ -1161,6 +1163,7 @@ model Order {
   user                User                 @relation(fields: [userId], references: [id])
   store               Store                @relation(fields: [storeId], references: [id])
   subscription        Subscription?        @relation(fields: [subscriptionId], references: [id])
+  monthlyList         MonthlyList?         @relation(fields: [monthlyListId], references: [id], onDelete: SetNull)
   coupon              Coupon?              @relation(fields: [couponId], references: [id])
   deliverySlot        DeliverySlot?        @relation(fields: [deliverySlotId], references: [id])
   deliveryTrip        DeliveryTrip?        @relation(fields: [deliveryTripId], references: [id])
@@ -1193,6 +1196,7 @@ model Order {
   @@index([deliverySlotId, scheduledDate])
   @@index([deliveryTripId])
   @@index([razorpayOrderId])
+  @@index([monthlyListId])
   @@map("orders")
 }
 
@@ -2368,9 +2372,10 @@ model MonthlyList {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
-  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  store Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  items MonthlyListItem[]
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store  Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items  MonthlyListItem[]
+  orders Order[]
 
   @@unique([userId, storeId])
   @@index([reminderDay, isActive])

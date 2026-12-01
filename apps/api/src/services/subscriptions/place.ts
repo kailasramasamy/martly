@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma, Store } from "../../../generated/prisma/client.js";
 import {
-  notifyOrderPlaced, notifyPartialOrderPlaced, notifySkippedForStock, notifySkippedForWallet, type StoreBatch,
+  notifyOrderPlaced, notifyPartialOrderPlaced, notifySkippedForStock, notifySkippedForWallet, notifySkippedUnavailable, type StoreBatch,
 } from "../notify/subscription-alerts.js";
 import { deliveryFeeTo } from "../delivery/fee.js";
 import { deliveryFeeAfterWaivers, memberBenefits } from "../line-pricing.js";
@@ -37,21 +37,29 @@ async function hasShortStock(app: FastifyInstance, lines: BasketLine[]) {
   return short.map((l) => l.name);
 }
 
-/** What the order charges: the basket with its delivery fee, cut down to what the wallet holds when it runs short */
-async function charge(app: FastifyInstance, sub: DueSubscription, store: Store, lines: BasketLine[], benefits: { isMember: boolean; freeDelivery: boolean }) {
+type Benefits = { isMember: boolean; freeDelivery: boolean };
+
+/** The delivery fee rule for this subscription's address: the store's fee, waived over its threshold or for members */
+async function feeRule(app: FastifyInstance, sub: DueSubscription, store: Store, benefits: Benefits) {
   const point = sub.deliveryLat != null && sub.deliveryLng != null ? { lat: sub.deliveryLat, lng: sub.deliveryLng } : null;
   const delivery = await deliveryFeeTo(app.prisma, store.id, store, point);
   // A subscriber the store no longer reaches still gets the delivery they signed up for
   const baseFee = delivery.serviceable ? delivery.fee : 0;
   const feeFor = (items: BasketLine[]) =>
     deliveryFeeAfterWaivers(baseFee, items.reduce((s, l) => s + l.totalPrice, 0), store.freeDeliveryThreshold, benefits.freeDelivery);
-  const user = await app.prisma.user.findUniqueOrThrow({ where: { id: sub.userId }, select: { walletBalance: true } });
-  const balance = Number(user.walletBalance);
-  const total = (items: BasketLine[]) => items.reduce((s, l) => s + l.totalPrice, 0) + feeFor(items);
-  if (total(lines) <= balance) return { lines, fee: feeFor(lines), short: [] as string[] };
+  return { baseFee, feeFor, benefits };
+}
+type FeeRule = Awaited<ReturnType<typeof feeRule>>;
+
+interface Bill { lines: BasketLine[]; fee: number; short: string[]; cod: boolean }
+
+/** What the wallet pays, from the balance read under its row lock: the whole basket, or the part the balance covers */
+function walletBill(lines: BasketLine[], rule: FeeRule, balance: number): Bill {
+  const total = lines.reduce((s, l) => s + l.totalPrice, 0) + rule.feeFor(lines);
+  if (total <= balance) return { lines, fee: rule.feeFor(lines), short: [], cod: false };
   // Fit against the fee without the threshold waiver: a smaller basket may lose it
-  const { kept, short } = fitToWallet(lines, benefits.freeDelivery ? 0 : baseFee, balance, benefits.isMember);
-  return { lines: kept, fee: feeFor(kept), short };
+  const { kept, short } = fitToWallet(lines, rule.benefits.freeDelivery ? 0 : rule.baseFee, balance, rule.benefits.isMember);
+  return { lines: kept, fee: rule.feeFor(kept), short, cod: false };
 }
 
 function estimatedDelivery(store: Store, day: DeliveryDay) {
@@ -72,42 +80,54 @@ async function reserve(tx: Prisma.TransactionClient, lines: BasketLine[]) {
   }
 }
 
-/** Claims the day, reserves stock, creates the paid order and debits the wallet, all or nothing */
-async function createOrder(app: FastifyInstance, sub: DueSubscription, store: Store, day: DeliveryDay, bill: { lines: BasketLine[]; fee: number; partial: boolean }) {
-  const total = bill.lines.reduce((s, l) => s + l.totalPrice, 0) + bill.fee;
-  const note = bill.partial ? "Auto-placed subscription order (partial — low wallet balance), paid via wallet" : "Auto-placed subscription order, paid via wallet";
+function orderData(sub: DueSubscription, store: Store, day: DeliveryDay, bill: Bill, total: number) {
+  const paid = bill.cod ? "cash on delivery" : "paid via wallet";
+  const note = `Auto-placed subscription order${bill.short.length ? " (partial — low wallet balance)" : ""}, ${paid}`;
+  return {
+    userId: sub.userId, storeId: store.id, isSubscriptionOrder: true, subscriptionId: sub.id,
+    status: "CONFIRMED" as const, paymentStatus: bill.cod ? "PENDING" as const : "PAID" as const,
+    paymentMethod: bill.cod ? "COD" as const : "ONLINE" as const, fulfillmentType: "DELIVERY" as const,
+    totalAmount: total, deliveryFee: bill.fee, walletAmountUsed: bill.cod ? 0 : total,
+    deliveryAddress: sub.deliveryAddress, deliveryLat: sub.deliveryLat ?? undefined, deliveryLng: sub.deliveryLng ?? undefined,
+    deliveryPincode: sub.deliveryPincode ?? undefined, scheduledDate: day.start,
+    slotStartTime: store.subscriptionWindowStart, slotEndTime: store.subscriptionWindowEnd, estimatedDeliveryAt: estimatedDelivery(store, day),
+    items: {
+      create: bill.lines.map((l) => ({
+        storeProductId: l.storeProductId, productId: l.productId, variantId: l.variantId, quantity: l.quantity,
+        unitPrice: l.unitPrice, totalPrice: l.totalPrice, freeQuantity: l.freeQuantity,
+        originalPrice: l.pricing.discountActive ? l.pricing.originalPrice : undefined,
+        discountType: l.pricing.discountType ?? undefined, discountValue: l.pricing.discountValue ?? undefined,
+      })) as Prisma.OrderItemUncheckedCreateWithoutOrderInput[],
+    },
+    statusLogs: { create: [{ status: "PENDING" as const }, { status: "CONFIRMED" as const, note }] },
+  };
+}
+
+/**
+ * Claims the day, then (all or nothing) works out the bill, reserves stock, creates the order and debits the wallet.
+ * With wallet auto-pay off the order is cash on delivery. Null when the wallet covers nothing; the day is still claimed.
+ */
+async function createOrder(app: FastifyInstance, sub: DueSubscription, store: Store, day: DeliveryDay, lines: BasketLine[], rule: FeeRule) {
   return app.prisma.$transaction(async (tx) => {
     if (!(await claimDate(tx, sub, nextDate(sub)))) throw conflict("Subscription day already handled");
+    const bill: Bill = sub.autoPayWithWallet
+      ? walletBill(lines, rule, await lockWalletBalance(tx, sub.userId))
+      : { lines, fee: rule.feeFor(lines), short: [], cod: true };
+    if (bill.lines.length === 0) return null;
     await reserve(tx, bill.lines);
-    const order = await tx.order.create({
-      data: {
-        userId: sub.userId, storeId: store.id, isSubscriptionOrder: true, subscriptionId: sub.id,
-        status: "CONFIRMED", paymentStatus: "PAID", paymentMethod: "ONLINE", fulfillmentType: "DELIVERY",
-        totalAmount: total, deliveryFee: bill.fee, walletAmountUsed: total,
-        deliveryAddress: sub.deliveryAddress, deliveryLat: sub.deliveryLat ?? undefined, deliveryLng: sub.deliveryLng ?? undefined,
-        deliveryPincode: sub.deliveryPincode ?? undefined, scheduledDate: day.start,
-        slotStartTime: store.subscriptionWindowStart, slotEndTime: store.subscriptionWindowEnd, estimatedDeliveryAt: estimatedDelivery(store, day),
-        items: {
-          create: bill.lines.map((l) => ({
-            storeProductId: l.storeProductId, productId: l.productId, variantId: l.variantId, quantity: l.quantity,
-            unitPrice: l.unitPrice, totalPrice: l.totalPrice, freeQuantity: l.freeQuantity,
-            originalPrice: l.pricing.discountActive ? l.pricing.originalPrice : undefined,
-            discountType: l.pricing.discountType ?? undefined, discountValue: l.pricing.discountValue ?? undefined,
-          })) as Prisma.OrderItemUncheckedCreateWithoutOrderInput[],
+    const total = bill.lines.reduce((s, l) => s + l.totalPrice, 0) + bill.fee;
+    const order = await tx.order.create({ data: orderData(sub, store, day, bill, total) });
+    if (!bill.cod) {
+      const user = await tx.user.update({ where: { id: sub.userId }, data: { walletBalance: { decrement: total } } });
+      await tx.walletTransaction.create({
+        data: {
+          userId: sub.userId, orderId: order.id, type: "DEBIT", amount: total, reason: "SUBSCRIPTION",
+          organizationId: store.organizationId, storeId: store.id, balanceAfter: Number(user.walletBalance),
+          description: `Subscription order #${order.id.slice(0, 8)}${bill.short.length ? " (partial)" : ""}`,
         },
-        statusLogs: { create: [{ status: "PENDING" }, { status: "CONFIRMED", note }] },
-      },
-    });
-    if (await lockWalletBalance(tx, sub.userId) < total) throw new Error(`Insufficient wallet balance for ₹${total}`);
-    const user = await tx.user.update({ where: { id: sub.userId }, data: { walletBalance: { decrement: total } } });
-    await tx.walletTransaction.create({
-      data: {
-        userId: sub.userId, orderId: order.id, type: "DEBIT", amount: total, reason: "SUBSCRIPTION",
-        organizationId: store.organizationId, storeId: store.id, balanceAfter: Number(user.walletBalance),
-        description: `Subscription order #${order.id.slice(0, 8)}${bill.partial ? " (partial)" : ""}`,
-      },
-    });
-    return { order, total };
+      });
+    }
+    return { order, total, bill };
   });
 }
 
@@ -120,6 +140,7 @@ type Outcome = "placed" | "skipped" | "stock" | "none";
  */
 export async function runSubscription(app: FastifyInstance, sub: DueSubscription, store: Store, day: DeliveryDay, batch: StoreBatch): Promise<Outcome> {
   const ctx = { fcm: app.fcm, prisma: app.prisma };
+  if (sub.status === "PAUSED" && !(await resume(app, sub))) return "none";
   if (sub.nextDeliveryDate < day.start) {
     const caughtUp = catchUpDate(sub.nextDeliveryDate, sub.frequency, sub.selectedDays, day.start);
     if (!(await claimDate(app.prisma, sub, caughtUp)) || caughtUp >= day.end) return "none";
@@ -134,7 +155,8 @@ export async function runSubscription(app: FastifyInstance, sub: DueSubscription
   const benefits = await memberBenefits(app.prisma, sub.userId, store.organizationId);
   const basket = await buildBasket(app.prisma, sub, day, benefits.isMember);
   if (basket.lines.length === 0) {
-    await claimDate(app.prisma, sub, nextDate(sub));
+    const claimed = await claimDate(app.prisma, sub, nextDate(sub));
+    if (claimed && basket.unavailable.length > 0) await notifySkippedUnavailable(ctx, sub.userId, sub.id, basket.unavailable);
     return "none";
   }
 
@@ -148,18 +170,26 @@ export async function runSubscription(app: FastifyInstance, sub: DueSubscription
     return "stock";
   }
 
-  const bill = await charge(app, sub, store, basket.lines, benefits);
-  if (bill.lines.length === 0) {
-    if (await claimDate(app.prisma, sub, nextDate(sub))) await notifySkippedForWallet(ctx, sub.userId, sub.id, nextDate(sub));
+  const placed = await createOrder(app, sub, store, day, basket.lines, await feeRule(app, sub, store, benefits));
+  if (!placed) {
+    await notifySkippedForWallet(ctx, sub.userId, sub.id, nextDate(sub));
     return "skipped";
   }
-  const partial = bill.short.length > 0;
-  const { order, total } = await createOrder(app, sub, store, day, { lines: bill.lines, fee: bill.fee, partial });
+  const { order, total, bill } = placed;
   await clearDayChanges(app, sub, day, basket);
   batch.placed++;
-  if (partial) await notifyPartialOrderPlaced(ctx, sub.userId, sub.id, order.id, total, bill.short);
-  else await notifyOrderPlaced(ctx, sub.userId, sub.id, order.id, sub.frequency, total);
+  if (bill.short.length > 0) await notifyPartialOrderPlaced(ctx, sub.userId, sub.id, order.id, total, bill.short, basket.unavailable);
+  else await notifyOrderPlaced(ctx, sub.userId, sub.id, order.id, sub.frequency, total, { cod: bill.cod, unavailable: basket.unavailable });
   return "placed";
+}
+
+/** A pause that has ended: the subscription is active again (unless the customer changed the pause meanwhile) */
+async function resume(app: FastifyInstance, sub: DueSubscription) {
+  const { count } = await app.prisma.subscription.updateMany({
+    where: { id: sub.id, status: "PAUSED", pausedUntil: sub.pausedUntil },
+    data: { status: "ACTIVE", pausedUntil: null },
+  });
+  return count === 1;
 }
 
 /** The day's add-ons and quantity changes are used up once its order is placed */

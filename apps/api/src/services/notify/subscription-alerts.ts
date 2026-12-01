@@ -35,11 +35,21 @@ export const notifySkippedForStock = (ctx: Ctx, userId: string, subscriptionId: 
 export const notifySkippedForWallet = (ctx: Ctx, userId: string, subscriptionId: string, nextDelivery: Date) =>
   send(ctx, userId, "Subscription skipped: low balance", `Your wallet couldn't cover this order. Top up before ${formatISTDate(nextDelivery)} to keep it going.`, { screen: "wallet", subscriptionId });
 
-export const notifyOrderPlaced = (ctx: Ctx, userId: string, subscriptionId: string, orderId: string, frequency: string, total: number) =>
-  send(ctx, userId, "Subscription order placed", `Your ${frequencyLabel(frequency)} order of ${formatINR(total)} has been placed.`, { screen: "order", orderId, subscriptionId });
+// Items the store stopped selling are left out of the order; the customer hears which
+const unavailableNote = (names: string[]) => (names.length ? ` ${names.join(", ")} ${names.length > 1 ? "are" : "is"} no longer sold by the store, so we left ${names.length > 1 ? "them" : "it"} out.` : "");
 
-export const notifyPartialOrderPlaced = (ctx: Ctx, userId: string, subscriptionId: string, orderId: string, total: number, skipped: string[]) =>
-  send(ctx, userId, "Partial subscription order", `Low wallet balance: we placed ${formatINR(total)} of your order${skipped.length ? ` without ${skipped.join(", ")}` : ""}. Top up to get the full basket.`, { screen: "order", orderId, subscriptionId });
+export interface PlacedNote { cod: boolean; unavailable: string[] }
+
+export const notifyOrderPlaced = (ctx: Ctx, userId: string, subscriptionId: string, orderId: string, frequency: string, total: number, note: PlacedNote) =>
+  send(ctx, userId, "Subscription order placed",
+    `Your ${frequencyLabel(frequency)} order of ${formatINR(total)} has been placed${note.cod ? ". Pay on delivery" : ""}.${unavailableNote(note.unavailable)}`,
+    { screen: "order", orderId, subscriptionId });
+
+export const notifyPartialOrderPlaced = (ctx: Ctx, userId: string, subscriptionId: string, orderId: string, total: number, skipped: string[], unavailable: string[]) =>
+  send(ctx, userId, "Partial subscription order", `Low wallet balance: we placed ${formatINR(total)} of your order${skipped.length ? ` without ${skipped.join(", ")}` : ""}. Top up to get the full basket.${unavailableNote(unavailable)}`, { screen: "order", orderId, subscriptionId });
+
+export const notifySkippedUnavailable = (ctx: Ctx, userId: string, subscriptionId: string, unavailable: string[]) =>
+  send(ctx, userId, "Subscription order skipped", `Nothing to deliver this time.${unavailableNote(unavailable)} Edit your subscription to pick something else.`, { screen: "subscription", subscriptionId });
 
 export async function notifyOrderFailed(ctx: Ctx, userId: string, subscriptionId: string, dateKey: string) {
   if (!(await alertOnce(ctx.prisma, `subfail:${subscriptionId}:${dateKey}`))) return;

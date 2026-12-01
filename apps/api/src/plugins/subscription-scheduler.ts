@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 import type { Store } from "../../generated/prisma/index.js";
 import { notifyOrderFailed, notifyStoreBasketSummary, type StoreBatch } from "../services/notify/subscription-alerts.js";
-import { subscriptionInclude, type DeliveryDay } from "../services/subscriptions/basket.js";
+import { dueStatus, subscriptionInclude, type DeliveryDay } from "../services/subscriptions/basket.js";
 import { claimDate, nextDate, runSubscription } from "../services/subscriptions/place.js";
 import { tomorrowIST, endOfDayUTC, currentISTTime } from "../utils/timezone.js";
 
@@ -15,11 +15,12 @@ async function subscriptionSchedulerPlugin(app: FastifyInstance) {
     const subscriptions = await app.prisma.subscription.findMany({
       where: {
         storeId: store.id,
-        status: "ACTIVE",
+        ...dueStatus(day.start),
         // Anything due by tomorrow, including dates a missed run or a pause left behind
         nextDeliveryDate: { lt: day.end },
-        OR: [{ pausedUntil: null }, { pausedUntil: { lt: new Date() } }],
       },
+      // Oldest first: the first subscription placed takes the day's add-ons, as the basket preview shows
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: subscriptionInclude,
     });
     if (subscriptions.length === 0) return;

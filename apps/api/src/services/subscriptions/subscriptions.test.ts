@@ -4,6 +4,9 @@ import type { FastifyInstance } from "fastify";
 import { deliveryFeeAfterWaivers, priceLine, type PricedListing } from "../line-pricing.js";
 import { catchUpDate, fitToWallet, type BasketLine, type DueSubscription } from "./basket.js";
 import { claimDate } from "./place.js";
+import { firstOpenDay } from "./cutoff.js";
+import { scheduledDates } from "../../utils/subscription-dates.js";
+import { subscriptionScheduleProblem } from "@martly/shared/schemas";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const noDiscount = { discountType: null, discountValue: null, discountStart: null, discountEnd: null };
@@ -66,4 +69,20 @@ test("only one run can claim a subscription's delivery day", async () => {
   const sub = { id: "s1", nextDeliveryDate: day("2026-10-30") } as DueSubscription;
   const [a, b] = await Promise.all([claimDate(db, sub, day("2026-10-31")), claimDate(db, sub, day("2026-10-31"))]);
   assert.deepEqual([a, b].sort(), [false, true]);
+});
+
+test("previews use the scheduler's dates: an alternate-day subscription delivers every other day from its next date", () => {
+  const dates = scheduledDates(day("2026-12-03"), "ALTERNATE_DAYS", [], day("2026-12-02"), day("2026-12-08")).map((d) => d.toISOString().slice(0, 10));
+  assert.deepEqual(dates, ["2026-12-03", "2026-12-05", "2026-12-07"]);
+});
+
+test("before the cutoff tomorrow can still change; after it the first open day is the day after", () => {
+  const tomorrow = firstOpenDay("22:00", "21:59");
+  assert.equal(firstOpenDay("22:00", "22:00").getTime() - tomorrow.getTime(), 86_400_000);
+});
+
+test("an edited schedule gets the same checks as a new one", () => {
+  assert.match(subscriptionScheduleProblem("MONTHLY", [30]) ?? "", /1-28/);
+  assert.match(subscriptionScheduleProblem("SPECIFIC_DAYS", []) ?? "", /required/);
+  assert.equal(subscriptionScheduleProblem("WEEKLY", [3]), null);
 });

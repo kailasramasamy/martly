@@ -8,6 +8,10 @@ import {
   subscriptionItemOverrideSchema,
   subscriptionConfigSchema,
   orgSubscriptionConfigSchema,
+  subscriptionScheduleProblem,
+  basketAddOnQuantitySchema,
+  adminUpdateSubscriptionSchema,
+  type UpdateSubscriptionInput,
 } from "@martly/shared/schemas";
 import { authenticate } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
@@ -15,33 +19,38 @@ import { Permission } from "@martly/shared/constants";
 import { getOrgUser, getOrgStoreIds, verifyStoreOrgAccess, requireOrgContext } from "../../middleware/org-scope.js";
 import { calculateEffectivePrice } from "../../services/pricing.js";
 import { notifySubscriptionCancelled, notifySubscriptionCreated } from "../../services/notify/subscription-alerts.js";
-import { calculateNextDeliveryDate, advanceNextDeliveryDate, isDeliveryDay } from "../../utils/subscription-dates.js";
-import { deliveryFeeTo } from "../../services/delivery/fee.js";
-import { todayIST, tomorrowIST, endOfDayUTC, parseDate, formatDate } from "../../utils/timezone.js";
-import { deliveryFeeAfterWaivers, memberBenefits, priceLine, type PricedLine } from "../../services/line-pricing.js";
+import { assertOpen, scheduleStart, storeCutoff } from "../../services/subscriptions/cutoff.js";
+import { isDue } from "../../services/subscriptions/basket.js";
+import { STORE_PRODUCT_INCLUDE, anyDeliveryOn, basketPreview, deliveryCalendar } from "../../services/subscriptions/preview.js";
+import { tomorrowIST, endOfDayUTC, parseDate, formatDate } from "../../utils/timezone.js";
+import { istDateKey } from "../../services/ist-day.js";
 
-const STORE_PRODUCT_INCLUDE = {
-  storeProduct: {
-    include: {
-      product: { select: { id: true, name: true, imageUrl: true, translations: true } },
-      variant: {
-        select: {
-          id: true, name: true, unitType: true, unitValue: true, mrp: true,
-          discountType: true, discountValue: true, discountStart: true, discountEnd: true,
-        },
-      },
-    },
-  },
-};
-
-/** A basket line for the app: the unit price it is charged at, and the line total after any buy X get Y free units */
-const previewPricing = (l: PricedLine) => ({ ...l.pricing, effectivePrice: l.unitPrice, freeQuantity: l.freeQuantity, lineTotal: l.totalPrice });
+/** The fields a customer's edit changes; a pause without an end date pauses until resumed */
+function editedFields(body: UpdateSubscriptionInput) {
+  const data: Record<string, unknown> = {};
+  if (body.frequency) data.frequency = body.frequency;
+  if (body.selectedDays !== undefined) data.selectedDays = body.selectedDays;
+  if (body.deliveryAddress) data.deliveryAddress = body.deliveryAddress;
+  if (body.deliveryLat !== undefined) data.deliveryLat = body.deliveryLat;
+  if (body.deliveryLng !== undefined) data.deliveryLng = body.deliveryLng;
+  if (body.deliveryPincode !== undefined) data.deliveryPincode = body.deliveryPincode;
+  if (body.addressId !== undefined) data.addressId = body.addressId;
+  if (body.autoPayWithWallet !== undefined) data.autoPayWithWallet = body.autoPayWithWallet;
+  if (body.status === "PAUSED") {
+    data.status = "PAUSED";
+    data.pausedUntil = body.pausedUntil ? parseDate(body.pausedUntil) : null;
+  } else if (body.status === "ACTIVE") {
+    data.status = "ACTIVE";
+    data.pausedUntil = null;
+  }
+  return data;
+}
 
 export async function subscriptionRoutes(app: FastifyInstance) {
   // ── Customer: Create subscription ────────────────────
   app.post("/", { preHandler: [authenticate] }, async (request, reply) => {
     const body = createSubscriptionSchema.parse(request.body);
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
 
     // Validate store exists and get org
     const store = await app.prisma.store.findUnique({
@@ -78,7 +87,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
     const selectedDays = body.selectedDays ?? [];
     const startDate = body.startDate ? parseDate(body.startDate) : undefined;
-    const nextDeliveryDate = calculateNextDeliveryDate(body.frequency, selectedDays, startDate);
+    const nextDeliveryDate = await scheduleStart(app.prisma, { storeId: store.id }, body.frequency, selectedDays, startDate);
 
     const subscription = await app.prisma.$transaction(async (tx) => {
       const sub = await tx.subscription.create({
@@ -119,7 +128,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Customer: List my subscriptions ──────────────────
   app.get("/", { preHandler: [authenticate] }, async (request) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const { storeId } = request.query as { storeId?: string };
 
     const where: Record<string, unknown> = { userId: user.sub };
@@ -154,7 +163,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Customer: Subscription detail ────────────────────
   app.get<{ Params: { id: string } }>("/:id", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
 
     const subscription = await app.prisma.subscription.findUnique({
       where: { id: request.params.id },
@@ -178,28 +187,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       return { ...item, pricing };
     });
 
-    // Build calendar — window depends on frequency
-    const calendarDays = subscription.frequency === "MONTHLY" ? 35
-      : subscription.frequency === "BIWEEKLY" ? 21
-      : 7;
-
-    const today = todayIST();
-    const calendar: { date: string; scheduled: boolean; skipped: boolean }[] = [];
-    const skippedDateSet = new Set(
-      subscription.skippedDates.map((s) => formatDate(s.date)),
-    );
-
-    for (let i = 1; i <= calendarDays; i++) {
-      const day = new Date(today);
-      day.setUTCDate(day.getUTCDate() + i);
-      const dateStr = formatDate(day);
-      const scheduled = isDeliveryDay(day, subscription.frequency, subscription.selectedDays, subscription.createdAt);
-      calendar.push({
-        date: dateStr,
-        scheduled,
-        skipped: skippedDateSet.has(dateStr),
-      });
-    }
+    const calendar = await deliveryCalendar(app.prisma, subscription);
 
     // Recent orders (limit 5)
     const recentOrders = await app.prisma.order.findMany({
@@ -227,7 +215,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Customer: Update subscription ────────────────────
   app.patch<{ Params: { id: string } }>("/:id", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const body = updateSubscriptionSchema.parse(request.body);
 
     const existing = await app.prisma.subscription.findUnique({
@@ -251,29 +239,15 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       }
     }
 
-    const updateData: Record<string, unknown> = {};
-    if (body.frequency) updateData.frequency = body.frequency;
-    if (body.selectedDays !== undefined) updateData.selectedDays = body.selectedDays;
-    if (body.deliveryAddress) updateData.deliveryAddress = body.deliveryAddress;
-    if (body.deliveryLat !== undefined) updateData.deliveryLat = body.deliveryLat;
-    if (body.deliveryLng !== undefined) updateData.deliveryLng = body.deliveryLng;
-    if (body.deliveryPincode !== undefined) updateData.deliveryPincode = body.deliveryPincode;
-    if (body.addressId !== undefined) updateData.addressId = body.addressId;
-    if (body.autoPayWithWallet !== undefined) updateData.autoPayWithWallet = body.autoPayWithWallet;
-
-    if (body.status === "PAUSED") {
-      updateData.status = "PAUSED";
-      if (body.pausedUntil) updateData.pausedUntil = parseDate(body.pausedUntil);
-    } else if (body.status === "ACTIVE") {
-      updateData.status = "ACTIVE";
-      updateData.pausedUntil = null;
-    }
-
-    // Recalculate nextDeliveryDate on frequency change
-    if (body.frequency || body.selectedDays !== undefined) {
+    const updateData = editedFields(body);
+    const resumed = body.status === "ACTIVE" && existing.status === "PAUSED";
+    if (body.frequency || body.selectedDays !== undefined || resumed) {
       const freq = body.frequency ?? existing.frequency;
       const days = body.selectedDays ?? existing.selectedDays;
-      updateData.nextDeliveryDate = calculateNextDeliveryDate(freq, days);
+      const problem = body.frequency || body.selectedDays !== undefined ? subscriptionScheduleProblem(freq, days) : null;
+      if (problem) return reply.badRequest(problem);
+      // Starts after the cutoff and after any order already placed, so tomorrow is never ordered twice or after its cutoff
+      updateData.nextDeliveryDate = await scheduleStart(app.prisma, existing, freq, days);
     }
 
     const subscription = await app.prisma.$transaction(async (tx) => {
@@ -305,7 +279,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Customer: Cancel subscription ────────────────────
   app.delete<{ Params: { id: string } }>("/:id", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
 
     const existing = await app.prisma.subscription.findUnique({
       where: { id: request.params.id },
@@ -327,7 +301,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Customer: Skip a date ────────────────────────────
   app.post<{ Params: { id: string } }>("/:id/skip", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const body = skipSubscriptionDateSchema.parse(request.body);
 
     const subscription = await app.prisma.subscription.findUnique({
@@ -336,12 +310,9 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     if (!subscription) return reply.notFound("Subscription not found");
     if (subscription.userId !== user.sub) return reply.forbidden("Access denied");
 
-    // Validate date is in the future
+    // A day whose order is already placed can't be skipped any more
     const skipDate = parseDate(body.date);
-    const today = todayIST();
-    if (skipDate <= today) {
-      return reply.badRequest("Skip date must be in the future");
-    }
+    assertOpen(await storeCutoff(app.prisma, subscription.storeId), skipDate);
 
     // Check if already skipped
     const existingSkip = await app.prisma.subscriptionSkip.findUnique({
@@ -366,7 +337,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/:id/skip/:date",
     { preHandler: [authenticate] },
     async (request, reply) => {
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
 
       const subscription = await app.prisma.subscription.findUnique({
         where: { id: request.params.id },
@@ -374,12 +345,8 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       if (!subscription) return reply.notFound("Subscription not found");
       if (subscription.userId !== user.sub) return reply.forbidden("Access denied");
 
-      // Validate date is in the future
       const unskipDate = parseDate(request.params.date);
-      const today = todayIST();
-      if (unskipDate <= today) {
-        return reply.badRequest("Cannot unskip a past date");
-      }
+      assertOpen(await storeCutoff(app.prisma, subscription.storeId), unskipDate);
 
       const existing = await app.prisma.subscriptionSkip.findUnique({
         where: {
@@ -402,192 +369,18 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Basket: Tomorrow's basket ────────────────────────
   app.get("/basket", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const { storeId } = request.query as { storeId?: string };
     if (!storeId) return reply.badRequest("storeId is required");
-    const storeOrg = await app.prisma.store.findUnique({ where: { id: storeId }, select: { organizationId: true } });
-    if (!storeOrg) return reply.notFound("Store not found");
-    const benefits = await memberBenefits(app.prisma, user.sub, storeOrg.organizationId);
-
-    const tomorrow = tomorrowIST();
-    const tomorrowEnd = endOfDayUTC(tomorrow);
-
-    // Get all active subscriptions for this user + store
-    const subscriptions = await app.prisma.subscription.findMany({
-      where: {
-        userId: user.sub,
-        storeId,
-        status: "ACTIVE",
-      },
-      include: {
-        items: { include: STORE_PRODUCT_INCLUDE },
-        skippedDates: {
-          where: { date: { gte: tomorrow, lte: tomorrowEnd } },
-        },
-      },
-    });
-
-    // Fetch overrides for tomorrow
-    const activeSubIds = subscriptions
-      .filter((sub) => sub.skippedDates.length === 0 && isDeliveryDay(tomorrow, sub.frequency, sub.selectedDays, sub.createdAt))
-      .map((sub) => sub.id);
-
-    const overrides = activeSubIds.length > 0
-      ? await app.prisma.subscriptionItemOverride.findMany({
-          where: {
-            subscriptionId: { in: activeSubIds },
-            deliveryDate: { gte: tomorrow, lte: tomorrowEnd },
-          },
-        })
-      : [];
-
-    const overrideMap = new Map<string, number>();
-    for (const o of overrides) {
-      overrideMap.set(`${o.subscriptionId}:${o.storeProductId}`, o.quantity);
-    }
-
-    // Aggregate subscription items where tomorrow is a delivery day and not skipped
-    const subscriptionItems: {
-      storeProductId: string;
-      quantity: number;
-      subscriptionId: string;
-      storeProduct: any;
-      pricing: any;
-      isOverridden: boolean;
-      defaultQuantity: number;
-    }[] = [];
-
-    for (const sub of subscriptions) {
-      const isSkipped = sub.skippedDates.length > 0;
-      if (isSkipped) continue;
-
-      const deliveryDay = isDeliveryDay(tomorrow, sub.frequency, sub.selectedDays, sub.createdAt);
-      if (!deliveryDay) continue;
-
-      for (const item of sub.items) {
-        const overrideKey = `${sub.id}:${item.storeProductId}`;
-        const hasOverride = overrideMap.has(overrideKey);
-        const overrideQty = hasOverride ? overrideMap.get(overrideKey)! : item.quantity;
-
-        // Skip items with override quantity = 0
-        if (overrideQty === 0) continue;
-
-        const sp = item.storeProduct;
-        const pricing = previewPricing(priceLine(sp, overrideQty, benefits.isMember));
-        subscriptionItems.push({
-          storeProductId: item.storeProductId,
-          quantity: overrideQty,
-          subscriptionId: sub.id,
-          storeProduct: sp,
-          pricing,
-          isOverridden: hasOverride,
-          defaultQuantity: item.quantity,
-        });
-      }
-    }
-
-    // Get add-on items for tomorrow
-    const addOns = await app.prisma.basketAddOn.findMany({
-      where: {
-        userId: user.sub,
-        storeId,
-        deliveryDate: { gte: tomorrow, lte: tomorrowEnd },
-      },
-      include: STORE_PRODUCT_INCLUDE,
-    });
-
-    const addOnItems = addOns.map((addon) => {
-      const sp = addon.storeProduct;
-      const pricing = previewPricing(priceLine(sp, addon.quantity, benefits.isMember));
-      return {
-        id: addon.id,
-        storeProductId: addon.storeProductId,
-        quantity: addon.quantity,
-        isAddOn: true,
-        storeProduct: sp,
-        pricing,
-      };
-    });
-
-    // Totals as the scheduler will charge them
-    let itemsTotal = 0;
-    for (const item of [...subscriptionItems, ...addOnItems]) itemsTotal += item.pricing.lineTotal;
-
-    // Delivery fee
-    const store = await app.prisma.store.findUnique({
-      where: { id: storeId },
-      select: {
-        latitude: true,
-        longitude: true,
-        deliveryRadius: true,
-        subscriptionCutoffTime: true,
-        freeDeliveryThreshold: true,
-        subscriptionWindowStart: true,
-        subscriptionWindowEnd: true,
-      },
-    });
-    // Tomorrow's basket goes to the subscription's address, charged like the scheduler will
-    const sub = subscriptions.find((s) => s.deliveryLat != null && s.deliveryLng != null);
-    const delivery = store
-      ? await deliveryFeeTo(app.prisma, storeId, store, sub ? { lat: sub.deliveryLat!, lng: sub.deliveryLng! } : null)
-      : null;
-    const deliveryFee = deliveryFeeAfterWaivers(
-      delivery?.serviceable ? delivery.fee : 0, itemsTotal, store?.freeDeliveryThreshold ?? null, benefits.freeDelivery,
-    );
-
-    // Wallet balance
-    const userData = await app.prisma.user.findUnique({
-      where: { id: user.sub },
-      select: { walletBalance: true },
-    });
-    const walletBalance = Number(userData?.walletBalance ?? 0);
-
-    const totalAmount = itemsTotal + deliveryFee;
-    const cutoffTime = store?.subscriptionCutoffTime ?? "22:00";
-
-    // Merge into unified items array with source field
-    const items = [
-      ...subscriptionItems.map((item) => ({
-        storeProductId: item.storeProductId,
-        quantity: item.quantity,
-        source: "subscription" as const,
-        subscriptionId: item.subscriptionId,
-        product: item.storeProduct.product,
-        variant: item.storeProduct.variant,
-        pricing: item.pricing,
-        isOverridden: item.isOverridden,
-        defaultQuantity: item.defaultQuantity,
-      })),
-      ...addOnItems.map((item) => ({
-        storeProductId: item.storeProductId,
-        quantity: item.quantity,
-        source: "addon" as const,
-        product: item.storeProduct.product,
-        variant: item.storeProduct.variant,
-        pricing: item.pricing,
-      })),
-    ];
-
-    const data = {
-      deliveryDate: formatDate(tomorrow),
-      cutoffTime,
-      deliveryWindowStart: store?.subscriptionWindowStart ?? null,
-      deliveryWindowEnd: store?.subscriptionWindowEnd ?? null,
-      items,
-      subtotal: Math.round(itemsTotal * 100) / 100,
-      deliveryFee,
-      total: Math.round(totalAmount * 100) / 100,
-      walletBalance,
-      hasActiveSubscriptions: subscriptions.length > 0,
-    };
-
+    const data = await basketPreview(app.prisma, user.sub, storeId);
+    if (!data) return reply.notFound("Store not found");
     const response: ApiResponse<typeof data> = { success: true, data };
     return response;
   });
 
   // ── Basket: Add one-time add-on ──────────────────────
   app.post("/basket/items", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const body = basketAddOnSchema.parse(request.body);
 
     const tomorrow = tomorrowIST();
@@ -599,6 +392,10 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       select: { id: true, storeId: true, isActive: true },
     });
     if (!sp || !sp.isActive) return reply.badRequest("Product not available");
+    assertOpen(await storeCutoff(app.prisma, sp.storeId), deliveryDate);
+    if (!(await anyDeliveryOn(app.prisma, user.sub, sp.storeId, deliveryDate))) {
+      return reply.badRequest(`None of your subscriptions delivers on ${formatDate(deliveryDate)}`);
+    }
 
     const addOn = await app.prisma.basketAddOn.upsert({
       where: {
@@ -638,9 +435,8 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/basket/items/:spId",
     { preHandler: [authenticate] },
     async (request, reply) => {
-      const user = request.user as { sub: string };
-      const { quantity } = request.body as { quantity: number };
-      if (!quantity || quantity < 1) return reply.badRequest("quantity must be a positive integer");
+      const user = getOrgUser(request);
+      const { quantity } = basketAddOnQuantitySchema.parse(request.body);
 
       const tomorrow = tomorrowIST();
       const tomorrowEnd = endOfDayUTC(tomorrow);
@@ -653,6 +449,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
         },
       });
       if (!existing) return reply.notFound("Add-on item not found");
+      assertOpen(await storeCutoff(app.prisma, existing.storeId), existing.deliveryDate);
 
       const updated = await app.prisma.basketAddOn.update({
         where: { id: existing.id },
@@ -677,7 +474,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/basket/items/:spId",
     { preHandler: [authenticate] },
     async (request, reply) => {
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
 
       const tomorrow = tomorrowIST();
       const tomorrowEnd = endOfDayUTC(tomorrow);
@@ -690,6 +487,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
         },
       });
       if (!existing) return reply.notFound("Add-on item not found");
+      assertOpen(await storeCutoff(app.prisma, existing.storeId), existing.deliveryDate);
 
       await app.prisma.basketAddOn.delete({ where: { id: existing.id } });
 
@@ -700,7 +498,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
 
   // ── Basket: Override subscription item quantity ──
   app.put("/basket/override", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const body = subscriptionItemOverrideSchema.parse(request.body);
 
     const tomorrow = tomorrowIST();
@@ -713,7 +511,9 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     });
     if (!subscription) return reply.notFound("Subscription not found");
     if (subscription.userId !== user.sub) return reply.forbidden("Access denied");
-    if (subscription.status !== "ACTIVE") return reply.badRequest("Subscription is not active");
+    // A pause that ended before tomorrow counts as active: the scheduler resumes it, and the basket shows it
+    if (!isDue(subscription, tomorrow)) return reply.badRequest("Subscription is not active");
+    assertOpen(await storeCutoff(app.prisma, subscription.storeId), tomorrow);
 
     // Validate storeProduct is in subscription items
     const subItem = subscription.items.find((i) => i.storeProductId === body.storeProductId);
@@ -760,7 +560,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/basket/override/:subscriptionId/:storeProductId",
     { preHandler: [authenticate] },
     async (request, reply) => {
-      const user = request.user as { sub: string };
+      const user = getOrgUser(request);
       const { subscriptionId, storeProductId } = request.params;
 
       const tomorrow = tomorrowIST();
@@ -772,6 +572,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       });
       if (!subscription) return reply.notFound("Subscription not found");
       if (subscription.userId !== user.sub) return reply.forbidden("Access denied");
+      assertOpen(await storeCutoff(app.prisma, subscription.storeId), tomorrow);
 
       const deleted = await app.prisma.subscriptionItemOverride.deleteMany({
         where: {
@@ -901,11 +702,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/admin/:id",
     { preHandler: [authenticate, requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
     async (request, reply) => {
-      const body = request.body as {
-        status?: "ACTIVE" | "PAUSED" | "CANCELLED";
-        pausedUntil?: string;
-        items?: Array<{ storeProductId: string; quantity: number }>;
-      };
+      const body = adminUpdateSubscriptionSchema.parse(request.body);
 
       const existing = await app.prisma.subscription.findUnique({
         where: { id: request.params.id },
@@ -917,15 +714,18 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       if (!(await verifyStoreOrgAccess(request, app.prisma, existing.storeId))) {
         return reply.forbidden("Access denied");
       }
+      if (existing.status === "CANCELLED") return reply.badRequest("A cancelled subscription can't be changed");
 
       const updateData: Record<string, unknown> = {};
 
       if (body.status === "PAUSED") {
         updateData.status = "PAUSED";
-        if (body.pausedUntil) updateData.pausedUntil = new Date(body.pausedUntil);
+        // Paused through the picked day in India, whatever the time sent; no end date pauses until resumed
+        updateData.pausedUntil = body.pausedUntil ? parseDate(istDateKey(new Date(body.pausedUntil))) : null;
       } else if (body.status === "ACTIVE") {
         updateData.status = "ACTIVE";
         updateData.pausedUntil = null;
+        if (existing.status === "PAUSED") updateData.nextDeliveryDate = await scheduleStart(app.prisma, existing, existing.frequency, existing.selectedDays);
       } else if (body.status === "CANCELLED") {
         updateData.status = "CANCELLED";
       }
@@ -972,12 +772,9 @@ export async function subscriptionRoutes(app: FastifyInstance) {
     "/admin/stats",
     { preHandler: [authenticate, requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
     async (request) => {
-      const user = getOrgUser(request);
-      const where: Record<string, unknown> = {};
-
-      if (user.role !== "SUPER_ADMIN" && user.organizationId) {
-        where.organizationId = user.organizationId;
-      }
+      // Staff of some stores see their stores' subscriptions only, as in the list
+      const storeIds = await getOrgStoreIds(request, app.prisma);
+      const where = storeIds ? { storeId: { in: storeIds } } : {};
 
       const [active, paused, cancelled] = await Promise.all([
         app.prisma.subscription.count({ where: { ...where, status: "ACTIVE" } }),
@@ -994,9 +791,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
         status: "DELIVERED",
         createdAt: { gte: thirtyDaysAgo },
       };
-      if (user.role !== "SUPER_ADMIN" && user.organizationId) {
-        revenueWhere.store = { organizationId: user.organizationId };
-      }
+      if (storeIds) revenueWhere.storeId = { in: storeIds };
 
       const revenueResult = await app.prisma.order.aggregate({
         where: revenueWhere,
@@ -1005,10 +800,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
       });
 
       // Most popular products in subscriptions
-      const popularWhere: Record<string, unknown> = {};
-      if (user.role !== "SUPER_ADMIN" && user.organizationId) {
-        popularWhere.subscription = { organizationId: user.organizationId };
-      }
+      const popularWhere = storeIds ? { subscription: { storeId: { in: storeIds } } } : {};
 
       const popularItems = await app.prisma.subscriptionItem.groupBy({
         by: ["storeProductId"],

@@ -11,6 +11,7 @@ import { notifyStaff } from "./notify/staff.js";
 import { broadcastOrderUpdate } from "./order-broadcast.js";
 import { notifyStaffOfNewOrder } from "./staff-alerts.js";
 import { onlineCharge } from "@martly/shared/order-flow";
+import { refreshListFromOrders } from "./monthly-list/index.js";
 
 function httpError(message: string, statusCode: number) {
   return Object.assign(new Error(message), { statusCode });
@@ -134,6 +135,8 @@ export async function settleOrderPayment(app: FastifyInstance, orderId: string, 
       });
     }
     await tx.user.update({ where: { id: order.userId }, data: { preferredPaymentMethod: "ONLINE" } });
+    // A list order counts for its month once paid
+    if (order.monthlyListId) await refreshListFromOrders(tx, order.monthlyListId);
     return tx.order.findUniqueOrThrow({ where: { id: order.id } });
   });
   if (!updated) {

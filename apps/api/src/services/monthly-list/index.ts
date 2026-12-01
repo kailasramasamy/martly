@@ -1,8 +1,8 @@
 import { lineTotal } from "@martly/shared/offers";
 import type { CreateMonthlyListInput, MonthlyListItemsInput, UpdateMonthlyListInput } from "@martly/shared/schemas";
 import type { MonthlyListItemView, MonthlyListView } from "@martly/shared/types";
-import type { PrismaClient } from "../../../generated/prisma/client.js";
-import { istNow } from "../ist-day.js";
+import type { Prisma, PrismaClient } from "../../../generated/prisma/client.js";
+import { istDateKey, istNow } from "../ist-day.js";
 import { decorateStoreProducts, storeProductInclude, type StoreProductView } from "../store-product-view.js";
 import { listChanges } from "./changes.js";
 
@@ -157,17 +157,47 @@ export async function replaceMonthlyListItems(prisma: PrismaClient, userId: stri
   return true;
 }
 
-/** An order placed from the list: each line's price this month is remembered, and the month counts as ordered */
-export async function recordMonthlyListOrder(prisma: PrismaClient, listId: string, userId: string, orderId: string) {
-  const [list, order] = await Promise.all([
-    prisma.monthlyList.findFirst({ where: { id: listId, userId }, select: { id: true } }),
-    prisma.order.findUnique({ where: { id: orderId }, select: { createdAt: true, items: { select: { variantId: true, unitPrice: true } } } }),
+// An order from the list counts once it's confirmed: cash on delivery, or paid (online or fully covered)
+const countedOrder = (listId: string) =>
+  ({ monthlyListId: listId, status: { not: "CANCELLED" as const }, OR: [{ paymentMethod: "COD" as const }, { paymentStatus: "PAID" as const }] });
+
+type Db = Prisma.TransactionClient | PrismaClient;
+
+// Each line's last price and order date from the newest counted order holding it; a line whose values came from the
+// cancelled order (placed at `cancelledAt`) falls back to an older order, or to none
+async function refreshLinePrices(db: Db, listId: string, cancelledAt?: Date) {
+  const [ordered, items] = await Promise.all([
+    db.orderItem.findMany({
+      where: { order: countedOrder(listId) }, orderBy: { order: { createdAt: "desc" } },
+      select: { variantId: true, unitPrice: true, order: { select: { createdAt: true } } },
+    }),
+    db.monthlyListItem.findMany({ where: { listId }, select: { id: true, variantId: true, lastOrderedAt: true } }),
   ]);
-  if (!list || !order) return;
-  await prisma.$transaction([
-    ...order.items.map((it) => prisma.monthlyListItem.updateMany({
-      where: { listId, variantId: it.variantId }, data: { lastPrice: it.unitPrice, lastOrderedAt: order.createdAt },
-    })),
-    prisma.monthlyList.update({ where: { id: listId }, data: { lastOrderedMonth: listMonth() } }),
-  ]);
+  const newest = new Map<string, (typeof ordered)[number]>();
+  for (const it of ordered) if (!newest.has(it.variantId)) newest.set(it.variantId, it);
+  for (const item of items) {
+    const found = newest.get(item.variantId);
+    const fromCancelled = cancelledAt != null && item.lastOrderedAt?.getTime() === cancelledAt.getTime();
+    if (found && (fromCancelled || !item.lastOrderedAt || found.order.createdAt >= item.lastOrderedAt)) {
+      await db.monthlyListItem.update({ where: { id: item.id }, data: { lastPrice: found.unitPrice, lastOrderedAt: found.order.createdAt } });
+    } else if (!found && fromCancelled) {
+      await db.monthlyListItem.update({ where: { id: item.id }, data: { lastPrice: null, lastOrderedAt: null } });
+    }
+  }
+}
+
+/**
+ * Brings the list in line with its confirmed orders: the month last ordered (the month an order was placed, not paid)
+ * and each line's last price. Run in the transaction that confirms a list order (placed, or paid) and in the one that
+ * cancels it (`cancelledAt` is when the cancelled order was placed), so a late payment or a cancel never leaves them wrong.
+ */
+export async function refreshListFromOrders(db: Db, listId: string, cancelledAt?: Date) {
+  const latest = await db.order.findFirst({ where: countedOrder(listId), orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const list = await db.monthlyList.findUnique({ where: { id: listId }, select: { lastOrderedMonth: true } });
+  if (!list) return;
+  // With no linked order left, a month set otherwise (an order before lists were linked) stays unless the cancel set it
+  const cancelledMonth = cancelledAt ? istDateKey(cancelledAt).slice(0, 7) : null;
+  const month = latest ? istDateKey(latest.createdAt).slice(0, 7) : list.lastOrderedMonth === cancelledMonth ? null : list.lastOrderedMonth;
+  await db.monthlyList.update({ where: { id: listId }, data: { lastOrderedMonth: month } });
+  await refreshLinePrices(db, listId, cancelledAt);
 }

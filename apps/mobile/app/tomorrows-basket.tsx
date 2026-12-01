@@ -164,7 +164,7 @@ function TomorrowsBasketScreen() {
 
   const getRechargeChips = () => {
     if (!basket) return [];
-    const shortfall = Math.ceil(basket.total - basket.walletBalance);
+    const shortfall = Math.ceil(basket.walletDue - basket.walletBalance);
     const exact = Math.max(shortfall, 50);
     // Round up to nearest 50 for clean chip values above exact
     const round50 = (n: number) => Math.ceil(n / 50) * 50;
@@ -240,7 +240,7 @@ function TomorrowsBasketScreen() {
     return `${fmt(basket.deliveryWindowStart)} - ${fmt(basket.deliveryWindowEnd)}`;
   })();
 
-  const walletSufficient = basket.walletBalance >= basket.total;
+  const walletSufficient = basket.walletBalance >= basket.walletDue;
 
   const renderItem = (item: BasketItem, isAddon: boolean) => (
     <View
