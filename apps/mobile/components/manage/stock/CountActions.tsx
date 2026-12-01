@@ -13,7 +13,8 @@ interface CountActionsProps {
   onSubmit: () => void;
   onDiscard: () => void;
   onApprove: () => void;
-  onReject: () => void;
+  /** Left out once part of the count is applied to stock: it can no longer be rejected */
+  onReject?: () => void;
   onStartRecount: () => void;
   onCancelRecount: () => void;
   onSendRecount: () => void;
@@ -30,7 +31,7 @@ function ReviewButtons(p: CountActionsProps) {
   }
   return (
     <>
-      <Button label="Reject" variant="danger" onPress={p.onReject} disabled={p.running} />
+      {p.onReject && <Button label="Reject" variant="danger" onPress={p.onReject} disabled={p.running} />}
       <Button label={"Recount…"} variant="secondary" onPress={p.onStartRecount} disabled={p.running} style={{ flex: 1 }} />
       <Button label="Approve" onPress={p.onApprove} loading={p.running} style={{ flex: 1 }} />
     </>

@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { applyMovement } from "../stock-ledger.js";
+import { inLockOrder } from "../stock.js";
 import { commissionRefund } from "../ledger/commission.js";
 import { postEntries } from "../ledger/post.js";
 import { returnPlatformEntries } from "../ledger/order.js";
@@ -95,9 +96,10 @@ export async function receiveReturn(
     data: { receivedAt, receivedBy: by.userId, collectedOnOrderId: by.orderId ?? null },
   });
   if (claim.count === 0) throw Object.assign(new Error("This return isn't waiting for an item"), { statusCode: 400 });
-  for (const item of rr.items.filter((i) => i.restock)) {
+  const restocked = rr.items.filter((i) => i.restock).map((i) => ({ ...i, storeProductId: i.orderItem.storeProductId }));
+  for (const item of inLockOrder(restocked)) {
     await applyMovement(tx, {
-      storeProductId: item.orderItem.storeProductId,
+      storeProductId: item.storeProductId,
       quantity: item.quantity,
       type: "RETURN",
       orderId: rr.orderId,

@@ -18,9 +18,9 @@ export async function saveSizes(prisma: PrismaClient, input: StockCheckSizesInpu
   if (owned !== new Set(ids).size) throw badRequest("Some products aren't listed at this store");
   const batch = new Date();
   const values = Prisma.join(input.items.map((i) => Prisma.sql`(${i.id}, ${i.carried})`));
-  // carried_before takes the old value, so undo puts each size back as it was
+  // carried_before and is_active_before take the old values, so undo puts each size back as it was
   const updated = await prisma.$executeRaw`
-    UPDATE store_products sp SET carried_before = sp.carried, carried = v.carried, is_active = v.carried,
+    UPDATE store_products sp SET carried_before = sp.carried, is_active_before = sp.is_active, carried = v.carried, is_active = v.carried,
       carry_checked_at = ${utc(batch)}, carry_checked_by_id = ${userId}, updated_at = ${NOW_UTC}
     FROM (VALUES ${values}) AS v(id, carried)
     WHERE sp.id = v.id AND sp.store_id = ${input.storeId}`;

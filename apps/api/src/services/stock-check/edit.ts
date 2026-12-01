@@ -10,9 +10,9 @@ type NewSize = StockCheckEditInput["newSizes"][number];
 
 const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
-/** Confirmed by the owner as carried at a price they set, so both checks are done */
+/** Confirmed by the owner as carried at a price they set, so both checks are done; an undo leaves it carried */
 const confirmed = (price: number, master: number | undefined, outcome: "KEPT" | "CHANGED", userId: string, at: Date) => ({
-  ...setByHand(price, master), carried: true, isActive: true, carryCheckedAt: at, carryCheckedById: userId,
+  ...setByHand(price, master), carried: true, isActive: true, carriedBefore: true, isActiveBefore: true, carryCheckedAt: at, carryCheckedById: userId,
   priceReviewOutcome: outcome, priceReviewedAt: at, priceReviewedById: userId,
 });
 
@@ -33,13 +33,18 @@ async function loadListings(prisma: PrismaClient, store: { id: string; organizat
 
 /** The catalog size for this unit, made once and shared: the price stays on each store's own listing */
 async function sizeVariant(tx: Tx, productId: string, size: NewSize) {
-  const existing = await tx.productVariant.findFirst({ where: { productId, unitType: size.unitType, unitValue: size.unitValue }, select: { id: true } });
-  if (existing) return existing.id;
-  const created = await tx.productVariant.create({
+  const select = { id: true, name: true, mrp: true } as const;
+  const existing = await tx.productVariant.findFirst({ where: { productId, unitType: size.unitType, unitValue: size.unitValue }, select });
+  if (existing) return existing;
+  return tx.productVariant.create({
     data: { productId, name: variantName(size.unitType, size.unitValue), unitType: size.unitType, unitValue: size.unitValue },
-    select: { id: true },
+    select,
   });
-  return created.id;
+}
+
+/** A price above the pack's MRP (the store's own, else the catalog's) can't be charged */
+function assertWithinMrp(productName: string, sizeName: string, price: number, mrp: Prisma.Decimal | null) {
+  if (mrp !== null && price > Number(mrp)) throw badRequest(`${productName} ${sizeName}: ₹${price} is above the MRP ₹${Number(mrp)}`);
 }
 
 /** Fix a product's prices and add the sizes the store sells, from the stock-check sizes screen */
@@ -49,8 +54,7 @@ export async function editProduct(
   const { product, listings, byId } = await loadListings(prisma, store, input);
   for (const s of input.sizes) {
     const sp = byId.get(s.id)!;
-    const mrp = sp.mrp ?? sp.variant.mrp;
-    if (mrp !== null && s.price > Number(mrp)) throw badRequest(`${product.name} ${sp.variant.name}: ₹${s.price} is above the MRP ₹${Number(mrp)}`);
+    assertWithinMrp(product.name, sp.variant.name, s.price, sp.mrp ?? sp.variant.mrp);
   }
   // A new size starts with the stock its sibling sizes were given, so it can be ordered straight away
   const stock = Math.max(0, ...listings.map((l) => l.stock));
@@ -64,9 +68,11 @@ export async function editProduct(
       ids.push((await tx.storeProduct.update({ where: { id: s.id }, data: confirmed(s.price, masters.get(sp.variantId), outcome, userId, at), select: { id: true } })).id);
     }
     for (const size of input.newSizes) {
-      const variantId = await sizeVariant(tx, input.productId, size);
-      const master = (await masterPrices(tx, [variantId])).get(variantId);
+      const variant = await sizeVariant(tx, input.productId, size);
+      const variantId = variant.id;
       const listed = listings.find((l) => l.variantId === variantId);
+      assertWithinMrp(product.name, variant.name, size.price, listed?.mrp ?? variant.mrp);
+      const master = (await masterPrices(tx, [variantId])).get(variantId);
       if (listed) {
         ids.push((await tx.storeProduct.update({ where: { id: listed.id }, data: confirmed(size.price, master, "CHANGED", userId, at), select: { id: true } })).id);
         continue;

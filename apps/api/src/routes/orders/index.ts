@@ -16,7 +16,7 @@ import { getOrgUser, getOrgStoreIds, verifyStoreOrgAccess } from "../../middlewa
 import { locateAddress } from "../../lib/geo.js";
 import { sendOrderStatusNotification, sendWalletNotification, sendLoyaltyNotification, sendNotification } from "../../services/notification.js";
 import { checkCoupon } from "../../services/coupons.js";
-import { reserveStock, releaseStock } from "../../services/stock.js";
+import { inLockOrder, releaseStock } from "../../services/stock.js";
 import { deliverWithRefusals } from "../../services/returns/door-refusal.js";
 import { postDeliveryEntries } from "../../services/ledger/order.js";
 import { attachReplacements, reopenReplacements } from "../../services/returns/replacement.js";
@@ -426,9 +426,7 @@ export async function orderRoutes(app: FastifyInstance) {
     const totalBeforeCredit = itemsTotal - couponDiscount + deliveryFee;
 
     // Rows are locked in one order (by id), so two checkouts sharing products can't each hold one the other needs
-    const stockItems = body.items
-      .map((item) => ({ storeProductId: item.storeProductId, quantity: item.quantity }))
-      .sort((a, b) => a.storeProductId.localeCompare(b.storeProductId));
+    const stockItems = inLockOrder(body.items.map((item) => ({ storeProductId: item.storeProductId, quantity: item.quantity })));
 
     // Reserve stock + create order in a single transaction
     try {

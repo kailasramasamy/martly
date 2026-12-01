@@ -1,6 +1,7 @@
 import { UNDO_DELIVERY_WINDOW_MS, deliveredAt, undoDeliveryTarget } from "@martly/shared/order-flow";
 import type { OrderStatus, PaymentStatus, Prisma, PrismaClient } from "../../generated/prisma/client.js";
 import { applyMovement } from "./stock-ledger.js";
+import { inLockOrder } from "./stock.js";
 import { reverseOrderEntries } from "./ledger/order.js";
 import { unspendCredits } from "./credits/spend.js";
 import { claimStatus, lockLoyaltyPoints } from "./order-guards.js";
@@ -43,7 +44,7 @@ export async function undoDenial(prisma: PrismaClient, order: UndoableOrder, now
 /** Put sold stock back on the shelf and re-reserve it for the order */
 async function restoreStock(tx: Tx, orderId: string, userId: string) {
   const sales = await tx.stockMovement.findMany({ where: { orderId, type: "SALE" } });
-  for (const sale of sales) {
+  for (const sale of inLockOrder(sales)) {
     const quantity = -sale.quantity;
     if (quantity <= 0) continue;
     await applyMovement(tx, { storeProductId: sale.storeProductId, quantity, type: "UNDO_SALE", orderId, userId, note: "Delivery undone" });

@@ -7,6 +7,7 @@ import { deliveryFeeTo } from "../delivery/fee.js";
 import { deliveryFeeAfterWaivers, memberBenefits } from "../line-pricing.js";
 import { conflict, lockWalletBalance } from "../order-guards.js";
 import { advanceNextDeliveryDate } from "../../utils/subscription-dates.js";
+import { inLockOrder } from "../stock.js";
 import { buildBasket, catchUpDate, fitToWallet, type BasketLine, type DeliveryDay, type DueSubscription } from "./basket.js";
 
 type Db = Prisma.TransactionClient | FastifyInstance["prisma"];
@@ -72,7 +73,7 @@ function estimatedDelivery(store: Store, day: DeliveryDay) {
 }
 
 async function reserve(tx: Prisma.TransactionClient, lines: BasketLine[]) {
-  for (const l of lines) {
+  for (const l of inLockOrder(lines)) {
     const reserved = await tx.$executeRaw`
       UPDATE store_products SET reserved_stock = reserved_stock + ${l.quantity}
       WHERE id = ${l.storeProductId} AND stock - reserved_stock >= ${l.quantity}`;

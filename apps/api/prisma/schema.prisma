@@ -1085,6 +1085,8 @@ model StoreProduct {
   carried            Boolean?
   /// What `carried` was before the last stock-check write, so its undo puts it back
   carriedBefore      Boolean?            @map("carried_before")
+  /// What `isActive` was before the last stock-check write, so its undo puts it back
+  isActiveBefore     Boolean?            @map("is_active_before")
   carryCheckedAt     DateTime?           @map("carry_checked_at")
   carryCheckedById   String?             @map("carry_checked_by_id")
   /// Onboarding listed it hidden, as a less likely pick the store can switch on; records origin, never cleared
@@ -2681,22 +2683,25 @@ model StockCount {
   movements    StockMovement[]
 
   @@index([storeId, status])
+  /// Also a partial unique index (migration 20261201200000): one DRAFT/SUBMITTED/RECOUNT count per store aisle
   @@map("stock_counts")
 }
 
 model StockCountLine {
-  id               String    @id @default(uuid())
-  stockCountId     String    @map("stock_count_id")
-  storeProductId   String    @map("store_product_id")
-  countedQty       Int       @map("counted_qty")
-  /// System stock snapshotted when the count (or its recount) is submitted
-  systemQty        Int?      @map("system_qty")
+  id                 String    @id @default(uuid())
+  stockCountId       String    @map("stock_count_id")
+  storeProductId     String    @map("store_product_id")
+  countedQty         Int       @map("counted_qty")
+  /// Shelf stock (stock less units packed for undelivered orders, may be negative) when the line was last counted
+  systemQty          Int?      @map("system_qty")
   /// Flagged by the approver to be counted again
-  recountRequested Boolean   @default(false) @map("recount_requested")
+  recountRequested   Boolean   @default(false) @map("recount_requested")
   /// The counter's working number during a recount, kept apart so they never see the earlier one
-  recountQty       Int?      @map("recount_qty")
+  recountQty         Int?      @map("recount_qty")
+  /// Shelf stock snapshotted when the recount was entered; becomes systemQty when the recount is submitted
+  recountSystemQty   Int?      @map("recount_system_qty")
   /// Set when this line was applied to stock ahead of the rest of the count
-  appliedAt        DateTime? @map("applied_at")
+  appliedAt          DateTime? @map("applied_at")
 
   stockCount   StockCount               @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
   storeProduct StoreProduct             @relation(fields: [storeProductId], references: [id], onDelete: Cascade)

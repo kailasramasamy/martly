@@ -1,7 +1,7 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { RefuseReason } from "@martly/shared/constants";
 import { amountDue, keptShare, refusedValue } from "@martly/shared/order-flow";
-import { deductStock } from "../stock.js";
+import { deductStock, lockStoreProducts } from "../stock.js";
 import { applyMovement } from "../stock-ledger.js";
 
 type Tx = Prisma.TransactionClient;
@@ -59,6 +59,8 @@ function validate(order: DeliveringOrder, refused: RefusedLine[]) {
 export async function deliverWithRefusals(tx: Tx, order: DeliveringOrder, refused: RefusedLine[], userId: string): Promise<DoorRefusal> {
   const items = validate(order, refused);
   const refusedQty = new Map(refused.map((r) => [r.orderItemId, r.quantity]));
+  // The handed-back units below touch rows after the sale does, so every row is locked first, in id order
+  await lockStoreProducts(tx, order.items.map((i) => i.storeProductId));
   const sold = order.items.map((i) => ({ storeProductId: i.storeProductId, quantity: i.quantity - (refusedQty.get(i.id) ?? 0) }));
   await deductStock(tx, sold.filter((s) => s.quantity > 0), { orderId: order.id, userId });
 

@@ -45,7 +45,7 @@ export const StockCountShow = () => {
           entry={entry} isRecount={isRecount} isDraft={isDraft} reviewing={reviewing}
           counted={counted} total={count.items.length} selectedCount={selectedIds.length}
           onDiscard={actions.discard} onSave={actions.save} onSubmit={actions.submit}
-          onRecount={() => setRecountOpen(true)} onReject={() => setRejectOpen(true)} onApprove={() => actions.review("approve")}
+          onRecount={() => setRecountOpen(true)} onReject={count.items.some((i) => i.applied) ? undefined : () => setRejectOpen(true)} onApprove={() => actions.review("approve")}
         />
       }
     >

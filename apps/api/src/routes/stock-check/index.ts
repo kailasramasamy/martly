@@ -8,7 +8,7 @@ import { Permission } from "@martly/shared/constants";
 import { forbiddenStoreProductFields } from "@martly/shared/permissions";
 import { authenticate } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
-import { requireOrgContext, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
+import { getOrgUser, requireOrgContext, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
 import { stockCheckSummary } from "../../services/stock-check/summary.js";
 import { stockCheckBrands, stockCheckProducts } from "../../services/stock-check/listing.js";
 import { decideCarried, saveSizes } from "../../services/stock-check/decide.js";
@@ -49,28 +49,28 @@ export async function stockCheckRoutes(app: FastifyInstance) {
   app.post("/decide", opts, async (request, reply) => {
     const body = stockCheckDecideSchema.parse(request.body);
     if (await denied(request, reply, body.storeId)) return reply;
-    return { success: true, data: await decideCarried(app.prisma, body, request.user.sub) } satisfies ApiResponse<StockCheckResult>;
+    return { success: true, data: await decideCarried(app.prisma, body, getOrgUser(request).sub) } satisfies ApiResponse<StockCheckResult>;
   });
 
   app.post("/sizes", opts, async (request, reply) => {
     const body = stockCheckSizesSchema.parse(request.body);
     if (await denied(request, reply, body.storeId)) return reply;
-    return { success: true, data: await saveSizes(app.prisma, body, request.user.sub) } satisfies ApiResponse<StockCheckResult>;
+    return { success: true, data: await saveSizes(app.prisma, body, getOrgUser(request).sub) } satisfies ApiResponse<StockCheckResult>;
   });
 
   app.post("/edit", opts, async (request, reply) => {
     const body = stockCheckEditSchema.parse(request.body);
     if (await denied(request, reply, body.storeId)) return reply;
     // Setting a price is a pricing duty on top of confirming the range
-    if (forbiddenStoreProductFields(request.user, { price: 1 }).length) return reply.forbidden("You can't change prices");
+    if (forbiddenStoreProductFields(getOrgUser(request), { price: 1 }).length) return reply.forbidden("You can't change prices");
     const store = await app.prisma.store.findUniqueOrThrow({ where: { id: body.storeId }, select: { id: true, organizationId: true } });
-    return { success: true, data: await editProduct(app.prisma, store, body, request.user.sub) } satisfies ApiResponse<StockCheckEditResult>;
+    return { success: true, data: await editProduct(app.prisma, store, body, getOrgUser(request).sub) } satisfies ApiResponse<StockCheckEditResult>;
   });
 
   app.post("/undo", opts, async (request, reply) => {
     const body = stockCheckUndoSchema.parse(request.body);
     if (await denied(request, reply, body.storeId)) return reply;
-    const undone = await undoBatch(app.prisma, body.storeId, body.batch, request.user.sub);
+    const undone = await undoBatch(app.prisma, body.storeId, body.batch, getOrgUser(request).sub);
     return { success: true, data: { undone } } satisfies ApiResponse<{ undone: number }>;
   });
 }

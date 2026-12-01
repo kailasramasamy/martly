@@ -12,7 +12,8 @@ interface CountHeaderButtonsProps {
   onSave: () => void;
   onSubmit: () => void;
   onRecount: () => void;
-  onReject: () => void;
+  /** Left out once part of the count is applied to stock: it can no longer be rejected */
+  onReject?: () => void;
   onApprove: () => void;
 }
 
@@ -36,7 +37,7 @@ export function CountHeaderButtons(p: CountHeaderButtonsProps) {
       {p.reviewing && (
         <>
           <Button disabled={p.selectedCount === 0} onClick={p.onRecount}>Request recount</Button>
-          <Button danger onClick={p.onReject}>Reject</Button>
+          {p.onReject && <Button danger onClick={p.onReject}>Reject</Button>}
           <Popconfirm title="Approve and apply this count to stock?" onConfirm={p.onApprove}>
             <Button type="primary">Approve</Button>
           </Popconfirm>

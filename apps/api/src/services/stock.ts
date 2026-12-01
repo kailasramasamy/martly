@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { applyMovement } from "./stock-ledger.js";
 
 interface StockItem {
@@ -6,42 +6,20 @@ interface StockItem {
   quantity: number;
 }
 
-/**
- * Atomically reserve stock for order items.
- * Uses raw SQL with a WHERE guard to prevent overselling.
- * Throws if any item has insufficient available stock.
- */
-export async function reserveStock(prisma: PrismaClient, items: StockItem[]) {
-  await prisma.$transaction(async (tx) => {
-    for (const item of items) {
-      const result = await tx.$executeRaw`
-        UPDATE store_products
-        SET reserved_stock = reserved_stock + ${item.quantity}
-        WHERE id = ${item.storeProductId}
-          AND stock - reserved_stock >= ${item.quantity}
-      `;
-      if (result === 0) {
-        // Fetch product name for a helpful error message
-        const sp = await tx.storeProduct.findUnique({
-          where: { id: item.storeProductId },
-          include: { product: true },
-        });
-        const name = sp?.product?.name ?? item.storeProductId;
-        const available = sp ? sp.stock - sp.reservedStock : 0;
-        throw Object.assign(
-          new Error(`Insufficient stock for "${name}" (available: ${available}, requested: ${item.quantity})`),
-          { statusCode: 409 },
-        );
-      }
-    }
-  });
+/** Items in store-product id order: every stock writer locks rows in this order, so two of them can't deadlock */
+export const inLockOrder = <T extends { storeProductId: string }>(items: T[]) =>
+  [...items].sort((a, b) => (a.storeProductId < b.storeProductId ? -1 : a.storeProductId > b.storeProductId ? 1 : 0));
+
+/** Locks store product rows up front, in id order (byte order, as inLockOrder sorts), for a write that then touches them in another order */
+export async function lockStoreProducts(tx: Prisma.TransactionClient, ids: string[]) {
+  await tx.$queryRaw`SELECT id FROM store_products WHERE id = ANY(${[...new Set(ids)]}::text[]) ORDER BY id COLLATE "C" FOR UPDATE`;
 }
 
 /**
  * Release reserved stock (e.g. on order cancellation).
  */
 export async function releaseStock(tx: Prisma.TransactionClient, items: StockItem[]) {
-  for (const item of items) {
+  for (const item of inLockOrder(items)) {
     await tx.$executeRaw`
       UPDATE store_products
       SET reserved_stock = GREATEST(reserved_stock - ${item.quantity}, 0)
@@ -55,7 +33,7 @@ export async function releaseStock(tx: Prisma.TransactionClient, items: StockIte
  * Call inside the transaction that marks the order delivered.
  */
 export async function deductStock(tx: Prisma.TransactionClient, items: StockItem[], ctx: { orderId: string; userId?: string }) {
-  for (const item of items) {
+  for (const item of inLockOrder(items)) {
     await applyMovement(tx, { storeProductId: item.storeProductId, quantity: -item.quantity, type: "SALE", orderId: ctx.orderId, userId: ctx.userId });
     await tx.$executeRaw`
       UPDATE store_products

@@ -1627,6 +1627,19 @@ export const correctCountLineSchema = z.object({
 });
 export type CorrectCountLineInput = z.infer<typeof correctCountLineSchema>;
 
+export const stockMovementsQuerySchema = z.object({
+  storeProductId: z.string().uuid().optional(),
+  storeId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+/** organizationId narrows the summary to one organization's stores; only a SUPER_ADMIN may pass it */
+export const stockSummaryQuerySchema = z.object({
+  storeId: z.string().uuid().optional(),
+  organizationId: z.string().uuid().optional(),
+});
+
 export const stockCountListQuerySchema = z.object({
   storeId: z.string().uuid().optional(),
   status: z.nativeEnum(StockCountStatus).optional(),

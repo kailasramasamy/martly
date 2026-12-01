@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { loadReturn, settleReturn } from "./settle.js";
+import { inLockOrder } from "../stock.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -20,7 +21,7 @@ async function reserve(tx: Tx, storeProductId: string, quantity: number): Promis
 /** Reserve every unit or none, so a replacement never goes out half-filled */
 async function reserveAll(tx: Tx, lines: { storeProductId: string; quantity: number }[]): Promise<boolean> {
   const done: typeof lines = [];
-  for (const line of lines) {
+  for (const line of inLockOrder(lines)) {
     if (!(await reserve(tx, line.storeProductId, line.quantity))) {
       for (const d of done) {
         await tx.$executeRaw`UPDATE store_products SET reserved_stock = GREATEST(reserved_stock - ${d.quantity}, 0) WHERE id = ${d.storeProductId}`;

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { stockSummaryQuerySchema } from "@martly/shared/schemas";
 import type { ApiResponse } from "@martly/shared/types";
 import { Prisma } from "../../../generated/prisma/index.js";
 import { authenticate } from "../../middleware/auth.js";
@@ -89,10 +90,7 @@ export async function stockRoutes(app: FastifyInstance) {
     "/summary",
     { preHandler: [authenticate, requirePermission(Permission.STOCK_VIEW)] },
     async (request, reply) => {
-      const { storeId, organizationId } = request.query as {
-        storeId?: string;
-        organizationId?: string;
-      };
+      const { storeId, organizationId } = stockSummaryQuerySchema.parse(request.query);
 
       const user = getOrgUser(request);
 

@@ -55,7 +55,7 @@ function CountDetailBody({ c, count }: { c: ReturnType<typeof useCountDetail>; c
           <CountActions status={count.status} canApprove={access.canApprove} editing={editing} running={c.running}
             selectedCount={review.selected ? review.selected.size : null}
             onSave={c.save} onSubmit={() => setDialog("submit")} onDiscard={() => setDialog("discard")}
-            onApprove={() => setDialog("approve")} onReject={() => setDialog("reject")}
+            onApprove={() => setDialog("approve")} onReject={count.items.some((i) => i.applied) ? undefined : () => setDialog("reject")}
             onStartRecount={review.startSelecting} onCancelRecount={review.cancelSelecting} onSendRecount={review.openRecount} />
         </StickyActionBar>
       )}
