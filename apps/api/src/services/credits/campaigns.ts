@@ -14,9 +14,12 @@ export function liveCampaignWhere(now = new Date()): Prisma.CreditCampaignWhereI
 const offerInclude = { store: { select: { name: true, logoUrl: true } } } satisfies Prisma.CreditCampaignInclude;
 export type OfferCampaign = Prisma.CreditCampaignGetPayload<{ include: typeof offerInclude }>;
 
-/** Spent and reserved credit leave room for one more grant */
+/**
+ * Spent, reserved and claimed-but-unused credit leave room for one more grant: every live grant can still be spent,
+ * so all of it counts against the budget. Expired grants free their share again.
+ */
 export const hasBudgetFor = (campaign: { amount: unknown; budget: unknown }, usage: CreditCampaignUsage) =>
-  usage.committed + Number(campaign.amount) <= Number(campaign.budget);
+  usage.committed + usage.outstanding + Number(campaign.amount) <= Number(campaign.budget);
 
 /** The running Martly campaign and, given a store, that store's own; the newest one per funder, while its budget lasts */
 export async function offerCampaigns(db: Db, storeId: string | null): Promise<OfferCampaign[]> {

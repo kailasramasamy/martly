@@ -12,7 +12,7 @@ import { dueCheckout, openDue, settleDue } from "../../services/ledger/dues.js";
 import { publicPayoutAccount, savePayoutAccount } from "../../services/ledger/payout-account.js";
 import { renderStatement, statementLinkValid } from "../../services/ledger/statement.js";
 import { notifyLedgerQuery, notifyPayoutAccountChanged } from "../../services/notify/finance-alerts.js";
-import { verifyRazorpaySignature } from "../../services/payment.js";
+import { fetchPayment, paymentMismatch, verifyRazorpaySignature } from "../../services/payment.js";
 import { ENTRY_INCLUDE, type SerializedEntry, entryWhere, financeScope, requireOwner, serializeEntry, toCsv } from "./scope.js";
 import { settlementRoutes } from "./settlements.js";
 import { platformLedgerRoutes } from "./platform.js";
@@ -102,7 +102,7 @@ function entryQueryRoute(app: FastifyInstance) {
     const content = `${message}\n\nEntry: ${entry.memo} · ${entry.type} · ₹${Number(entry.amount)} · ${entry.id}`;
     const ticket = await app.prisma.supportTicket.create({
       data: {
-        userId: request.user.sub, orderId: entry.orderId, subject: `Ledger query · ${entry.organization.name} · ${entry.memo}`.slice(0, 190),
+        userId: getOrgUser(request).sub, orderId: entry.orderId, subject: `Ledger query · ${entry.organization.name} · ${entry.memo}`.slice(0, 190),
         messages: [{ role: "user", content, timestamp: new Date().toISOString() }],
       },
     });
@@ -165,7 +165,11 @@ function dueRoutes(app: FastifyInstance) {
     }
     const due = await app.prisma.balanceDue.findUnique({ where: { razorpayOrderId: body.razorpay_order_id } });
     if (!due || due.organizationId !== user.organizationId) return reply.notFound("Due not found");
-    await settleDue(app.prisma, app.fcm, due.id, { paymentId: body.razorpay_payment_id, by: user.sub });
+    // Credited only for money Razorpay captured in full for this due
+    const payment = await fetchPayment(body.razorpay_payment_id);
+    const mismatch = paymentMismatch(payment, { razorpayOrderId: body.razorpay_order_id, amountInPaise: Math.round(Number(due.amount) * 100) });
+    if (mismatch) return reply.badRequest(mismatch);
+    await settleDue(app.prisma, app.fcm, due.id, { paymentId: payment.id, by: user.sub, amountInPaise: payment.amount });
     return { success: true, data: { paid: true } } satisfies ApiResponse<{ paid: boolean }>;
   });
 }

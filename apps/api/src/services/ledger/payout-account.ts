@@ -33,8 +33,8 @@ export function publicPayoutAccount(a: OrgPayoutAccount | null) {
 }
 
 /**
- * Saving always clears verification, so payouts pause until Martly checks the details. A blank account number keeps
- * the stored one, since screens only ever see its last 4 digits.
+ * Saving always clears verification, so payouts pause until Martly checks the details: the bank file leaves out
+ * unverified accounts. A blank account number keeps the stored one, since screens only ever see its last 4 digits.
  */
 export async function savePayoutAccount(prisma: PrismaClient, organizationId: string, input: PayoutAccountInput, userId: string) {
   const existing = await prisma.orgPayoutAccount.findUnique({ where: { organizationId } });

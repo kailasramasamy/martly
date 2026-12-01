@@ -39,6 +39,7 @@ import { OrderStatus, Permission } from "@martly/shared/constants";
 import { recordMonthlyListOrder } from "../../services/monthly-list/index.js";
 import { idempotencyKeyOf, isIdempotencyConflict, replayAfterConflict, replayPlacedOrder } from "../../services/order-idempotency.js";
 import { releaseCredits, reserveCredits, spendCredits, usableCredit } from "../../services/credits/spend.js";
+import { payableReferral } from "../../services/referral-code.js";
 
 function getValidTransitions(fulfillmentType: string): Record<string, string[]> {
   return fulfillmentType === "PICKUP" ? PICKUP_TRANSITIONS : DELIVERY_TRANSITIONS;
@@ -817,16 +818,8 @@ export async function orderRoutes(app: FastifyInstance) {
               },
             });
             if (prevDelivered === 0) {
-              // First delivery — check for pending referral
-              const pendingReferral = await tx.referral.findUnique({
-                where: {
-                  refereeId_organizationId: {
-                    refereeId: existing.userId,
-                    organizationId: orderStore.organizationId,
-                  },
-                  status: "PENDING",
-                },
-              });
+              // First delivery: reward the pending referral, if the program is still on
+              const pendingReferral = await payableReferral(tx, existing.userId, orderStore.organizationId);
               if (pendingReferral) {
                 const rrReward = Number(pendingReferral.referrerReward);
                 const reReward = Number(pendingReferral.refereeReward);

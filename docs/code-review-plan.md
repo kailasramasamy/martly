@@ -42,7 +42,7 @@ Status values: `todo` · `reviewing` · `fixing` · `done`. "Findings" is writte
 | 1.1 | Orders | `apps/api/src/routes/orders/`, `services/order-*.ts`, `services/returns/`, `services/reorder.ts`, `services/cart-review.ts`, `services/cart-transfer.ts` | 3.2K | done (2026-12-01) | 10 / 9 / 1; the fix reviews found 9 more, fixed or backlogged |
 | 1.2 | Payments and wallet | `services/payment.ts`, `services/wallet-recharge.ts`, `services/membership-purchase.ts`, `routes/payment-webhooks/`, `routes/wallet/`, `routes/memberships/` | 1.3K | done (2026-12-01) | 10 / 9 / 1; the fix review found 8 more, 7 fixed, 1 accepted |
 | 1.3 | Pricing, offers, price review | `services/pricing.ts`, `services/line-pricing.ts`, `services/store-offers.ts`, `services/coupons.ts`, `services/coupon-offers.ts`, `services/pack-deals.ts`, `services/master-price.ts`, `services/price-review/`, `services/promo/`, `routes/coupons/`, `routes/promos/`, `routes/offers/`, `routes/price-review/`, `routes/store-products/` | 3.4K | done (2026-12-01) | 10 / 9 / 1 (coupon race was already guarded); the fix reviews found 9 more, 8 fixed, 1 backlogged |
-| 1.4 | Ledger, credits, loyalty, referrals | `services/ledger/`, `services/credits/`, `services/referral-code.ts`, `routes/ledger/`, `routes/credits/`, `routes/loyalty/`, `routes/referrals/` | 2.4K | todo | |
+| 1.4 | Ledger, credits, loyalty, referrals | `services/ledger/`, `services/credits/`, `services/referral-code.ts`, `routes/ledger/`, `routes/credits/`, `routes/loyalty/`, `routes/referrals/` | 2.4K | done (2026-12-01) | 10 / 9 / 1; the fix reviews found 11 more, 9 fixed, 2 accepted |
 | 1.5 | Subscriptions and monthly list | `routes/subscriptions/`, `services/subscriptions/`, `services/monthly-list/`, `routes/monthly-list/` | 2.0K | todo | |
 | 1.6 | Stock | `services/stock.ts`, `services/stock-ledger.ts`, `services/stock-count-review.ts`, `services/stock-check/`, `routes/stock/`, `routes/stock-check/` | 1.4K | todo | |
 
@@ -140,11 +140,13 @@ Findings deferred from a chunk go here, with the chunk number. Each one waits un
 | 1.2 | A top-up verify that runs before Razorpay captures the payment answers 400. The app shows "verification pending" and the webhook credits it moments later. | Reads right to the customer; a pending answer can come with the next wallet work. |
 | 1.3 | `routes/store-products/index.ts` GET / handler is about 93 lines, over the 50-line limit. | Split with the other long handlers. |
 | 1.3 | `packages/shared/src/schemas/index.ts` is 1,824 lines, far over the 500-line limit. Move each area's schemas into its own module, as `schemas/offers.ts` and `schemas/marketing.ts` already are. | A file-wide move that touches every app's imports; do it on its own. |
+| 1.4 | Loyalty `/adjust` and `GET /`, and referrals `/apply`, `GET /` and `/list` are 56–83 lines; both route files write every handler inline. | Split with the other long handlers. |
+| 1.4 | Store managers with marketing permission still see the loyalty and referral settings screens (admin and Manage app), and saving now answers "Insufficient permissions". | Hide them for store-level roles with the next app work. |
 | 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
 
 ## Progress
 
 - **Phases:** 0 of 9 done. Phase 1 is in progress.
-- **Chunks:** 3 of 40 done.
+- **Chunks:** 4 of 40 done.
 - **Started:** 2026-12-01.
-- **Now:** Phase 1, chunk 1.4 is next. Chunks 1.4–1.6 follow one at a time.
+- **Now:** Phase 1, chunk 1.5 is next. Chunk 1.6 follows.

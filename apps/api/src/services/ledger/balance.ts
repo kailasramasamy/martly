@@ -73,7 +73,11 @@ export async function codCollectedThisWeek(db: Db, scope: LedgerScope, now = new
     },
     select: { totalAmount: true, walletAmountUsed: true, loyaltyPointsUsed: true, refusedAmount: true },
   });
-  return money(orders.reduce((n, o) => n + Number(o.totalAmount) - Number(o.walletAmountUsed ?? 0) - (o.loyaltyPointsUsed ?? 0) - Number(o.refusedAmount), 0));
+  // Goods handed back at the door first reduce the cash due; whatever they're worth beyond it went to the wallet,
+  // so an order never adds less than nothing (as keptParts counts it for commission)
+  const cash = (o: (typeof orders)[number]) =>
+    Math.max(0, Number(o.totalAmount) - Number(o.walletAmountUsed ?? 0) - (o.loyaltyPointsUsed ?? 0) - Number(o.refusedAmount));
+  return money(orders.reduce((n, o) => n + cash(o), 0));
 }
 
 /** Unsettled totals per store, for the store breakdown on the overview */

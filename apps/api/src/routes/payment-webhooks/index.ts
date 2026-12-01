@@ -41,7 +41,7 @@ async function onOrderPaid(app: FastifyInstance, event: RazorpayEvent) {
   if (!paymentId) return;
   const due = await app.prisma.balanceDue.findUnique({ where: { razorpayOrderId }, select: { id: true } });
   if (due) {
-    await settleDue(app.prisma, app.fcm, due.id, { paymentId });
+    await settleDue(app.prisma, app.fcm, due.id, { paymentId, amountInPaise: event.payload?.payment?.entity?.amount });
     return;
   }
   const entity = event.payload?.payment?.entity;

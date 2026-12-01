@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { authenticate } from "../../middleware/auth.js";
-import { requirePermission } from "../../middleware/authorize.js";
+import { requirePermission, requireRole } from "../../middleware/authorize.js";
 import { Permission } from "@martly/shared/constants";
 import { getOrgUser, requireOrgContext } from "../../middleware/org-scope.js";
 import { applyReferralCodeSchema, createReferralConfigSchema } from "@martly/shared/schemas";
@@ -11,7 +11,7 @@ import { notifyReferralApplied } from "../../services/notify/service-alerts.js";
 export async function referralRoutes(app: FastifyInstance) {
   // ── Customer: get referral info ────────────────────────
   app.get("/", { preHandler: [authenticate] }, async (request, reply) => {
-    const { sub } = request.user as { sub: string };
+    const { sub } = getOrgUser(request);
 
     // Ensure user has a referral code
     const referralCode = await ensureReferralCode(app.prisma, sub);
@@ -70,7 +70,7 @@ export async function referralRoutes(app: FastifyInstance) {
 
   // ── Customer: apply a referral code ────────────────────
   app.post("/apply", { preHandler: [authenticate] }, async (request, reply) => {
-    const { sub } = request.user as { sub: string };
+    const { sub } = getOrgUser(request);
     const body = applyReferralCodeSchema.parse(request.body);
 
     // Find store to get organizationId
@@ -102,14 +102,6 @@ export async function referralRoutes(app: FastifyInstance) {
       return reply.badRequest("You cannot use your own referral code");
     }
 
-    // Check if user already has a referral in this org
-    const existing = await app.prisma.referral.findUnique({
-      where: { refereeId_organizationId: { refereeId: sub, organizationId: orgId } },
-    });
-    if (existing) {
-      return reply.badRequest("You have already applied a referral code");
-    }
-
     // Check user has zero DELIVERED orders in this org (first order hasn't happened yet)
     const deliveredCount = await app.prisma.order.count({
       where: { userId: sub, store: { organizationId: orgId }, status: "DELIVERED" },
@@ -118,23 +110,22 @@ export async function referralRoutes(app: FastifyInstance) {
       return reply.badRequest("Referral code can only be applied before your first delivered order");
     }
 
-    // Check referrer hasn't exceeded max referrals
-    const referrerCount = await app.prisma.referral.count({
-      where: { referrerId: referrer.id, organizationId: orgId },
-    });
-    if (referrerCount >= config.maxReferralsPerUser) {
-      return reply.badRequest("This referral code has reached its maximum usage limit");
-    }
-
-    const referral = await app.prisma.referral.create({
-      data: {
-        referrerId: referrer.id,
-        refereeId: sub,
-        organizationId: orgId,
-        referrerReward: config.referrerReward,
-        refereeReward: config.refereeReward,
-        status: "PENDING",
-      },
+    // Checked under the referee's and referrer's row locks (in id order), so parallel applies can't pass either limit
+    const referral = await app.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id IN (${sub}, ${referrer.id}) ORDER BY id FOR UPDATE`;
+      const existing = await tx.referral.findUnique({ where: { refereeId_organizationId: { refereeId: sub, organizationId: orgId } } });
+      if (existing) throw Object.assign(new Error("You have already applied a referral code"), { statusCode: 400 });
+      // Referrals closed unpaid (the program was off) don't use up the referrer's limit
+      const used = await tx.referral.count({ where: { referrerId: referrer.id, organizationId: orgId, status: { not: "EXPIRED" } } });
+      if (used >= config.maxReferralsPerUser) {
+        throw Object.assign(new Error("This referral code has reached its maximum usage limit"), { statusCode: 400 });
+      }
+      return tx.referral.create({
+        data: {
+          referrerId: referrer.id, refereeId: sub, organizationId: orgId,
+          referrerReward: config.referrerReward, refereeReward: config.refereeReward, status: "PENDING",
+        },
+      });
     });
 
     notifyReferralApplied(app.fcm, app.prisma, {
@@ -187,9 +178,10 @@ export async function referralRoutes(app: FastifyInstance) {
   );
 
   // ── Admin: upsert referral config ──────────────────────
+  // Org-wide settings: owners and Martly only, not staff limited to some stores
   app.put(
     "/config",
-    { preHandler: [authenticate, requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
+    { preHandler: [authenticate, requireRole("ORG_ADMIN", "SUPER_ADMIN"), requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
     async (request, reply) => {
       const orgUser = getOrgUser(request);
       let orgId = orgUser.organizationId;

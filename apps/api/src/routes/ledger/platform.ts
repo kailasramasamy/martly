@@ -5,6 +5,7 @@ import {
 import type { ApiResponse, PaginatedResponse } from "@martly/shared/types";
 import type { SettlementStatus } from "../../../generated/prisma/index.js";
 import { authenticate } from "../../middleware/auth.js";
+import { getOrgUser } from "../../middleware/org-scope.js";
 import { requireRole } from "../../middleware/authorize.js";
 import { OPEN_SETTLEMENT_STATUSES } from "../../services/ledger/balance.js";
 import { settleDue } from "../../services/ledger/dues.js";
@@ -73,7 +74,7 @@ function settlementQueueRoutes(app: FastifyInstance) {
 
   app.post("/settlements/mark-paid", platform, async (request) => {
     const input = markSettlementsPaidSchema.parse(request.body);
-    const paid = await markSettlementsPaid(app.prisma, input, request.user.sub);
+    const paid = await markSettlementsPaid(app.prisma, input, getOrgUser(request).sub);
     for (const s of paid) void notifyPayoutPaid(app.fcm, app.prisma, s).catch((err: unknown) => app.log.error(err, "Payout alert failed"));
     return { success: true, data: { paid: paid.length } } satisfies ApiResponse<{ paid: number }>;
   });
@@ -93,7 +94,8 @@ function bankExportRoute(app: FastifyInstance) {
   app.get("/settlements/bank-export.csv", platform, async (request, reply) => {
     const ids = String((request.query as { ids?: string }).ids ?? "").split(",").filter(Boolean);
     const rows = await app.prisma.settlement.findMany({
-      where: { id: { in: ids }, status: "APPROVED" },
+      // Only to details Martly has checked: saving new details clears verification, so a changed account waits
+      where: { id: { in: ids }, status: "APPROVED", organization: { payoutAccount: { verifiedAt: { not: null } } } },
       include: { organization: { select: { name: true, payoutAccount: true } } },
     });
     const lines = rows.map((s) => {
@@ -103,7 +105,7 @@ function bankExportRoute(app: FastifyInstance) {
     });
     const csv = [["Reference", "Organization", "Beneficiary", "Account number", "IFSC", "UPI ID", "Amount"], ...lines]
       .map((l) => l.map(csvCell).join(",")).join("\n");
-    app.log.info({ by: request.user.sub, settlements: rows.map((s) => s.number) }, "Payout bank file exported");
+    app.log.info({ by: getOrgUser(request).sub, settlements: rows.map((s) => s.number) }, "Payout bank file exported");
     reply.header("Content-Type", "text/csv; charset=utf-8").header("Content-Disposition", 'attachment; filename="payouts.csv"');
     return csv;
   });
@@ -125,7 +127,7 @@ function accountRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { organizationId: string } }>("/payout-accounts/:organizationId/verify", platform, async (request) => {
-    const account = await verifyPayoutAccount(app.prisma, request.params.organizationId, request.user.sub);
+    const account = await verifyPayoutAccount(app.prisma, request.params.organizationId, getOrgUser(request).sub);
     return { success: true, data: publicPayoutAccount(account) } satisfies ApiResponse<unknown>;
   });
 }
@@ -173,9 +175,9 @@ function adjustmentAndDueRoutes(app: FastifyInstance) {
     }
     await app.prisma.$transaction((tx) => postEntries(tx, [{
       organizationId: input.organizationId, storeId: input.storeId ?? null, type: "ADJUSTMENT", amount: input.amount,
-      sourceType: "MANUAL", sourceId: crypto.randomUUID(), memo: `Adjustment by Martly: ${input.reason}`, createdBy: request.user.sub,
+      sourceType: "MANUAL", sourceId: crypto.randomUUID(), memo: `Adjustment by Martly: ${input.reason}`, createdBy: getOrgUser(request).sub,
     }]));
-    app.log.info({ by: request.user.sub, ...input }, "Ledger adjustment posted");
+    app.log.info({ by: getOrgUser(request).sub, ...input }, "Ledger adjustment posted");
     void notifyAdjustment(app.fcm, app.prisma, input.organizationId, input.amount, input.reason).catch((err: unknown) => app.log.error(err, "Adjustment alert failed"));
     return { success: true, data: { posted: true } } satisfies ApiResponse<{ posted: boolean }>;
   });
@@ -191,7 +193,7 @@ function adjustmentAndDueRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>("/dues/:id/mark-paid", platform, async (request, reply) => {
     const { reference } = balanceDueOfflineSchema.parse(request.body);
-    const due = await settleDue(app.prisma, app.fcm, request.params.id, { offlineReference: reference, by: request.user.sub });
+    const due = await settleDue(app.prisma, app.fcm, request.params.id, { offlineReference: reference, by: getOrgUser(request).sub });
     if (!due) return reply.badRequest("Only pending dues can be marked paid");
     return { success: true, data: { paid: true } } satisfies ApiResponse<{ paid: boolean }>;
   });

@@ -2,15 +2,17 @@ import type { FastifyInstance } from "fastify";
 import { createLoyaltyConfigSchema, updateLoyaltyConfigSchema, loyaltyAdjustmentSchema } from "@martly/shared/schemas";
 import type { ApiResponse, PaginatedResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
-import { requirePermission } from "../../middleware/authorize.js";
+import { requirePermission, requireRole } from "../../middleware/authorize.js";
 import { Permission } from "@martly/shared/constants";
-import { getOrgUser, requireOrgContext } from "../../middleware/org-scope.js";
+import { getOrgStoreIds, getOrgUser, requireOrgContext } from "../../middleware/org-scope.js";
+import { lockLoyaltyPoints } from "../../services/order-guards.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 import { sendLoyaltyNotification } from "../../services/notification.js";
 
 export async function loyaltyRoutes(app: FastifyInstance) {
   // GET /loyalty?storeId=X — Customer: balance, config, transactions (org resolved from storeId)
   app.get("/", { preHandler: [authenticate] }, async (request, reply) => {
-    const user = request.user as { sub: string };
+    const user = getOrgUser(request);
     const { storeId } = request.query as { storeId?: string };
 
     if (!storeId) {
@@ -102,9 +104,10 @@ export async function loyaltyRoutes(app: FastifyInstance) {
   );
 
   // PUT /loyalty/config — Admin: create/update org's loyalty config (upsert)
+  // Org-wide settings: owners and Martly only, not staff limited to some stores
   app.put(
     "/config",
-    { preHandler: [authenticate, requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
+    { preHandler: [authenticate, requireRole("ORG_ADMIN", "SUPER_ADMIN"), requirePermission(Permission.MARKETING_MANAGE), requireOrgContext] },
     async (request, reply) => {
       const user = getOrgUser(request);
       let orgId = user.organizationId;
@@ -251,54 +254,9 @@ export async function loyaltyRoutes(app: FastifyInstance) {
 
       const body = loyaltyAdjustmentSchema.parse(request.body);
 
-      const result = await app.prisma.$transaction(async (tx) => {
-        // Upsert balance
-        const existing = await tx.loyaltyBalance.findUnique({
-          where: { userId_organizationId: { userId: body.userId, organizationId: orgId! } },
-        });
-
-        if (!existing) {
-          const customer = await tx.order.findFirst({
-            where: { userId: body.userId, store: { organizationId: orgId! } },
-            select: { id: true },
-          });
-          if (!customer) throw Object.assign(new Error("Customer has no orders in this organization"), { statusCode: 404 });
-        }
-
-        const currentPoints = existing?.points ?? 0;
-        const newPoints = currentPoints + body.points;
-        if (newPoints < 0) {
-          throw Object.assign(new Error("Adjustment would result in negative balance"), { statusCode: 400 });
-        }
-
-        const balance = await tx.loyaltyBalance.upsert({
-          where: { userId_organizationId: { userId: body.userId, organizationId: orgId! } },
-          create: {
-            userId: body.userId,
-            organizationId: orgId!,
-            points: Math.max(0, body.points),
-            totalEarned: body.points > 0 ? body.points : 0,
-            totalRedeemed: 0,
-          },
-          update: {
-            points: { increment: body.points },
-            ...(body.points > 0 ? { totalEarned: { increment: body.points } } : {}),
-          },
-        });
-
-        const transaction = await tx.loyaltyTransaction.create({
-          data: {
-            userId: body.userId,
-            organizationId: orgId!,
-            type: "ADJUSTMENT",
-            points: body.points,
-            balanceAfter: balance.points,
-            description: body.description,
-          },
-        });
-
-        return { balance, transaction };
-      });
+      // Staff limited to some stores adjust only their own customers; owners any customer of the organization
+      const storeIds = STORE_LEVEL.has(getOrgUser(request).role) ? await getOrgStoreIds(request, app.prisma) : undefined;
+      const result = await app.prisma.$transaction((tx) => adjustPoints(tx, { ...body, organizationId: orgId!, storeIds }));
 
       // Fire-and-forget: loyalty notification
       sendLoyaltyNotification(
@@ -312,4 +270,33 @@ export async function loyaltyRoutes(app: FastifyInstance) {
       return response;
     },
   );
+}
+
+const STORE_LEVEL = new Set(["STORE_MANAGER", "STAFF", "RIDER"]);
+
+type Adjustment = { userId: string; organizationId: string; points: number; description: string; storeIds?: string[] };
+
+/** Adds or takes points under the balance's row lock, so a parallel checkout or adjustment can't take it below 0 */
+async function adjustPoints(tx: Prisma.TransactionClient, a: Adjustment) {
+  const key = { userId_organizationId: { userId: a.userId, organizationId: a.organizationId } };
+  const [ordered, holds] = await Promise.all([
+    tx.order.findFirst({
+      where: { userId: a.userId, store: { organizationId: a.organizationId }, ...(a.storeIds ? { storeId: { in: a.storeIds } } : {}) },
+      select: { id: true },
+    }),
+    // Owners can also adjust anyone already holding points; staff of some stores only their stores' customers
+    a.storeIds ? null : tx.loyaltyBalance.findUnique({ where: key, select: { id: true } }),
+  ]);
+  if (!ordered && !holds) throw Object.assign(new Error("Customer has no orders at your stores"), { statusCode: 404 });
+  // The row exists before it's locked, so two first-time adjustments queue on it instead of both creating it
+  await tx.loyaltyBalance.upsert({ where: key, create: { ...key.userId_organizationId, points: 0, totalEarned: 0, totalRedeemed: 0 }, update: {} });
+  const current = (await lockLoyaltyPoints(tx, a.userId, a.organizationId)) ?? 0;
+  if (current + a.points < 0) throw Object.assign(new Error("Adjustment would result in negative balance"), { statusCode: 400 });
+  const balance = await tx.loyaltyBalance.update({
+    where: key, data: { points: { increment: a.points }, ...(a.points > 0 ? { totalEarned: { increment: a.points } } : {}) },
+  });
+  const transaction = await tx.loyaltyTransaction.create({
+    data: { userId: a.userId, organizationId: a.organizationId, type: "ADJUSTMENT", points: a.points, balanceAfter: balance.points, description: a.description },
+  });
+  return { balance, transaction };
 }
