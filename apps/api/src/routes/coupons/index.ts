@@ -131,6 +131,10 @@ export async function couponRoutes(app: FastifyInstance) {
     const existing = await app.prisma.coupon.findUnique({ where: { id: request.params.id } });
     if (!existing) return reply.notFound("Coupon not found");
     if (!canAccessCoupon(request, existing)) return reply.forbidden("Access denied");
+    const type = body.discountType ?? existing.discountType;
+    if (type === "PERCENTAGE" && (body.discountValue ?? Number(existing.discountValue)) > 100) {
+      return reply.badRequest("A percentage discount can be at most 100%");
+    }
 
     // Check code uniqueness if changing
     if (body.code && body.code !== existing.code) {

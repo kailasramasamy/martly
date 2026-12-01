@@ -35,7 +35,7 @@ export async function decidePrices(prisma: PrismaClient, input: AtStore<PriceRev
     const outcome: PriceReviewOutcome = changed ? "CHANGED" : "KEPT";
     return prisma.storeProduct.update({
       where: { id: item.id },
-      data: { ...setByHand(price, sp.variant.sellingPrice), mrp, priceReviewOutcome: outcome, priceReviewedAt: batch, priceReviewedById: userId },
+      data: { ...setByHand(price, sp.variant.sellingPrice, mrp), mrp, priceReviewOutcome: outcome, priceReviewedAt: batch, priceReviewedById: userId },
     });
   });
   const hide = hideIds.length > 0 ? [carryUpdate(prisma, Prisma.sql`sp.store_id = ${input.storeId} AND sp.id IN (${Prisma.join(hideIds)})`, false, userId, batch)] : [];
@@ -52,7 +52,8 @@ export async function bulkDecide(prisma: PrismaClient, input: AtStore<PriceRevie
     // Loose sizes have no MRP to work from, so they're left for a hand-entered price
     const newPrice = Prisma.sql`GREATEST(1, ROUND(${EFFECTIVE_MRP} * ${100 - input.percent} / 100))`;
     const updated = await prisma.$executeRaw`
-      UPDATE store_products sp SET price = ${newPrice}, own_price = ${newPrice} IS DISTINCT FROM v.selling_price,
+      UPDATE store_products sp SET price = ${newPrice},
+        own_price = v.selling_price IS NULL OR ${newPrice} IS DISTINCT FROM LEAST(v.selling_price, COALESCE(sp.mrp, v.selling_price)),
         price_review_outcome = (CASE WHEN sp.price = ${newPrice} THEN 'KEPT' ELSE 'CHANGED' END)::"PriceReviewOutcome",
         price_reviewed_at = ${utc(batch)}, price_reviewed_by_id = ${userId}, updated_at = ${NOW_UTC}
       FROM product_variants v

@@ -44,11 +44,10 @@ export async function planChanges(db: Db, offer: PromoOffer) {
     where: { productId: { in: offer.productIds }, isActive: true, store: { organizationId: offer.organizationId, status: "ACTIVE" } },
     select: { id: true, storeId: true, price: true, ...DISCOUNT_FIELDS, variant: { select: DISCOUNT_FIELDS } },
   });
-  const change = listings.filter((l) => {
-    const ours = percentOff(offer.type, offer.value, Number(l.price));
-    return ours > existingPercent(l, offer.startsAt, offer.endsAt);
-  });
-  return { change, keptExisting: listings.length - change.length, stores: new Set(change.map((l) => l.storeId)).size };
+  // A flat amount at or above the price would give the item away, so the promo leaves that listing out
+  const eligible = listings.filter((l) => percentOff(offer.type, offer.value, Number(l.price)) < 100);
+  const change = eligible.filter((l) => percentOff(offer.type, offer.value, Number(l.price)) > existingPercent(l, offer.startsAt, offer.endsAt));
+  return { change, keptExisting: eligible.length - change.length, stores: new Set(change.map((l) => l.storeId)).size };
 }
 
 /** Writes the offer onto the listings, recording each one's previous discount for restoreChanges. */

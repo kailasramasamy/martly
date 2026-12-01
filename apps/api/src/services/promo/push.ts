@@ -12,8 +12,36 @@ interface LaunchedPromo {
   id: string;
   organizationId: string;
   createdById: string;
+  kind: string;
   push: unknown;
+  copy: unknown;
   collectionId: string | null;
+  actionType: string | null;
+  actionTarget: string | null;
+}
+
+/** What the push says and where a tap leads: the AI promo's own push and collection, or a manual promo's banner */
+function pushMessage(promo: LaunchedPromo): { title: string; body: string; data: Record<string, string> } | null {
+  if (promo.kind !== "MANUAL") {
+    const push = promo.push as { title: string; body: string } | null;
+    return push && promo.collectionId ? { ...push, data: { collectionId: promo.collectionId } } : null;
+  }
+  const en = (promo.copy as { en?: { title?: string; subtitle?: string } } | null)?.en;
+  if (!en?.title) return null;
+  return { title: en.title, body: en.subtitle ?? "", data: tapTarget(promo.actionType, promo.actionTarget) };
+}
+
+/** The push data the app opens like the banner it came with (lib/notification-helpers.ts) */
+function tapTarget(actionType: string | null, target: string | null): Record<string, string> {
+  if (!target) return {};
+  switch (actionType) {
+    case "CATEGORY": return { categoryId: target };
+    case "PRODUCT": return { screen: "product", productId: target };
+    case "COLLECTION": return { screen: "collection", collectionId: target };
+    case "BRAND": return { screen: "brand", brandId: target };
+    case "SEARCH": return { screen: "search", query: target };
+    default: return {};
+  }
 }
 
 /** Stores whose prices the promo changed; empty when it has no discount, so it isn't tied to particular stores */
@@ -32,8 +60,8 @@ async function promoAudience(prisma: PrismaClient, promo: LaunchedPromo) {
 
 /** Tells the customers about a newly launched promo, unless one was pushed in the last day. */
 export async function sendPromoPush(prisma: PrismaClient, fcm: Messaging | null, promo: LaunchedPromo, imageUrl: string | null) {
-  const push = promo.push as { title: string; body: string } | null;
-  if (!push || !promo.collectionId) return;
+  const push = pushMessage(promo);
+  if (!push) return logStep(prisma, promo.id, "No push sent: the promo has no message to send");
   const recent = await prisma.promo.findFirst({
     where: {
       organizationId: promo.organizationId, id: { not: promo.id }, campaignId: { not: null },
@@ -46,7 +74,7 @@ export async function sendPromoPush(prisma: PrismaClient, fcm: Messaging | null,
   if (audience.length === 0) return logStep(prisma, promo.id, "No push sent: this organisation has no customers yet");
   const userIds = await promotionalAllowed(prisma, audience);
   if (userIds.length === 0) return logStep(prisma, promo.id, "No push sent: every customer already got a promotional push today");
-  const data = { collectionId: promo.collectionId };
+  const { data } = push;
   const campaign = await prisma.notificationCampaign.create({
     data: {
       organizationId: promo.organizationId, title: push.title, body: push.body, type: "PROMOTIONAL", imageUrl, data,

@@ -756,6 +756,11 @@ const couponTranslations = z.record(z.string(), z.object({
   description: z.string().trim().optional(),
 })).nullish();
 
+/** A percentage coupon takes at most the whole order; "150" typed as a percentage is a mistake */
+const percentWithin100 = (c: { discountType?: DiscountType; discountValue?: number }) =>
+  c.discountType !== DiscountType.PERCENTAGE || c.discountValue === undefined || c.discountValue <= 100;
+const PERCENT_MESSAGE = { message: "A percentage discount can be at most 100%", path: ["discountValue"] };
+
 export const createCouponSchema = z.object({
   code: z.string().min(1).transform((v) => v.toUpperCase()),
   /** Offer card headline, e.g. "Flat \u20B950 off" */
@@ -774,7 +779,7 @@ export const createCouponSchema = z.object({
   expiresAt: z.coerce.date().nullish(),
   isActive: z.boolean().default(true),
   organizationId: z.string().uuid().nullish(),
-});
+}).refine(percentWithin100, PERCENT_MESSAGE);
 export type CreateCouponInput = z.infer<typeof createCouponSchema>;
 
 export const availableCouponsQuerySchema = z.object({

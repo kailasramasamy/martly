@@ -93,14 +93,18 @@ export async function storeListings(prisma: PrismaClient, storeId: string, ids: 
 
 export async function applyStoreOffer(prisma: PrismaClient, input: ApplyStoreOfferInput) {
   if (input.kind === "MEMBER_PRICE") {
+    // A listing so cheap that the member price would round down to ₹0 is left out, not given away
     return prisma.$executeRaw`
       UPDATE store_products SET member_price = FLOOR(price * ${100 - input.percentOff} / 100), updated_at = now()
-      WHERE id IN (${Prisma.join(input.storeProductIds)}) AND store_id = ${input.storeId}`;
+      WHERE id IN (${Prisma.join(input.storeProductIds)}) AND store_id = ${input.storeId}
+        AND FLOOR(price * ${100 - input.percentOff} / 100) >= 1`;
   }
   const data = input.kind === "BUY_GET"
     ? { offerBuyQty: input.buy, offerGetQty: input.get, offerStart: input.startsAt ?? null, offerEnd: input.endsAt ?? null }
     : { discountType: input.discountType, discountValue: input.discountValue, discountStart: input.startsAt ?? null, discountEnd: input.endsAt ?? null };
-  const { count } = await prisma.storeProduct.updateMany({ where: { id: { in: input.storeProductIds }, storeId: input.storeId }, data });
+  // A flat discount at or above a listing's price would give it away, so those listings are left out
+  const notGivenAway = input.kind === "DISCOUNT" && input.discountType === "FLAT" ? { price: { gt: input.discountValue } } : {};
+  const { count } = await prisma.storeProduct.updateMany({ where: { id: { in: input.storeProductIds }, storeId: input.storeId, ...notGivenAway }, data });
   return count;
 }
 

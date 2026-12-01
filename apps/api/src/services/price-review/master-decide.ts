@@ -44,21 +44,22 @@ export async function decideMasterPrices(prisma: PrismaClient, input: PriceRevie
 export async function bulkDecideMaster(prisma: PrismaClient, input: PriceReviewBulkInput, userId: string): Promise<PriceReviewResult> {
   if (input.action === "hide") throw badRequest("The master catalog can't mark products not sold");
   const batch = new Date();
-  // Keeping takes what stores usually charge as the master price; a % off MRP skips loose sizes with no MRP
+  // Keeping takes what stores usually charge as the master price, capped at the MRP; a % off MRP skips loose sizes
   const newPrice = input.action === "percentOffMrp"
     ? Prisma.sql`GREATEST(1, ROUND(v.mrp * ${100 - input.percent} / 100))`
-    : SHOWN_PRICE;
+    : Prisma.sql`CASE WHEN ${SHOWN_PRICE} IS NULL THEN NULL ELSE LEAST(${SHOWN_PRICE}, COALESCE(v.mrp, ${SHOWN_PRICE})) END`;
   const outcome = input.action === "percentOffMrp"
     ? Prisma.sql`(CASE WHEN v.selling_price = ${newPrice} THEN 'KEPT' ELSE 'CHANGED' END)::"PriceReviewOutcome"`
     : Prisma.sql`'KEPT'::"PriceReviewOutcome"`;
-  const updated = await prisma.$executeRaw`
+  // One transaction, so stores never keep charging old prices the master has already moved on from
+  const [updated] = await prisma.$transaction([prisma.$executeRaw`
     WITH ${SELLS_CTE}, ${MASTER_SOLD_CTE}, picked AS (
       SELECT v.id, ${newPrice} AS price, ${outcome} AS outcome FROM ${MASTER_ROWS}
       WHERE ${masterScopeWhere(input.scope)} AND ${newPrice} IS NOT NULL)
     UPDATE product_variants v SET selling_price = picked.price, price_review_outcome = picked.outcome,
       price_reviewed_at = ${utc(batch)}, price_reviewed_by_id = ${userId}, updated_at = ${NOW_UTC}
-    FROM picked WHERE picked.id = v.id`;
-  await syncFollowers(prisma, Prisma.sql`SELECT id FROM product_variants WHERE price_reviewed_at = ${utc(batch)} AND price_reviewed_by_id = ${userId}`);
+    FROM picked WHERE picked.id = v.id`,
+  syncFollowers(prisma, Prisma.sql`SELECT id FROM product_variants WHERE price_reviewed_at = ${utc(batch)} AND price_reviewed_by_id = ${userId}`)]);
   return { updated, batch: batch.toISOString() };
 }
 

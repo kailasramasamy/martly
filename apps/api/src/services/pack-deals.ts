@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client.js";
+import { lineTotal } from "@martly/shared/offers";
 import { decorateStoreProducts, storeProductInclude, type StoreProductView } from "./store-product-view.js";
 
 // Sizes in a common unit so 500 g and 1 kg compare; packs and bundles have no size to compare
@@ -37,22 +38,28 @@ export function sizeOf(variant: { unitType: string; unitValue: unknown }): Size 
 const priceOf = (sp: StoreProductView, isMember: boolean) =>
   isMember && sp.pricing.memberPrice != null ? Math.min(sp.pricing.memberPrice, sp.pricing.effectivePrice) : sp.pricing.effectivePrice;
 
+/** What `quantity` packs of a listing cost, with its buy X get Y offer counted as checkout counts it */
+const costOf = (sp: StoreProductView, quantity: number, isMember: boolean) => lineTotal(priceOf(sp, isMember), quantity, sp.pricing.offer);
+
 // The bigger size that saves the most on at least the amount the line holds
 function bestDeal(line: StoreProductView, quantity: number, others: StoreProductView[], sizes: Map<string, Size>, isMember: boolean) {
   const own = sizes.get(line.id);
   if (!own) return null;
-  const unitPrice = priceOf(line, isMember) / own.amount;
   const volume = own.amount * quantity;
+  const current = costOf(line, quantity, isMember);
   let best: PackDeal | null = null;
   for (const to of others) {
     const size = sizes.get(to.id);
     if (!size || size.base !== own.base || size.amount <= own.amount || size.amount > volume * MAX_UPSIZE) continue;
     const packs = Math.ceil(volume / size.amount);
     if (packs > to.availableStock) continue;
-    const cost = packs * priceOf(to, isMember);
-    const saves = Math.round(packs * size.amount * unitPrice - cost);
+    const cost = costOf(to, packs, isMember);
+    // The same amount bought in the line's own size: whole packs priced with the offer, scaled to the exact amount
+    const smallPacks = Math.ceil((packs * size.amount) / own.amount);
+    const sameAmount = costOf(line, smallPacks, isMember) * (packs * size.amount) / (smallPacks * own.amount);
+    const saves = Math.round(sameAmount - cost);
     if (saves < MIN_SAVING || (best && saves <= best.saves)) continue;
-    best = { storeProductId: line.id, to, quantity: packs, extra: Math.max(0, Math.round(cost - quantity * priceOf(line, isMember))), saves };
+    best = { storeProductId: line.id, to, quantity: packs, extra: Math.max(0, Math.round(cost - current)), saves };
   }
   return best;
 }

@@ -76,7 +76,6 @@ export function calculateEffectivePrice(
 
   // Member pricing
   const mp = memberPrice != null ? Math.round(Number(memberPrice) * 100) / 100 : null;
-  const memberSavingsAmount = mp != null && basePrice > mp ? Math.round((basePrice - mp) * 100) / 100 : null;
   const offer = activeOffer(storeDiscount, now);
 
   if (!activeDiscount) {
@@ -89,7 +88,7 @@ export function calculateEffectivePrice(
       savingsAmount: 0,
       savingsPercent: 0,
       memberPrice: mp,
-      memberSavingsAmount,
+      memberSavingsAmount: memberSaving(basePrice, mp),
       offer,
     };
   }
@@ -107,7 +106,10 @@ export function calculateEffectivePrice(
     savingsAmount,
     savingsPercent,
     memberPrice: mp,
-    memberSavingsAmount,
+    memberSavingsAmount: memberSaving(effectivePrice, mp),
     offer,
   };
 }
+
+/** What a membership saves on top of the price everyone pays now; null when the member price is no better */
+const memberSaving = (price: number, mp: number | null) => (mp != null && price > mp ? Math.round((price - mp) * 100) / 100 : null);
