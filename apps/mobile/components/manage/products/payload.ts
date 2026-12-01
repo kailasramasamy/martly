@@ -36,6 +36,7 @@ function variantPayload(v: VariantValues) {
     unitType: v.unitType,
     unitValue: Number(v.unitValue),
     mrp: numOrNull(v.mrp),
+    sellingPrice: numOrNull(v.sellingPrice),
     packType: orNull(v.packType),
     discountType: v.discountType || null,
     discountValue: v.discountType ? numOrNull(v.discountValue) : null,

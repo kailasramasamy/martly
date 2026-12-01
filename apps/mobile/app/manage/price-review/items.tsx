@@ -20,6 +20,8 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "pending", label: "To check" }, { value: "KEPT", label: "Kept" }, { value: "CHANGED", label: "Changed" }, { value: "notCarried", label: "Not sold" },
 ];
 
+const MASTER_TABS = TABS.filter((t) => t.value !== "notCarried");
+
 type Screen = ReturnType<typeof useItemsScreen>;
 
 /** The keypad's quick bar while a row is open; otherwise, on a brand or aisle, one tap marks the rest OK */
@@ -57,7 +59,7 @@ function ReviewList({ s }: { s: Screen }) {
         <ReviewRow
           item={item} active={item.id === queue.activeId} draft={queue.draft} settledAs={queue.settled.get(item.id)?.outcome ?? (item.carried === false ? "notCarried" : undefined)}
           onOpen={() => queue.open(item)} onKeep={() => queue.settle(item, { price: String(item.price), mrp: item.mrp === null ? "" : String(item.mrp) })}
-          onDraft={queue.setDraft} onSubmit={() => queue.settle(item, queue.draft)} onUndo={() => s.undo(item)}
+          onDraft={queue.setDraft} onSubmit={() => queue.settle(item, queue.draft)} onUndo={() => s.undo(item)} onUseMaster={() => queue.settle(item, { price: String(item.masterPrice), mrp: item.mrp === null ? "" : String(item.mrp) })}
         />
       )}
       onScrollToIndexFailed={({ averageItemLength, index }) => s.listRef.current?.scrollToOffset({ offset: averageItemLength * index })}
@@ -84,7 +86,7 @@ export default function PriceReviewItemsScreen() {
         <View style={styles.toolbar}>
           <SearchField value={s.q} onChange={(text) => { s.queue.reset(); s.setQueryText(text); }} placeholder="Search products" />
           <SegmentedTabs
-            options={TABS.map((t) => ({ ...t, count: s.counts[t.value] }))} value={s.tab} countTone="neutral"
+            options={(s.master ? MASTER_TABS : TABS).map((t) => ({ ...t, count: s.counts[t.value] }))} value={s.tab} countTone="neutral"
             onChange={(t) => { s.queue.reset(); s.setTab(t); }}
           />
         </View>

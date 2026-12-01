@@ -3,6 +3,7 @@ import { variantName } from "@martly/shared/constants";
 import type { StockCheckEditInput } from "@martly/shared/schemas";
 import type { StockCheckEditResult } from "@martly/shared/types";
 import { recordOpeningStock } from "../stock-ledger.js";
+import { masterPrices, setByHand } from "../master-price.js";
 
 type Tx = Prisma.TransactionClient;
 type NewSize = StockCheckEditInput["newSizes"][number];
@@ -10,8 +11,8 @@ type NewSize = StockCheckEditInput["newSizes"][number];
 const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
 /** Confirmed by the owner as carried at a price they set, so both checks are done */
-const confirmed = (price: number, outcome: "KEPT" | "CHANGED", userId: string, at: Date) => ({
-  price, carried: true, isActive: true, carryCheckedAt: at, carryCheckedById: userId,
+const confirmed = (price: number, master: number | undefined, outcome: "KEPT" | "CHANGED", userId: string, at: Date) => ({
+  ...setByHand(price, master), carried: true, isActive: true, carryCheckedAt: at, carryCheckedById: userId,
   priceReviewOutcome: outcome, priceReviewedAt: at, priceReviewedById: userId,
 });
 
@@ -56,19 +57,22 @@ export async function editProduct(
   const at = new Date();
   return prisma.$transaction(async (tx) => {
     const ids = [];
+    const masters = await masterPrices(tx, listings.map((l) => l.variantId));
     for (const s of input.sizes) {
-      const outcome = Number(byId.get(s.id)!.price) === s.price ? "KEPT" : "CHANGED";
-      ids.push((await tx.storeProduct.update({ where: { id: s.id }, data: confirmed(s.price, outcome, userId, at), select: { id: true } })).id);
+      const sp = byId.get(s.id)!;
+      const outcome = Number(sp.price) === s.price ? "KEPT" : "CHANGED";
+      ids.push((await tx.storeProduct.update({ where: { id: s.id }, data: confirmed(s.price, masters.get(sp.variantId), outcome, userId, at), select: { id: true } })).id);
     }
     for (const size of input.newSizes) {
       const variantId = await sizeVariant(tx, input.productId, size);
+      const master = (await masterPrices(tx, [variantId])).get(variantId);
       const listed = listings.find((l) => l.variantId === variantId);
       if (listed) {
-        ids.push((await tx.storeProduct.update({ where: { id: listed.id }, data: confirmed(size.price, "CHANGED", userId, at), select: { id: true } })).id);
+        ids.push((await tx.storeProduct.update({ where: { id: listed.id }, data: confirmed(size.price, master, "CHANGED", userId, at), select: { id: true } })).id);
         continue;
       }
       const row = await tx.storeProduct.create({
-        data: { storeId: store.id, productId: input.productId, variantId, stock, ...confirmed(size.price, "CHANGED", userId, at) },
+        data: { storeId: store.id, productId: input.productId, variantId, stock, ...confirmed(size.price, master, "CHANGED", userId, at) },
         select: { id: true, storeId: true, stock: true },
       });
       await recordOpeningStock(tx, [row], userId);

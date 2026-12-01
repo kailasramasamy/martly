@@ -59,18 +59,29 @@ interface PriceCellProps extends CellProps {
   onEscape: () => void;
 }
 
+const MasterTag = ({ item }: { item: PriceReviewItem }) => {
+  if (item.ownPrice === false) return <Tag color="teal" style={{ margin: 0 }}>Master price</Tag>;
+  if (item.ownPrice && item.masterPrice !== null && item.masterPrice !== item.price) {
+    return <Tag style={{ margin: 0 }}>Own price · master {inr(item.masterPrice)}</Tag>;
+  }
+  return null;
+};
+
 export const PriceCell = ({ item, edit, onChange, inputRef, onEnter, onEscape }: PriceCellProps) => (
-  <InputNumber
-    ref={inputRef}
-    min={0}
-    prefix={"₹"}
-    value={effectivePrice(item, edit)}
-    onChange={(v) => onChange({ price: v ?? undefined })}
-    onFocus={(e) => e.target.select()}
-    onPressEnter={onEnter}
-    onKeyDown={(e) => e.key === "Escape" && onEscape()}
-    style={{ width: 110 }}
-  />
+  <div>
+    <InputNumber
+      ref={inputRef}
+      min={0}
+      prefix={"₹"}
+      value={effectivePrice(item, edit)}
+      onChange={(v) => onChange({ price: v ?? undefined })}
+      onFocus={(e) => e.target.select()}
+      onPressEnter={onEnter}
+      onKeyDown={(e) => e.key === "Escape" && onEscape()}
+      style={{ width: 110 }}
+    />
+    <div><MasterTag item={item} /></div>
+  </div>
 );
 
 export const OffCell = ({ item, edit }: { item: PriceReviewItem; edit?: RowEdit }) => {
@@ -86,17 +97,21 @@ interface ActionsProps {
   item: PriceReviewItem;
   edit?: RowEdit;
   canHide: boolean;
+  onUseMaster: () => void;
   onSave: () => void;
   onHide: () => void;
   onReopen: () => void;
 }
 
-export const ActionsCell = ({ item, edit, canHide, onSave, onHide, onReopen }: ActionsProps) => {
+export const ActionsCell = ({ item, edit, canHide, onUseMaster, onSave, onHide, onReopen }: ActionsProps) => {
   const { token } = theme.useToken();
   const dirty = isDirty(item, edit);
   return (
     <Space size={4}>
       <Button size="small" type={dirty ? "primary" : "default"} onClick={onSave}>{dirty ? "Save" : "OK"}</Button>
+      {item.ownPrice && item.masterPrice !== null && item.masterPrice !== item.price && (
+        <Button size="small" type="link" onClick={onUseMaster}>Use master</Button>
+      )}
       {canHide && (
         <Popconfirm title="Not sold here? Customers won't see it." okText="Hide" okButtonProps={{ danger: true }} onConfirm={onHide}>
           <Button size="small" type="link" danger>Hide</Button>

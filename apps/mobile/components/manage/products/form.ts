@@ -13,6 +13,7 @@ export interface VariantValues {
   unitType: string;
   unitValue: string;
   mrp: string;
+  sellingPrice: string;
   packType: string;
   discountType: string;
   discountValue: string;
@@ -63,7 +64,7 @@ export interface ProductFormValues {
 
 export function newVariant(): VariantValues {
   return {
-    name: "", sku: "", barcode: "", unitType: "PIECE", unitValue: "1", mrp: "", packType: "",
+    name: "", sku: "", barcode: "", unitType: "PIECE", unitValue: "1", mrp: "", sellingPrice: "", packType: "",
     discountType: "", discountValue: "", discountStart: null, discountEnd: null,
     shape: "", lengthCm: "", widthCm: "", heightCm: "", topDiameterCm: "", baseDiameterCm: "",
   };
@@ -88,7 +89,7 @@ const mmToCm = (mm: unknown) => (typeof mm === "number" ? String(mm / 10) : "");
 function variantToValues(v: ProductVariant & Record<string, unknown>): VariantValues {
   return {
     id: v.id, name: v.name, sku: text(v.sku), barcode: text(v.barcode),
-    unitType: normalizeUnitType(v.unitType), unitValue: text(v.unitValue), mrp: text(v.mrp), packType: text(v.packType),
+    unitType: normalizeUnitType(v.unitType), unitValue: text(v.unitValue), mrp: text(v.mrp), sellingPrice: text(v.sellingPrice), packType: text(v.packType),
     discountType: text(v.discountType as string | null), discountValue: text(v.discountValue as string | null),
     discountStart: dateKey(v.discountStart), discountEnd: dateKey(v.discountEnd),
     shape: text(v.shape as string | null),

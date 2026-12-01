@@ -25,13 +25,15 @@ const activeCard = (f: ItemFilters): CardKey | null => {
 interface Props {
   summary: PriceReviewSummary | null;
   filters: ItemFilters;
+  master: boolean;
   onFilters: (change: Partial<ItemFilters>) => void;
 }
 
 /** Progress, clickable counts and the department strip; clicking narrows the product list */
-export const SummaryPanel = ({ summary, filters, onFilters }: Props) => {
+export const SummaryPanel = ({ summary, filters, master, onFilters }: Props) => {
   const { token } = theme.useToken();
   const active = activeCard(filters);
+  const tiles = master ? TILES.filter((t) => t.key !== "notCarried") : TILES;
   const pct = summary && summary.total ? Math.round((summary.reviewed / summary.total) * 100) : 0;
 
   const pick = (key: CardKey) => {
@@ -54,8 +56,8 @@ export const SummaryPanel = ({ summary, filters, onFilters }: Props) => {
       </Card>
 
       <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
-        {TILES.map((t) => (
-          <Col key={t.key} xs={12} md={8} xl={{ flex: "20%" }}>
+        {tiles.map((t) => (
+          <Col key={t.key} xs={12} md={8} xl={{ flex: master ? "25%" : "20%" }}>
             <Card
               size="small"
               loading={!summary}

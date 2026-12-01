@@ -70,7 +70,10 @@ export function VariantEditor({ index, value, error, showDiscount, onChange, onR
         <View style={styles.half}><SelectField label="Unit type" value={value.unitType} options={UNIT_TYPE_OPTIONS} onChange={(unitType) => onChange({ unitType })} /></View>
         <View style={styles.half}><TextField label="Unit value" keyboardType="decimal-pad" value={value.unitValue} onChangeText={(unitValue) => onChange({ unitValue })} /></View>
       </View>
-      <TextField label="MRP" prefix={"₹"} keyboardType="decimal-pad" value={value.mrp} onChangeText={(mrp) => onChange({ mrp })} />
+      <View style={styles.pair}>
+        <View style={styles.half}><TextField label="MRP" prefix={"₹"} keyboardType="decimal-pad" value={value.mrp} onChangeText={(mrp) => onChange({ mrp })} /></View>
+        <View style={styles.half}><TextField label="Selling price" prefix={"₹"} keyboardType="decimal-pad" value={value.sellingPrice} onChangeText={(sellingPrice) => onChange({ sellingPrice })} /></View>
+      </View>
       {value.shape ? <ItemSizeEditor value={value} onChange={onChange} /> : null}
       <TextField label="SKU" value={value.sku} onChangeText={(sku) => onChange({ sku })} autoCapitalize="characters" />
       <TextField label="Barcode" value={value.barcode} onChangeText={(barcode) => onChange({ barcode })} keyboardType="number-pad" />

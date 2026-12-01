@@ -13,7 +13,7 @@ export function usePickLoneStore(storeIds: string[], value: string | null | unde
 }
 
 /** The member's stores, the only one picked for them */
-export const StoreSelect = (props: SelectProps) => {
+export const StoreSelect = ({ extra = [], ...props }: SelectProps & { extra?: { label: string; value: string }[] }) => {
   const [options, setOptions] = useState<{ label: string; value: string }[]>([]);
   const { value, onChange } = props;
 
@@ -28,5 +28,5 @@ export const StoreSelect = (props: SelectProps) => {
 
   usePickLoneStore(options.map((o) => o.value), value, (id) => onChange?.(id, options[0]));
 
-  return <Select showSearch optionFilterProp="label" placeholder="Select store" options={options} {...props} />;
+  return <Select showSearch optionFilterProp="label" placeholder="Select store" {...props} options={[...extra, ...options]} />;
 };

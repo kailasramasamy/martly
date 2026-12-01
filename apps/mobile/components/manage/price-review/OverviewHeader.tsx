@@ -17,7 +17,8 @@ export type GroupBy = "brand" | "subcategory";
 export type QueueFilter = { status: "pending" | "notCarried" } | { status: "reviewed"; outcome: PriceReviewOutcome };
 
 interface Props {
-  storeId: string;
+  /** Absent for the master catalog review */
+  storeId?: string;
   picker: ReactNode;
   summary: PriceReviewSummary;
   departmentId: string | null;
@@ -38,13 +39,13 @@ export function OverviewHeader(props: Props) {
   return (
     <View style={styles.wrap}>
       {props.picker && <View style={styles.pad}>{props.picker}</View>}
-      <StockCheckBanner storeId={props.storeId} />
+      {props.storeId ? <StockCheckBanner storeId={props.storeId} /> : <Text style={[styles.masterNote, styles.pad]}>These are Martly's master prices. Every store that follows them gets the change.</Text>}
       <View style={styles.pad}><ProgressHero summary={summary} /></View>
       <View style={[styles.pad, styles.tiles]}>
         <KpiTile label="To check" value={n(summary.pending)} onPress={() => onOpenQueue({ status: "pending" })} />
         <KpiTile label="Kept" value={n(summary.kept)} onPress={() => onOpenQueue({ status: "reviewed", outcome: "KEPT" })} />
         <KpiTile label="Changed" value={n(summary.changed)} onPress={() => onOpenQueue({ status: "reviewed", outcome: "CHANGED" })} />
-        <KpiTile label="Not sold" value={n(summary.notCarried)} onPress={() => onOpenQueue({ status: "notCarried" })} />
+        {props.storeId && <KpiTile label="Not sold" value={n(summary.notCarried)} onPress={() => onOpenQueue({ status: "notCarried" })} />}
       </View>
       {summary.topSellersPending > 0 && (
         <TouchableOpacity style={[styles.best]} onPress={() => onOpenQueue({ status: "pending" })} activeOpacity={0.8} accessibilityRole="button">
@@ -79,5 +80,6 @@ const styles = StyleSheet.create({
   bestTitle: { fontFamily: fonts.bold, fontSize: 15, color: manage.attentionText },
   bestMeta: { fontFamily: fonts.medium, fontSize: 12.5, color: manage.attentionText },
   section: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 1, color: colors.textSecondary, marginTop: 4 },
+  masterNote: { fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary },
   controls: { gap: 10, marginTop: 4 },
 });

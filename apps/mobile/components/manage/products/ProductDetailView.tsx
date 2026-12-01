@@ -82,7 +82,7 @@ function VariantsCard({ product }: { product: ProductDetail }) {
             <Text style={styles.variantName}>{v.name}</Text>
             {v.sku ? <Text style={styles.variantSku}>SKU {v.sku}</Text> : null}
           </View>
-          <Text style={[styles.variantMrp, tabular]}>{v.mrp != null ? `MRP ${formatINR(Number(v.mrp), { decimals: true })}` : "No MRP"}</Text>
+          <Text style={[styles.variantMrp, tabular]}>{v.mrp != null ? `MRP ${formatINR(Number(v.mrp), { decimals: true })}` : "No MRP"}{v.sellingPrice != null ? ` · Selling ${formatINR(Number(v.sellingPrice), { decimals: true })}` : ""}</Text>
         </View>
       ))}
     </SectionCard>

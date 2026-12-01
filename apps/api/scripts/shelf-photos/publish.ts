@@ -15,6 +15,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import sharp from "sharp";
 import * as z from "zod/v4";
 import { PrismaClient, type Prisma } from "../../generated/prisma/client.js";
+import { masterPrices, startingPrice } from "../../src/services/master-price.js";
 
 dotenv.config({ override: true });
 const { putObject } = await import("../../src/services/media.js");
@@ -103,15 +104,17 @@ async function createProduct(tx: Tx, product: Product, decision: Decision, urls:
       storageInstructions: label.storageInstructions, usageInstructions: label.usageInstructions, dangerWarnings: label.dangerWarnings,
       manufacturerName: label.manufacturerName, countryOfOrigin: label.countryOfOrigin, translations: translations(product),
       ...(label.nutrition.length ? { nutritionalInfo: Object.fromEntries(label.nutrition.map((n) => [n.name, n.value])) } : {}),
-      variants: { create: { name: decision.variantName?.trim() || label.variantName, unitType: label.unitType, unitValue: label.unitValue, mrp: decision.mrp, sku: skuOf(product), barcode, imageUrl: urls[0] } },
+      variants: { create: { name: decision.variantName?.trim() || label.variantName, unitType: label.unitType, unitValue: label.unitValue, mrp: decision.mrp, sellingPrice: decision.sellingPrice, sku: skuOf(product), barcode, imageUrl: urls[0] } },
     },
     select: { id: true, variants: { select: { id: true } } },
   });
   return { productId: created.id, variantId: created.variants[0].id };
 }
 
+/** Lists the size at the master price when it has one, so the stores follow it; a new product's price becomes its master price */
 async function listAtStores(tx: Tx, target: { productId: string; variantId: string }, price: number) {
-  const made = await tx.storeProduct.createMany({ data: STORES.map((storeId) => ({ storeId, ...target, price, stock })), skipDuplicates: true });
+  const listing = startingPrice(price, (await masterPrices(tx, [target.variantId])).get(target.variantId));
+  const made = await tx.storeProduct.createMany({ data: STORES.map((storeId) => ({ storeId, ...target, ...listing, stock })), skipDuplicates: true });
   return made.count;
 }
 

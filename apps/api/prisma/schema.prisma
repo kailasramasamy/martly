@@ -707,6 +707,7 @@ model User {
   reviewReplies       ReviewReply[]            @relation("ReviewReplies")
   storeRatings        StoreRating[]            @relation("StoreRatings")
   priceReviews        StoreProduct[]           @relation("PriceReviews")
+  variantPriceReviews ProductVariant[]         @relation("VariantPriceReviews")
   carryChecks         StoreProduct[]           @relation("CarryChecks")
   referralsMade       Referral[]               @relation("ReferralsMade")
   referralReceived    Referral[]               @relation("ReferralReceived")
@@ -966,7 +967,7 @@ model Product {
   packPhotoUrl        String?      @map("pack_photo_url")
   /// The product photo with its background removed, trimmed to the pack, for Walk the store's shelves (prisma/generate-cutouts.ts)
   cutoutUrl           String?      @map("cutout_url")
-  productType        ProductType? @map("product_type")
+  productType         ProductType? @map("product_type")
   regulatoryMarks     String[]     @default([]) @map("regulatory_marks")
   certifications      String[]     @default([])
   mfgLicenseNo        String?      @map("mfg_license_no")
@@ -1007,18 +1008,23 @@ model Product {
 }
 
 model ProductVariant {
-  id        String   @id @default(uuid())
-  productId String   @map("product_id")
-  name      String
-  sku       String?  @unique
-  barcode   String?  @unique
-  unitType  UnitType @default(PIECE) @map("unit_type")
-  unitValue Decimal  @default(1) @map("unit_value") @db.Decimal(10, 2)
-  mrp       Decimal? @db.Decimal(10, 2)
-  packType  String?  @map("pack_type")
-  imageUrl  String?  @map("image_url")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                 String              @id @default(uuid())
+  productId          String              @map("product_id")
+  name               String
+  sku                String?             @unique
+  barcode            String?             @unique
+  unitType           UnitType            @default(PIECE) @map("unit_type")
+  unitValue          Decimal             @default(1) @map("unit_value") @db.Decimal(10, 2)
+  mrp                Decimal?            @db.Decimal(10, 2)
+  /// Master selling price: every store listing that doesn't set its own price charges this
+  sellingPrice       Decimal?            @map("selling_price") @db.Decimal(10, 2)
+  priceReviewedAt    DateTime?           @map("price_reviewed_at")
+  priceReviewedById  String?             @map("price_reviewed_by_id")
+  priceReviewOutcome PriceReviewOutcome? @map("price_review_outcome")
+  packType           String?             @map("pack_type")
+  imageUrl           String?             @map("image_url")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
 
   /// Size of an unpacked item such as a vessel or a mat, in mm; display text comes from @martly/shared/item-size
   shape              ItemShape? @map("shape")
@@ -1039,6 +1045,7 @@ model ProductVariant {
   discountEnd   DateTime?     @map("discount_end")
 
   product          Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  priceReviewedBy  User?             @relation("VariantPriceReviews", fields: [priceReviewedById], references: [id])
   storeProducts    StoreProduct[]
   orderItems       OrderItem[]
   monthlyListItems MonthlyListItem[]
@@ -1053,6 +1060,8 @@ model StoreProduct {
   productId         String   @map("product_id")
   variantId         String   @map("variant_id")
   price             Decimal  @db.Decimal(10, 2)
+  /// The store set its own selling price; false follows the variant's master sellingPrice whenever it has one
+  ownPrice          Boolean  @default(false) @map("own_price")
   stock             Int      @default(0)
   reservedStock     Int      @default(0) @map("reserved_stock")
   isActive          Boolean  @default(true) @map("is_active")
@@ -1105,6 +1114,7 @@ model StoreProduct {
   @@index([storeId, carried])
   @@index([storeId, createdAt])
   @@index([productId])
+  @@index([variantId, ownPrice])
   @@map("store_products")
 }
 

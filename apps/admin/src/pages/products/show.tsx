@@ -293,6 +293,7 @@ export const ProductShow = () => {
                 <Table.Column dataIndex="unitType" title="Unit Type" />
                 <Table.Column dataIndex="unitValue" title="Unit Value" />
                 <Table.Column dataIndex="mrp" title="MRP" render={(v: number) => v != null ? `₹${Number(v).toFixed(2)}` : "—"} />
+                <Table.Column dataIndex="sellingPrice" title="Selling price" render={(v: number) => v != null ? `₹${Number(v).toFixed(2)}` : "—"} />
                 <Table.Column dataIndex="packType" title="Pack Type" render={(v: string) => v ?? "—"} />
                 <Table.Column
                   title="Size"

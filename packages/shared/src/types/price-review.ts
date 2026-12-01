@@ -56,6 +56,12 @@ export interface PriceReviewItem {
   unitsSold30d: number;
   /** Priced under half the MRP, which is usually a typo */
   suspicious: boolean;
+  /** Martly's master selling price for this size, if set */
+  masterPrice: number | null;
+  /** The store set its own price; false follows the master price. Null in the master catalog review */
+  ownPrice: boolean | null;
+  /** Master catalog review only: how many stores sell this size */
+  storeCount: number | null;
 }
 
 /** How a queue's listings stand, for the tab counts; ignores the status tab picked */

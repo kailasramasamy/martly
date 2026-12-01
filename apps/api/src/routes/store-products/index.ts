@@ -9,6 +9,7 @@ import { applyMovement, recordOpeningStock } from "../../services/stock-ledger.j
 import { requireOrgContext, getOrgStoreIds, getOrgUser, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
 import { calculateEffectivePrice } from "../../services/pricing.js";
 import { storeVariant } from "../../services/units.js";
+import { setByHand, useMasterPrice } from "../../services/master-price.js";
 import { searchProductsForAdmin } from "../../services/search.js";
 import { fetchRankedPage } from "../../services/ranked-page.js";
 import { countIds, subcategoryFacets, type SubcategoryFacet } from "../../services/search-facets.js";
@@ -188,7 +189,7 @@ export async function storeProductRoutes(app: FastifyInstance) {
           storeId: body.storeId,
           productId: variant.productId,
           variantId: body.variantId,
-          price: body.price,
+          ...setByHand(body.price, variant.sellingPrice),
           stock: body.stock,
           discountType: body.discountType ?? undefined,
           discountValue: body.discountValue ?? undefined,
@@ -226,7 +227,7 @@ export async function storeProductRoutes(app: FastifyInstance) {
       const variants = await app.prisma.productVariant.findMany({
         where: { id: { in: variantIds }, product: await usableByStore(body.storeId) },
       });
-      const variantMap = new Map(variants.map((v) => [v.id, v.productId]));
+      const variantMap = new Map(variants.map((v) => [v.id, v]));
 
       const existingAssignments = await app.prisma.storeProduct.findMany({
         where: { storeId: body.storeId, variantId: { in: variantIds } },
@@ -238,9 +239,9 @@ export async function storeProductRoutes(app: FastifyInstance) {
         .filter((item) => !existingSet.has(item.variantId) && variantMap.has(item.variantId))
         .map((item) => ({
           storeId: body.storeId,
-          productId: variantMap.get(item.variantId)!,
+          productId: variantMap.get(item.variantId)!.productId,
           variantId: item.variantId,
-          price: item.price,
+          ...setByHand(item.price, variantMap.get(item.variantId)!.sellingPrice),
           stock: item.stock,
           // Picked by hand, so the store carries it
           carried: true,
@@ -282,7 +283,7 @@ export async function storeProductRoutes(app: FastifyInstance) {
       return reply.forbidden("Access denied");
     }
 
-    const { stock, ...fields } = body;
+    const { stock, ownPrice, ...fields } = body;
     // Setting the price or MRP by hand settles the listing's price review too
     const reviewed = "price" in changed || "mrp" in changed
       ? { priceReviewedAt: new Date(), priceReviewedById: request.user.sub, priceReviewOutcome: "CHANGED" as const }
@@ -291,7 +292,11 @@ export async function storeProductRoutes(app: FastifyInstance) {
       if (stock !== undefined && stock !== existing.stock) {
         await applyMovement(tx, { storeProductId: existing.id, quantity: stock - existing.stock, type: "MANUAL", note: "Stock edited", userId: request.user.sub });
       }
-      return tx.storeProduct.update({ where: { id: request.params.id }, data: { ...fields, ...reviewed }, include: spInclude });
+      const variant = await tx.productVariant.findUniqueOrThrow({ where: { id: existing.variantId }, select: { sellingPrice: true } });
+      const priced = "price" in changed ? setByHand(body.price!, variant.sellingPrice) : {};
+      await tx.storeProduct.update({ where: { id: request.params.id }, data: { ...fields, ...priced, ...reviewed } });
+      if (ownPrice === false) await useMasterPrice(tx, [existing.id]);
+      return tx.storeProduct.findUniqueOrThrow({ where: { id: request.params.id }, include: spInclude });
     });
 
     const response: ApiResponse<ReturnType<typeof withPricing>> = { success: true, data: withPricing(storeProduct) };

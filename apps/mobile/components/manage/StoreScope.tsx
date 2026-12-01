@@ -14,10 +14,12 @@ interface StoreScopeOptions {
   placeholder?: string;
   /** Show the organization name under each store option */
   showOrg?: boolean;
+  /** With `persist`: adds a first option that clears the header scope to "All stores" */
+  allLabel?: string;
 }
 
 /** Store for a stack screen that needs exactly one: the header scope when set, else `picker` is an element to render for choosing one */
-export function useStoreScope({ persist, defaultFirst, routeParam, required, placeholder, showOrg }: StoreScopeOptions = {}) {
+export function useStoreScope({ persist, defaultFirst, routeParam, required, placeholder, showOrg, allLabel }: StoreScopeOptions = {}) {
   const params = useLocalSearchParams<{ storeId?: string }>();
   const { storeId: scopeStoreId, stores, setStoreId } = useManageScope();
   const [picked, setPicked] = useState<string | null>(null);
@@ -33,9 +35,12 @@ export function useStoreScope({ persist, defaultFirst, routeParam, required, pla
     <SelectField
       label="Store"
       required={required}
-      value={storeId}
-      options={stores.map((s) => ({ value: s.id, label: s.name, description: showOrg ? s.organizationName : undefined }))}
-      onChange={persist ? setStoreId : setPicked}
+      value={allLabel && persist ? storeId ?? "" : storeId}
+      options={[
+        ...(allLabel && persist ? [{ value: "", label: allLabel }] : []),
+        ...stores.map((s) => ({ value: s.id, label: s.name, description: showOrg ? s.organizationName : undefined })),
+      ]}
+      onChange={persist ? (v) => setStoreId(v || null) : setPicked}
       placeholder={placeholder}
     />
   ) : null;

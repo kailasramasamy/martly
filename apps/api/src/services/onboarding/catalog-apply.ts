@@ -5,6 +5,7 @@ import type { ApplyCatalogResult, UnpricedItem } from "@martly/shared/types";
 import { suggestPrices } from "../loose-staples.js";
 import { recordOpeningStock } from "../stock-ledger.js";
 import { proposeCatalog, proposedVariants } from "./catalog-proposal.js";
+import { masterPrices, startingPrice } from "../master-price.js";
 
 const CHUNK = 2000;
 
@@ -23,7 +24,7 @@ export async function unpricedProposal(
 
 const sellingPrice = (mrp: number, discountPct: number) => Math.max(1, Math.round(mrp * (1 - discountPct / 100)));
 
-type NewListing = { storeId: string; productId: string; variantId: string; price: number; stock: number; isActive: boolean; suggested: boolean };
+type NewListing = { storeId: string; productId: string; variantId: string; price: number; ownPrice?: boolean; stock: number; isActive: boolean; suggested: boolean };
 
 async function createListings(prisma: PrismaClient, rows: NewListing[], userId: string) {
   await prisma.$transaction(async (tx) => {
@@ -54,9 +55,12 @@ export async function applyCatalog(
   // What the store confirmed it carries stays, whatever the proposal now says
   const removeIds = existing.filter((e) => !wanted.has(e.variantId) && !e.carried).map((e) => e.id);
   const launch = (v: { likely: boolean }) => ({ isActive: v.likely, suggested: !v.likely });
-  const toCreate = proposed.filter((v) => v.mrp !== null && !have.has(v.variantId)).map((v) => ({
+  const fresh = proposed.filter((v) => v.mrp !== null && !have.has(v.variantId));
+  const masters = await masterPrices(prisma, fresh.map((v) => v.variantId));
+  // The master price where Martly set one, else the store's discount off MRP
+  const toCreate = fresh.map((v) => ({
     storeId: store.id, productId: v.productId, variantId: v.variantId,
-    price: sellingPrice(v.mrp!, input.discountPct), stock: input.openingStock, ...launch(v),
+    ...startingPrice(sellingPrice(v.mrp!, input.discountPct), masters.get(v.variantId)), stock: input.openingStock, ...launch(v),
   }));
 
   await prisma.$transaction(async (tx) => {

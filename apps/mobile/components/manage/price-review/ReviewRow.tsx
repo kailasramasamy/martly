@@ -18,6 +18,8 @@ interface Props {
   onDraft: (draft: Draft) => void;
   onSubmit: () => void;
   onUndo: () => void;
+  /** Put a listing with its own price back on the master price */
+  onUseMaster: () => void;
 }
 
 const OUTCOME_LABEL: Record<SettledAs, string> = { KEPT: "Price kept", CHANGED: "Price changed", notCarried: "Not sold here" };
@@ -27,6 +29,19 @@ function offText(price: number, mrp: number | null) {
   if (!mrp || !price) return null;
   const off = Math.round((1 - price / mrp) * 100);
   return off > 0 ? `${off}% below MRP` : off === 0 ? "At MRP" : "Above MRP";
+}
+
+/** Master catalog rows show how many stores sell the size; a store's rows show how its price relates to the master */
+function MasterTags({ item, onUseMaster }: { item: PriceReviewItem; onUseMaster: () => void }) {
+  if (item.storeCount !== null) return <Text style={styles.master}>{`Sold in ${item.storeCount} ${item.storeCount === 1 ? "store" : "stores"}`}</Text>;
+  if (item.ownPrice === false) return <Text style={styles.master}>Master price</Text>;
+  if (!item.ownPrice || item.masterPrice === null || item.masterPrice === item.price) return null;
+  return (
+    <View style={styles.masterLine}>
+      <Text style={styles.master}>{`Master ${formatINR(item.masterPrice, { decimals: true })}`}</Text>
+      <TouchableOpacity onPress={onUseMaster} hitSlop={8} accessibilityRole="button" accessibilityLabel="Use master price"><Text style={styles.undo}>Use master</Text></TouchableOpacity>
+    </View>
+  );
 }
 
 function Thumb({ uri, small }: { uri: string | null; small?: boolean }) {
@@ -73,7 +88,7 @@ function Editor({ item, draft, onDraft, onSubmit }: Pick<Props, "item" | "draft"
             keyboardType="decimal-pad" selectTextOnFocus placeholder="—" placeholderTextColor={manage.muted} accessibilityLabel="MRP" />
         </View>
         <View style={[styles.priceBox, over && styles.priceBoxBad]}>
-          <Text style={styles.fieldLabel}>Your price</Text>
+          <Text style={styles.fieldLabel}>{item.storeCount !== null ? "Master price" : "Your price"}</Text>
           <View style={styles.priceLine}>
             <Text style={styles.rupee}>{"₹"}</Text>
             <TextInput ref={priceRef} style={[styles.priceInput, tabular]} value={draft.price} onChangeText={(p) => onDraft({ ...draft, price: p })}
@@ -100,6 +115,7 @@ export const ReviewRow = memo(function ReviewRow(props: Props) {
         <View style={styles.body}>
           <Text style={styles.name} numberOfLines={2}>{item.productName}</Text>
           <Text style={styles.sub} numberOfLines={1}>{item.variantName}{item.mrp !== null ? ` · MRP ${formatINR(item.mrp)}` : " · no MRP"}{off ? ` · ${off}` : ""}</Text>
+          <MasterTags item={item} onUseMaster={props.onUseMaster} />
           {(item.unitsSold30d > 0 || item.outcome) && (
             <View style={styles.tags}>
               {item.unitsSold30d > 0 && <Text style={[styles.sold, tabular]}>{item.unitsSold30d} sold this month</Text>}
@@ -130,6 +146,8 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 3 },
   name: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.text, lineHeight: 19 },
   sub: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.textSecondary },
+  master: { fontFamily: fonts.medium, fontSize: 12, color: manage.muted },
+  masterLine: { flexDirection: "row", alignItems: "center", gap: 10 },
   tags: { flexDirection: "row", gap: 6, marginTop: 2 },
   sold: { fontFamily: fonts.bold, fontSize: 11, color: manage.attentionText, backgroundColor: manage.attentionBg, borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden" },
   outcome: { fontFamily: fonts.bold, fontSize: 11, color: colors.primaryDark, backgroundColor: manage.tint, borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden" },

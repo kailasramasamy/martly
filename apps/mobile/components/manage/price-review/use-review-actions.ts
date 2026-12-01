@@ -7,8 +7,8 @@ import { useToast } from "../../../lib/toast-context";
 
 type Bulk = Omit<PriceReviewBulkInput, "storeId">;
 
-/** Settle listings (one, many, or a whole brand/aisle) and offer Undo, which puts them back in the queue */
-export function useReviewActions(storeId: string | null, onChange: () => void) {
+/** Settle listings (or, with no store, master catalog prices) (one, many, or a whole brand/aisle) and offer Undo, which puts them back in the queue */
+export function useReviewActions(storeId: string | undefined, onChange: () => void) {
   const toast = useToast();
   const { run, running } = useAction();
 
@@ -23,13 +23,11 @@ export function useReviewActions(storeId: string | null, onChange: () => void) {
   }, [toast, run, storeId, onChange]);
 
   const decide = useCallback(async (items: PriceReviewDecision[]) => {
-    if (!storeId) return undefined;
     const res = await run(() => api.post<PriceReviewResult>("/api/v1/price-review/decide", { storeId, items }));
     return res?.data;
   }, [run, storeId]);
 
   const bulk = useCallback(async (body: Bulk, message: (n: number) => string) => {
-    if (!storeId) return;
     const res = await run(() => api.post<PriceReviewResult>("/api/v1/price-review/bulk", { storeId, ...body }));
     if (!res) return;
     onChange();

@@ -25,6 +25,7 @@ import {
 } from "./product-form-options";
 import type { CascaderOption, DepartmentNode } from "./product-form-options";
 import { ReadableSection } from "../../components/ReadableSection";
+import { SellingPriceField } from "./SellingPriceField";
 import { ItemSizeFields } from "./ItemSizeFields";
 
 // Reverse map: API returns formatted unitType (e.g. "kg"), form needs enum values (e.g. "KG")
@@ -60,6 +61,7 @@ export const ProductEdit = () => {
       const variants = (values.variants as Record<string, unknown>[] | undefined)?.map((v) => ({
         ...v,
         unitType: normalizeUnitType(v.unitType),
+        sellingPrice: v.sellingPrice == null ? null : Number(v.sellingPrice),
         discountStart: v.discountStart ? (v.discountStart as dayjs.Dayjs).toISOString() : null,
         discountEnd: v.discountEnd ? (v.discountEnd as dayjs.Dayjs).toISOString() : null,
       }));
@@ -243,6 +245,7 @@ export const ProductEdit = () => {
                                   <InputNumber min={0} step={0.01} style={{ width: "100%" }} placeholder="MRP" />
                                 </Form.Item>
                               </Col>
+                              <SellingPriceField name={name} />
                               <ItemSizeFields form={formProps.form} name={name} />
                               <Col xs={12} sm={6}>
                                 <Form.Item {...restField} label="Pack Type" name={[name, "packType"]}>

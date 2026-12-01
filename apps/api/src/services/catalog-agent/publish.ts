@@ -7,6 +7,7 @@ import type { Classification } from "./match.js";
 import { uniqueBrandSlug } from "../brands.js";
 import { recordOpeningStock } from "../stock-ledger.js";
 import { chargeListing } from "../marketing/listing-credits.js";
+import { masterPrices, setByHand } from "../master-price.js";
 
 /** Everything the agent decided, kept on the draft so a reviewer can see and correct it */
 export interface Proposal {
@@ -156,7 +157,10 @@ export async function listExisting(prisma: PrismaClient, draft: DraftForPublish,
     const listed = await tx.storeProduct.findUnique({ where: { storeId_variantId: { storeId: draft.storeId, variantId: match.id } } });
     if (!listed) {
       const listing = await tx.storeProduct.create({
-        data: { storeId: draft.storeId, productId: match.productId, variantId: match.id, price: Number(draft.sellingPrice), stock: draft.stock },
+        data: {
+          storeId: draft.storeId, productId: match.productId, variantId: match.id, stock: draft.stock,
+          ...setByHand(Number(draft.sellingPrice), (await masterPrices(tx, [match.id])).get(match.id)),
+        },
       });
       await recordOpeningStock(tx, [listing], draft.createdById);
     }

@@ -239,6 +239,8 @@ export const createProductVariantSchema = z.object({
   unitType: z.nativeEnum(UnitType).default(UnitType.PIECE),
   unitValue: z.number().positive().default(1),
   mrp: z.number().positive().optional(),
+  /** Master selling price: stores that don't set their own charge this */
+  sellingPrice: z.number().positive().optional(),
   packType: z.string().optional(),
   imageUrl: z.string().url().optional(),
   discountType: z.nativeEnum(DiscountType).nullish(),
@@ -255,6 +257,7 @@ export const updateProductVariantSchema = z.object({
   unitType: z.nativeEnum(UnitType).optional(),
   unitValue: z.number().positive().optional(),
   mrp: z.number().positive().nullish(),
+  sellingPrice: z.number().positive().nullish(),
   packType: z.string().nullish(),
   imageUrl: z.string().url().nullish(),
   discountType: z.nativeEnum(DiscountType).nullish(),
@@ -386,6 +389,8 @@ export type BulkCreateStoreProductInput = z.infer<typeof bulkCreateStoreProductS
 
 export const updateStoreProductSchema = z.object({
   price: z.number().positive().optional(),
+  /** false puts the listing back on the master selling price, which it then follows */
+  ownPrice: z.literal(false).optional(),
   /** The store's own MRP; null goes back to the catalog's */
   mrp: z.number().positive().nullish(),
   stock: z.number().int().min(0).optional(),
@@ -588,6 +593,7 @@ export const updateProductSchema = z.object({
     unitType: z.nativeEnum(UnitType).optional(),
     unitValue: coerceNumberNullish,
     mrp: coerceNumberNullish,
+    sellingPrice: coerceNumberNullish,
     packType: emptyToNull.nullish(),
     imageUrl: optionalUrl,
     discountType: z.nativeEnum(DiscountType).nullish(),

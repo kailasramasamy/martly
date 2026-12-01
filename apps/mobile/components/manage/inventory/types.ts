@@ -11,6 +11,8 @@ export interface StoreProductItem {
   availableStock: number;
   isActive: boolean;
   isFeatured: boolean;
+  /** false = follows the master selling price */
+  ownPrice: boolean;
   discountType: DiscountType | null;
   discountValue: string | null;
   discountStart: string | null;
@@ -22,7 +24,7 @@ export interface StoreProductItem {
   offerEnd: string | null;
   store: { id: string; name: string };
   product: { id: string; name: string; imageUrl: string | null; images: string[]; organizationId: string | null; brand: { name: string } | null };
-  variant: { id: string; name: string; imageUrl: string | null; mrp: string | null };
+  variant: { id: string; name: string; imageUrl: string | null; mrp: string | null; sellingPrice: string | null };
   pricing: { effectivePrice: number; originalPrice: number; discountActive: boolean; offer: { buy: number; get: number } | null };
 }
 

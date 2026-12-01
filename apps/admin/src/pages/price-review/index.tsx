@@ -8,7 +8,7 @@ import { hasPermission } from "@martly/shared/permissions";
 import { axiosInstance } from "../../providers/data-provider";
 import { StoreSelect } from "../../components/StoreSelect";
 import { DebouncedSearch } from "../../components/DebouncedSearch";
-import { DEFAULT_FILTERS, useApiList, usePriceReviewActions, type ItemFilters } from "./api";
+import { DEFAULT_FILTERS, MASTER, scopeOf, useApiList, usePriceReviewActions, type ItemFilters } from "./api";
 import { GroupsTable, type GroupBy } from "./groups-table";
 import { ItemsTable } from "./items-table";
 import { StockCheckBanner } from "./stock-check-banner";
@@ -16,14 +16,21 @@ import { SummaryPanel } from "./summary-panel";
 
 type Tab = "products" | GroupBy;
 
-const AllDone = () => <Result status="success" title="All prices reviewed" subTitle="Every listing at this store has a settled price." />;
+const STATUS_OPTIONS = [{ label: "Pending", value: "pending" }, { label: "Reviewed", value: "reviewed" }, { label: "Not sold", value: "notCarried" }, { label: "All", value: "all" }];
+
+const AllDone = ({ master }: { master: boolean }) => (
+  <Result status="success" title="All prices reviewed" subTitle={master ? "Every size in the master catalog has a settled price." : "Every listing at this store has a settled price."} />
+);
 
 /** Settle the prices a store was onboarded with: keep, change or hide, best sellers first */
 export const PriceReviewPage = () => {
   const { message } = App.useApp();
   const { data: identity } = useGetIdentity<{ role: string; permissions?: string[] }>();
   const canHide = identity?.role === "SUPER_ADMIN" || hasPermission(identity?.permissions, "LISTING_AVAILABILITY");
-  const [storeId, setStoreId] = useState<string>();
+  const isSuperAdmin = identity?.role === "SUPER_ADMIN";
+  const [target, setTarget] = useState<string>();
+  const master = target === MASTER;
+  const storeId = master ? undefined : target;
   const [tab, setTab] = useState<Tab>("products");
   const [filters, setFilters] = useState<ItemFilters>(DEFAULT_FILTERS);
   const [brandQ, setBrandQ] = useState("");
@@ -31,10 +38,10 @@ export const PriceReviewPage = () => {
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (!storeId) return;
+    if (!target) return;
     let cancelled = false;
     axiosInstance
-      .get("/price-review/summary", { params: { storeId } })
+      .get("/price-review/summary", { params: scopeOf(target) })
       .then(({ data }) => !cancelled && setSummary(data.data))
       .catch((err) => {
         if (!isAxiosError(err)) throw err;
@@ -43,16 +50,16 @@ export const PriceReviewPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [storeId, version, message]);
+  }, [target, version, message]);
 
   useEffect(() => {
     setSummary(null);
     setFilters(DEFAULT_FILTERS);
-  }, [storeId]);
+  }, [target]);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   const actions = usePriceReviewActions(storeId, refresh);
-  const brands = useApiList<PriceReviewGroup>("groups", storeId ? { storeId, by: "brand", status: "all", q: brandQ || undefined, pageSize: 100 } : null);
+  const brands = useApiList<PriceReviewGroup>("groups", target ? { ...scopeOf(target), by: "brand", status: "all", q: brandQ || undefined, pageSize: 100 } : null);
   const change = (patch: Partial<ItemFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
   const review = (group: PriceReviewGroup) => {
@@ -63,7 +70,7 @@ export const PriceReviewPage = () => {
   };
 
   const allDone = summary?.pending === 0 && summary.total > 0;
-  const emptyText = allDone && filters.status === "pending" ? <AllDone /> : "Nothing matches these filters";
+  const emptyText = allDone && filters.status === "pending" ? <AllDone master={master} /> : "Nothing matches these filters";
 
   const productFilters = (
     <Card size="small" style={{ marginBottom: 12 }}>
@@ -84,7 +91,7 @@ export const PriceReviewPage = () => {
         />
         {filters.subcategory && <Tag closable onClose={() => change({ subcategory: undefined })}>Aisle: {filters.subcategory.name}</Tag>}
         <Segmented
-          options={[{ label: "Pending", value: "pending" }, { label: "Reviewed", value: "reviewed" }, { label: "Not sold", value: "notCarried" }, { label: "All", value: "all" }]}
+          options={STATUS_OPTIONS.filter((o) => !master || o.value !== "notCarried")}
           value={filters.status}
           onChange={(v) => change({ status: v as ItemFilters["status"], outcome: undefined })}
         />
@@ -94,18 +101,18 @@ export const PriceReviewPage = () => {
   );
 
   const groupTable = (by: GroupBy) => (
-    <GroupsTable by={by} storeId={storeId} departmentId={filters.departmentId} version={version} actions={actions} canHide={canHide} emptyText={allDone ? <AllDone /> : "Nothing here"} onReview={review} />
+    <GroupsTable by={by} target={target} departmentId={filters.departmentId} version={version} actions={actions} canHide={canHide && !master} emptyText={allDone ? <AllDone master={master} /> : "Nothing here"} onReview={review} />
   );
 
   return (
-    <List title="Price review" headerButtons={<StoreSelect value={storeId} onChange={setStoreId} style={{ width: 240 }} />}>
-      <Typography.Paragraph type="secondary">Settle the prices your store was onboarded with. Best sellers first.</Typography.Paragraph>
-      {!storeId ? (
+    <List title="Price review" headerButtons={<StoreSelect value={target} onChange={setTarget} extra={isSuperAdmin ? [{ label: "Master catalog", value: MASTER }] : []} style={{ width: 240 }} />}>
+      <Typography.Paragraph type="secondary">{master ? "These are Martly's master prices. Every store that follows them gets the change." : "Settle the prices your store was onboarded with. Best sellers first."}</Typography.Paragraph>
+      {!target ? (
         <Empty description="Select a store to review its prices" />
       ) : (
         <>
-          <StockCheckBanner storeId={storeId} version={version} />
-          <SummaryPanel summary={summary} filters={filters} onFilters={change} />
+          {!master && <StockCheckBanner storeId={storeId} version={version} />}
+          <SummaryPanel summary={summary} filters={filters} master={master} onFilters={change} />
           <Tabs
             activeKey={tab}
             onChange={(k) => setTab(k as Tab)}
@@ -116,7 +123,7 @@ export const PriceReviewPage = () => {
                 children: (
                   <>
                     {productFilters}
-                    <ItemsTable storeId={storeId} filters={filters} version={version} actions={actions} canHide={canHide} emptyText={emptyText} />
+                    <ItemsTable target={target} filters={filters} version={version} actions={actions} canHide={canHide && !master} emptyText={emptyText} />
                   </>
                 ),
               },

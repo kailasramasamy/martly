@@ -18,6 +18,7 @@ import { storeBrandOf } from "../../services/own-brand.js";
 import { chargeListing } from "../../services/marketing/listing-credits.js";
 import { deleteProduct } from "../../services/product-delete.js";
 import { redrawVariantSketch } from "../../services/item-sketch/redraw.js";
+import { startingPrice, syncFollowers } from "../../services/master-price.js";
 import { NEEDED_ITEM_SIZES } from "@martly/shared/item-size";
 
 const ITEM_SIZE_FIELDS = ["lengthMm", "widthMm", "heightMm", "topDiameterMm", "baseDiameterMm"] as const;
@@ -290,7 +291,7 @@ export async function productRoutes(app: FastifyInstance) {
   /** List a new org product in the stores the creator works in (optionally narrowed to the requested ones) */
   async function listInStores(
     request: FastifyRequest,
-    product: { id: string; variants: { id: string; mrp: Prisma.Decimal | null }[] },
+    product: { id: string; variants: { id: string; mrp: Prisma.Decimal | null; sellingPrice: Prisma.Decimal | null }[] },
     organizationId: string,
     requestedStoreIds: string[] | undefined,
     isActive: boolean,
@@ -309,12 +310,20 @@ export async function productRoutes(app: FastifyInstance) {
         storeId: store.id,
         productId: product.id,
         variantId: v.id,
-        price: v.mrp != null ? Number(v.mrp) : 0,
+        ...startingPrice(v.mrp != null ? Number(v.mrp) : 0, v.sellingPrice),
         stock: 0,
         isActive,
       })),
     );
     if (data.length > 0) await app.prisma.storeProduct.createMany({ data });
+  }
+
+  /** A master selling price may never be above the size's MRP */
+  function priceAboveMrp(v: { name?: string; mrp?: number | null; sellingPrice?: number | null }, before: { name: string; mrp: Prisma.Decimal | null; sellingPrice: Prisma.Decimal | null } | null) {
+    const mrp = v.mrp !== undefined ? v.mrp : before?.mrp ?? null;
+    const price = v.sellingPrice !== undefined ? v.sellingPrice : before?.sellingPrice ?? null;
+    if (mrp === null || price === null || Number(price) <= Number(mrp)) return null;
+    return `${v.name ?? before?.name}: selling price ₹${Number(price)} is above the MRP ₹${Number(mrp)}`;
   }
 
   // Create product with variants (SUPER_ADMIN → master catalog, org members → their org's catalog)
@@ -334,6 +343,8 @@ export async function productRoutes(app: FastifyInstance) {
       const variantsToCreate = variantsInput && variantsInput.length > 0
         ? variantsInput
         : [{ name: "Default", unitType: "PIECE" as const, unitValue: 1 }];
+      const tooHigh = variantsToCreate.map((v) => priceAboveMrp(v, null)).find(Boolean);
+      if (tooHigh) throw Object.assign(new Error(tooHigh), { statusCode: 400 });
 
       // An org's own product uses one of its listings (plan's free ones, then bought); master catalog products are free
       const product = await app.prisma.$transaction(async (tx) => {
@@ -395,8 +406,10 @@ export async function productRoutes(app: FastifyInstance) {
       if (variants && variants.length > 0) {
         for (const v of variants) {
           const { id: variantId, ...variantData } = v;
+          const before = variantId ? await app.prisma.productVariant.findFirst({ where: { id: variantId, productId: request.params.id } }) : null;
+          const tooHigh = priceAboveMrp(variantData, before);
+          if (tooHigh) return reply.badRequest(tooHigh);
           if (variantId) {
-            const before = await app.prisma.productVariant.findFirst({ where: { id: variantId, productId: request.params.id } });
             if (before?.shape && NEEDED_ITEM_SIZES[before.shape].some((field) => variantData[field] === null)) return reply.badRequest("An item's size can't be left empty");
             const { count } = await app.prisma.productVariant.updateMany({
               where: { id: variantId, productId: request.params.id },
@@ -409,6 +422,10 @@ export async function productRoutes(app: FastifyInstance) {
               data: { ...variantData, productId: request.params.id } as Prisma.ProductVariantUncheckedCreateInput,
             });
           }
+        }
+        // A new master price reaches every store that follows it
+        if (variants.some((v) => v.sellingPrice != null)) {
+          await syncFollowers(app.prisma, Prisma.sql`SELECT id FROM product_variants WHERE product_id = ${request.params.id}`);
         }
         // Re-fetch with updated variants
         const updated = await app.prisma.product.findUnique({

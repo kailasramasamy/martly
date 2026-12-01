@@ -4,6 +4,9 @@ import { UNBRANDED, type PriceReviewItemsQuery, type PriceReviewScope } from "@m
 
 export const EFFECTIVE_MRP = Prisma.sql`COALESCE(sp.mrp, v.mrp)`;
 
+/** A store's price review: the master catalog review takes the same inputs without a store */
+export type AtStore<T> = T & { storeId: string };
+
 type Filter = Partial<Pick<PriceReviewItemsQuery, "outcome" | "departmentId" | "categoryId" | "subcategoryId" | "brandId" | "q">> & {
   status?: keyof typeof STATUS;
 };

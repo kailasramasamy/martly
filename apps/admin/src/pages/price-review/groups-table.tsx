@@ -3,14 +3,14 @@ import { Avatar, Button, Popconfirm, Progress, Segmented, Space, Table, Typograp
 import type { PriceReviewGroup } from "@martly/shared/types";
 import { UNBRANDED } from "@martly/shared/schemas";
 import { DebouncedSearch } from "../../components/DebouncedSearch";
-import { useApiList, type PriceReviewActions } from "./api";
+import { useApiList, scopeOf, type PriceReviewActions } from "./api";
 import { PercentOffPopover } from "./percent-off";
 
 export type GroupBy = "brand" | "subcategory";
 
 interface Props {
   by: GroupBy;
-  storeId: string | undefined;
+  target: string | undefined;
   departmentId: string | undefined;
   version: number;
   actions: PriceReviewActions;
@@ -22,14 +22,14 @@ interface Props {
 const PAGE_SIZE = 30;
 
 /** Brands or aisles to settle in one go; Review drops into the product table filtered to the group */
-export const GroupsTable = ({ by, storeId, departmentId, version, actions, canHide, emptyText, onReview }: Props) => {
+export const GroupsTable = ({ by, target, departmentId, version, actions, canHide, emptyText, onReview }: Props) => {
   const [status, setStatus] = useState<"pending" | "all">("pending");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const params = storeId ? { storeId, by, status, departmentId, q: q || undefined, page, pageSize: PAGE_SIZE } : null;
+  const params = target ? { ...scopeOf(target), by, status, departmentId, q: q || undefined, page, pageSize: PAGE_SIZE } : null;
   const { rows, meta, loading } = useApiList<PriceReviewGroup>("groups", params, version);
 
-  useEffect(() => setPage(1), [storeId, by, status, departmentId, q]);
+  useEffect(() => setPage(1), [target, by, status, departmentId, q]);
 
   const scope = (g: PriceReviewGroup) => (by === "brand" ? { brandId: g.id } : { subcategoryId: g.id });
   const noun = by === "brand" ? "brand" : "aisle";
@@ -45,7 +45,7 @@ export const GroupsTable = ({ by, storeId, departmentId, version, actions, canHi
         size="small"
         dataSource={rows}
         loading={loading}
-        locale={{ emptyText: storeId ? emptyText : "Pick a store to review its prices" }}
+        locale={{ emptyText: target ? emptyText : "Pick a store to review its prices" }}
         pagination={{ current: page, pageSize: PAGE_SIZE, total: meta?.total ?? 0, showSizeChanger: false, onChange: setPage }}
         columns={[
           {

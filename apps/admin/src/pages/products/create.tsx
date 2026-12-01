@@ -24,6 +24,7 @@ import {
   REGULATORY_MARKS, COMMON_CERTIFICATIONS, STORAGE_INSTRUCTIONS, PACK_TYPES,
   buildCascaderOptions,
 } from "./product-form-options";
+import { SellingPriceField } from "./SellingPriceField";
 import type { CascaderOption } from "./product-form-options";
 import { ReadableSection } from "../../components/ReadableSection";
 
@@ -314,6 +315,7 @@ export const ProductCreate = () => {
                                 <InputNumber min={0} step={0.01} style={{ width: "100%" }} placeholder="MRP" />
                               </Form.Item>
                             </Col>
+                            <SellingPriceField name={name} />
                             <Col xs={12} sm={6}>
                               <Form.Item {...restField} label="Pack Type" name={[name, "packType"]}>
                                 <AutoComplete

@@ -4,6 +4,7 @@ import type { HttpError } from "@refinedev/core";
 
 import { ACTIVE_STATUS_CONFIG } from "../../constants/tag-colors";
 import { DebouncedSearch } from "../../components/DebouncedSearch";
+import { MasterPriceTag } from "./master-price";
 
 const { Text } = Typography;
 
@@ -23,8 +24,9 @@ interface StoreProductRecord {
   id: string;
   store: { name: string };
   product: { name: string; imageUrl?: string; brand?: { name: string } };
-  variant: { name: string; unitType?: string; unitValue?: number };
+  variant: { name: string; unitType?: string; unitValue?: number; sellingPrice?: string | null };
   price: number;
+  ownPrice?: boolean;
   stock: number;
   reservedStock: number;
   availableStock: number;
@@ -137,6 +139,7 @@ export const StoreProductList = () => {
                   <br />
                   <Text strong>₹{Number(record.pricing.effectivePrice).toFixed(2)}</Text>
                   {offerTag && <div>{offerTag}</div>}
+                  <div><MasterPriceTag ownPrice={record.ownPrice} masterPrice={record.variant?.sellingPrice} /></div>
                 </div>
               );
             }
@@ -144,6 +147,7 @@ export const StoreProductList = () => {
               <div>
                 <Text>₹{Number(record.price).toFixed(2)}</Text>
                 {offerTag && <div>{offerTag}</div>}
+                <div><MasterPriceTag ownPrice={record.ownPrice} masterPrice={record.variant?.sellingPrice} /></div>
               </div>
             );
           }}

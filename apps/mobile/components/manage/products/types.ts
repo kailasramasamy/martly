@@ -13,6 +13,7 @@ export interface ProductVariant {
   unitType: string;
   unitValue: string | number;
   mrp: string | number | null;
+  sellingPrice?: string | number | null;
   packType: string | null;
 }
 

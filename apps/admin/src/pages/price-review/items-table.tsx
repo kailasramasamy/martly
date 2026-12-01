@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Table, theme } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { PriceReviewItem } from "@martly/shared/types";
-import { useApiList, itemParams, type ItemFilters, type PriceReviewActions } from "./api";
+import { useApiList, itemParams, MASTER, type ItemFilters, type PriceReviewActions } from "./api";
 import { effectiveMrp, effectivePrice, isDirty, toDecision, useRowEdits } from "./edits";
 import { ActionsCell, MrpCell, OffCell, PriceCell, ProductCell, StatusTag, isSuspicious } from "./item-cells";
 import { SelectionBar } from "./selection-bar";
 
 interface Props {
-  storeId: string | undefined;
+  target: string | undefined;
   filters: ItemFilters;
   version: number;
   actions: PriceReviewActions;
@@ -17,26 +17,27 @@ interface Props {
 }
 
 /** The editable listing table: type a price, Enter saves it and drops to the next row */
-export const ItemsTable = ({ storeId, filters, version, actions, canHide, emptyText }: Props) => {
+export const ItemsTable = ({ target, filters, version, actions, canHide, emptyText }: Props) => {
   const { token } = theme.useToken();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const { edits, patch, revert, clear } = useRowEdits();
   const inputs = useRef(new Map<string, { focus: () => void } | null>());
   const focusNext = useRef<string | undefined>(undefined);
-  const { rows, meta, loading } = useApiList<PriceReviewItem>("items", storeId ? itemParams(storeId, filters, page) : null, version);
+  const { rows, meta, loading } = useApiList<PriceReviewItem>("items", target ? itemParams(target, filters, page) : null, version);
 
   const filterKey = JSON.stringify(filters);
   useEffect(() => {
     setPage(1);
     setSelected([]);
-  }, [storeId, filterKey]);
+  }, [target, filterKey]);
 
   useEffect(() => {
     if (focusNext.current) inputs.current.get(focusNext.current)?.focus();
     focusNext.current = undefined;
   }, [rows]);
 
+  const master = target === MASTER;
   const dirtyRows = rows.filter((r) => isDirty(r, edits.get(r.id)));
 
   const save = async (item: PriceReviewItem) => {
@@ -73,7 +74,9 @@ export const ItemsTable = ({ storeId, filters, version, actions, canHide, emptyT
       ),
     },
     { title: "% off", width: 100, render: (_, r) => <OffCell item={r} edit={edits.get(r.id)} /> },
-    { title: "Stock", dataIndex: "stock", width: 80, align: "right" },
+    master
+      ? { title: "Stores", dataIndex: "storeCount", width: 80, align: "right" }
+      : { title: "Stock", dataIndex: "stock", width: 80, align: "right" },
     { title: "Status", width: 100, render: (_, r) => <StatusTag item={r} /> },
     {
       title: "Actions",
@@ -82,7 +85,8 @@ export const ItemsTable = ({ storeId, filters, version, actions, canHide, emptyT
         <ActionsCell
           item={r}
           edit={edits.get(r.id)}
-          canHide={canHide}
+          canHide={canHide && !master}
+          onUseMaster={() => actions.decide([{ id: r.id, price: r.masterPrice ?? undefined }], true)}
           onSave={() => save(r)}
           onHide={() => actions.decide([{ id: r.id, hide: true }], true)}
           onReopen={() => actions.reopen({ storeProductIds: [r.id] })}
@@ -108,7 +112,7 @@ export const ItemsTable = ({ storeId, filters, version, actions, canHide, emptyT
         columns={columns}
         dataSource={rows}
         loading={loading}
-        locale={{ emptyText: storeId ? emptyText : "Pick a store to review its prices" }}
+        locale={{ emptyText: target ? emptyText : "Pick a store to review its prices" }}
         onRow={(r) => ({ style: { background: rowBackground(r) } })}
         rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]) }}
         pagination={{ current: page, pageSize: 50, total: meta?.total ?? 0, showSizeChanger: false, onChange: setPage }}
@@ -116,7 +120,7 @@ export const ItemsTable = ({ storeId, filters, version, actions, canHide, emptyT
       {selected.length > 0 && (
         <SelectionBar
           count={selected.length}
-          canHide={canHide}
+          canHide={canHide && !master}
           onConfirm={() => bulk({ action: "confirm", scope: { storeProductIds: selected } })}
           onPercent={(percent) => bulk({ action: "percentOffMrp", percent, scope: { storeProductIds: selected } })}
           onHide={() => bulk({ action: "hide", scope: { storeProductIds: selected } })}

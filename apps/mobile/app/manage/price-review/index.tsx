@@ -6,8 +6,10 @@ import type { PriceReviewGroup, PriceReviewSummary } from "@martly/shared/types"
 import { colors } from "../../../constants/theme";
 import { useAuth } from "../../../lib/auth-context";
 import { usePagedList } from "../../../lib/manage/use-paged-list";
+import { toQuery } from "../../../lib/manage/query";
 import { useResource } from "../../../lib/manage/use-resource";
 import { Loader } from "../../../components/Loader";
+import { useManageScope } from "../../../lib/manage-scope-context";
 import { useStoreScope } from "../../../components/manage/StoreScope";
 import { EmptyState } from "../../../components/manage/ui/EmptyState";
 import { OptionSheet } from "../../../components/manage/ui/OptionSheet";
@@ -18,9 +20,9 @@ import { OverviewHeader, type GroupBy, type QueueFilter } from "../../../compone
 import { useReviewActions } from "../../../components/manage/price-review/use-review-actions";
 import { useGroupBulk } from "../../../components/manage/price-review/use-group-bulk";
 
+const HIDE_OPTION = { value: "hide", label: "Not sold here", description: "Take what's still waiting off your shop" };
 const MORE_OPTIONS = [
   { value: "percentOffMrp", label: "Set price below MRP…", description: "One discount for everything still waiting" },
-  { value: "hide", label: "Not sold here", description: "Take what's still waiting off your shop" },
 ];
 
 function GroupsEmpty({ loading, allDone }: { loading: boolean; allDone: boolean }) {
@@ -31,11 +33,11 @@ function GroupsEmpty({ loading, allDone }: { loading: boolean; allDone: boolean 
 }
 
 /** The ⋯ actions for a brand or aisle, then the confirmation with its count */
-function GroupBulkSheets({ bulk: g, running }: { bulk: ReturnType<typeof useGroupBulk>; running: boolean }) {
+function GroupBulkSheets({ bulk: g, running, master }: { bulk: ReturnType<typeof useGroupBulk>; running: boolean; master: boolean }) {
   return (
     <>
       <OptionSheet
-        visible={g.more !== null} title={g.more?.name ?? ""} options={MORE_OPTIONS} value={null}
+        visible={g.more !== null} title={g.more?.name ?? ""} options={master ? MORE_OPTIONS : [...MORE_OPTIONS, HIDE_OPTION]} value={null}
         onPick={(v) => { if (g.more) g.setBulk({ kind: v as BulkKind, group: g.more }); g.setMore(null); }}
         onClose={() => g.setMore(null)}
       />
@@ -51,27 +53,34 @@ function GroupBulkSheets({ bulk: g, running }: { bulk: ReturnType<typeof useGrou
 export default function PriceReviewScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { storeId, picker } = useStoreScope({ required: true, persist: true, placeholder: "Pick a store" });
+  const { loading: scopeLoading } = useManageScope();
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const { storeId, picker } = useStoreScope({
+    required: true, persist: true, placeholder: "Pick a store", allLabel: isSuperAdmin ? "All stores — master prices" : undefined,
+  });
+  const master = isSuperAdmin && !storeId && !scopeLoading;
+  const ready = !!storeId || master;
   const [by, setBy] = useState<GroupBy>("brand");
   const [departmentId, setDepartmentId] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const summary = useResource<PriceReviewSummary>(storeId ? `/api/v1/price-review/summary?storeId=${storeId}` : null);
-  const params = useMemo(() => ({ storeId: storeId ?? "", by, departmentId, q }), [storeId, by, departmentId, q]);
-  const groups = usePagedList<PriceReviewGroup>("/api/v1/price-review/groups", params, { enabled: !!storeId, pageSize: 30 });
+  const summary = useResource<PriceReviewSummary>(ready ? `/api/v1/price-review/summary${toQuery({ storeId })}` : null);
+  const params = useMemo(() => ({ storeId, by, departmentId, q }), [storeId, by, departmentId, q]);
+  const groups = usePagedList<PriceReviewGroup>("/api/v1/price-review/groups", params, { enabled: ready, pageSize: 30 });
   const { reload: reloadSummary } = summary;
   const { reload: reloadGroups } = groups;
   const refreshAll = useCallback(() => { void reloadSummary(); reloadGroups(); }, [reloadSummary, reloadGroups]);
-  const actions = useReviewActions(storeId, refreshAll);
+  const actions = useReviewActions(storeId ?? undefined, refreshAll);
   const groupBulk = useGroupBulk(by, actions);
   if (!can(user, "price-review", "list")) return <EmptyState icon="lock-closed-outline" title="No access" message="Your role can't change prices." />;
 
-  const openGroup = (g: PriceReviewGroup) => router.push({ pathname: "/manage/price-review/items", params: { storeId, title: g.name, ...groupBulk.scopeOf(g) } });
-  const openQueue = (f: QueueFilter) => router.push({ pathname: "/manage/price-review/items", params: { storeId, ...f, ...(departmentId ? { departmentId } : {}) } });
+  const storeParam = storeId ? { storeId } : {};
+  const openGroup = (g: PriceReviewGroup) => router.push({ pathname: "/manage/price-review/items", params: { ...storeParam, title: g.name, ...groupBulk.scopeOf(g) } });
+  const openQueue = (f: QueueFilter) => router.push({ pathname: "/manage/price-review/items", params: { ...storeParam, ...f, ...(departmentId ? { departmentId } : {}) } });
 
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ title: "Price review" }} />
-      {!storeId ? <View style={styles.pad}>{picker}</View> : summary.loading ? <Loader style={styles.loading} size="large" /> : (
+      {!ready ? <View style={styles.pad}>{picker}</View> : summary.loading ? <Loader style={styles.loading} size="large" /> : (
         <FlatList
           data={groups.loading ? [] : groups.items}
           keyExtractor={(g) => g.id}
@@ -81,7 +90,7 @@ export default function PriceReviewScreen() {
           )}
           ListHeaderComponent={summary.data && (
             <OverviewHeader
-              storeId={storeId} picker={picker} summary={summary.data} departmentId={departmentId} onDepartment={setDepartmentId}
+              storeId={storeId ?? undefined} picker={picker} summary={summary.data} departmentId={departmentId} onDepartment={setDepartmentId}
               by={by} onBy={setBy} q={q} onSearch={setQ} onOpenQueue={openQueue}
             />
           )}
@@ -95,7 +104,7 @@ export default function PriceReviewScreen() {
           refreshControl={<RefreshControl refreshing={groups.refreshing} onRefresh={refreshAll} tintColor={colors.primary} />}
         />
       )}
-      <GroupBulkSheets bulk={groupBulk} running={actions.running} />
+      <GroupBulkSheets bulk={groupBulk} running={actions.running} master={master} />
     </View>
   );
 }

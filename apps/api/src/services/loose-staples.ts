@@ -3,6 +3,7 @@ import type { SaveLooseStaplesInput } from "@martly/shared/schemas";
 import type { LooseStapleAisle, LooseStapleItem, LooseStaplePriceSource } from "@martly/shared/types";
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 import { recordOpeningStock } from "./stock-ledger.js";
+import { masterPrices, setByHand } from "./master-price.js";
 
 // Loose goods sell a little under the branded packs beside them
 const LOOSE_VS_BRANDED = 0.9;
@@ -58,7 +59,10 @@ async function aisleRates(prisma: PrismaClient, storeId: string, subcategoryIds:
   return new Map(rows.map((r) => [r.subcategory_id, Number(r.rate)]));
 }
 
-function startingPrice(row: PriceBasis, reference: Map<string, number>, rates: Map<string, number>): StartingPrice | null {
+function startingPrice(row: PriceBasis, prices: { master: Map<string, number>; reference: Map<string, number>; rates: Map<string, number> }): StartingPrice | null {
+  const { master, reference, rates } = prices;
+  const set = master.get(row.variant_id);
+  if (set) return { price: set, from: "MASTER" };
   const ref = reference.get(row.variant_id);
   if (ref) return { price: Math.round(ref), from: "REFERENCE" };
   const rate = rates.get(row.subcategory_id);
@@ -67,14 +71,16 @@ function startingPrice(row: PriceBasis, reference: Map<string, number>, rates: M
 }
 
 async function startingPrices(prisma: PrismaClient, storeId: string, rows: PriceBasis[]) {
-  const [reference, rates] = await Promise.all([
+  const [master, reference, rates] = await Promise.all([
+    masterPrices(prisma, rows.map((r) => r.variant_id)),
     referencePrices(prisma, rows.map((r) => r.variant_id)),
     aisleRates(prisma, storeId, [...new Set(rows.map((r) => r.subcategory_id))]),
   ]);
-  return new Map(rows.flatMap((r) => { const p = startingPrice(r, reference, rates); return p ? [[r.variant_id, p] as const] : []; }));
+  const prices = { master, reference, rates };
+  return new Map(rows.flatMap((r) => { const p = startingPrice(r, prices); return p ? [[r.variant_id, p] as const] : []; }));
 }
 
-/** A starting price for each size that has something to go on: Martly's reference store, else the aisle's going rate */
+/** A starting price for each size that has something to go on: the master price, Martly's reference store, else the aisle's going rate */
 export async function suggestPrices(prisma: PrismaClient, storeId: string, variantIds: string[]) {
   if (variantIds.length === 0) return new Map<string, StartingPrice>();
   const rows = await prisma.$queryRaw<PriceBasis[]>`
@@ -115,14 +121,18 @@ export async function saveLooseStaples(prisma: PrismaClient, store: { id: string
   }
   const fresh = input.items.filter((i) => byVariant.get(i.variantId)!.price === null);
   const repriced = input.items.filter((i) => byVariant.get(i.variantId)!.price !== null);
+  const masters = await masterPrices(prisma, input.items.map((i) => i.variantId));
   await prisma.$transaction(async (tx) => {
     const created = await tx.storeProduct.createManyAndReturn({
-      data: fresh.map((i) => ({ storeId: store.id, productId: byVariant.get(i.variantId)!.product_id, variantId: i.variantId, price: i.price, stock: input.openingStock, carried: true })),
+      data: fresh.map((i) => ({
+        storeId: store.id, productId: byVariant.get(i.variantId)!.product_id, variantId: i.variantId,
+        ...setByHand(i.price, masters.get(i.variantId)), stock: input.openingStock, carried: true,
+      })),
       select: { id: true, storeId: true, stock: true },
     });
     await recordOpeningStock(tx, created, userId);
     for (const i of repriced) {
-      await tx.storeProduct.update({ where: { storeId_variantId: { storeId: store.id, variantId: i.variantId } }, data: { price: i.price, isActive: true, carried: true } });
+      await tx.storeProduct.update({ where: { storeId_variantId: { storeId: store.id, variantId: i.variantId } }, data: { ...setByHand(i.price, masters.get(i.variantId)), isActive: true, carried: true } });
     }
   });
   return { listed: fresh.length, repriced: repriced.length };

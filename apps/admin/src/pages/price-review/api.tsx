@@ -21,8 +21,12 @@ export interface ItemFilters {
 
 export const DEFAULT_FILTERS: ItemFilters = { status: "pending", q: "", sort: "priority" };
 
-export const itemParams = (storeId: string, f: ItemFilters, page: number) => ({
-  storeId,
+/** The store picker's choice for the master catalog review, which sends no storeId */
+export const MASTER = "master";
+export const scopeOf = (target: string) => (target === MASTER ? {} : { storeId: target });
+
+export const itemParams = (target: string, f: ItemFilters, page: number) => ({
+  ...scopeOf(target),
   page,
   pageSize: 50,
   status: f.status,

@@ -23,6 +23,8 @@ export function validateProductForm(values: ProductFormValues): ProductFormError
     if (!v.name.trim()) errors.variants[i] = "Variant name is required";
     else if (!isPositive(v.unitValue)) errors.variants[i] = "Unit value must be greater than 0";
     else if (v.mrp !== "" && !isPositive(v.mrp)) errors.variants[i] = "MRP must be greater than 0";
+    else if (v.sellingPrice !== "" && !isPositive(v.sellingPrice)) errors.variants[i] = "Selling price must be greater than 0";
+    else if (v.sellingPrice !== "" && v.mrp !== "" && Number(v.sellingPrice) > Number(v.mrp)) errors.variants[i] = "Selling price can't be above the MRP";
   });
   return errors;
 }

@@ -1,5 +1,5 @@
 /** Where a loose staple's starting price came from: Martly's reference store, or the store's own branded packs in the aisle */
-export type LooseStaplePriceSource = "REFERENCE" | "AISLE";
+export type LooseStaplePriceSource = "MASTER" | "REFERENCE" | "AISLE";
 
 /** One size of an unbranded staple the store can sell loose or in its own packs */
 export interface LooseStapleItem {

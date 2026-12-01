@@ -4,18 +4,19 @@ import type { PriceReviewOutcome } from "@martly/shared/constants";
 import type { PriceReviewResult } from "@martly/shared/types";
 import { LISTINGS, NOW_UTC, utc } from "../listing-sql.js";
 import { carryUpdate, restoreCarried, setCarried } from "../stock-check/carry.js";
-import { EFFECTIVE_MRP, scopeWhere } from "./scope.js";
+import { EFFECTIVE_MRP, scopeWhere, type AtStore } from "./scope.js";
+import { setByHand } from "../master-price.js";
 
 const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
 
 const sameMoney = (a: unknown, b: unknown) => (a === null || a === undefined ? null : Number(a)) === (b === null || b === undefined ? null : Number(b));
 
 /** Settle listings one by one: not sold here, change price/MRP, or keep as they are; the price may never exceed the MRP */
-export async function decidePrices(prisma: PrismaClient, input: PriceReviewDecideInput, userId: string): Promise<PriceReviewResult> {
+export async function decidePrices(prisma: PrismaClient, input: AtStore<PriceReviewDecideInput>, userId: string): Promise<PriceReviewResult> {
   const ids = input.items.map((i) => i.id);
   const listings = await prisma.storeProduct.findMany({
     where: { id: { in: ids }, storeId: input.storeId },
-    select: { id: true, price: true, mrp: true, product: { select: { name: true } }, variant: { select: { name: true, mrp: true } } },
+    select: { id: true, price: true, mrp: true, product: { select: { name: true } }, variant: { select: { name: true, mrp: true, sellingPrice: true } } },
   });
   if (listings.length !== new Set(ids).size) throw badRequest("Some products aren't listed at this store");
   const byId = new Map(listings.map((l) => [l.id, l]));
@@ -34,7 +35,7 @@ export async function decidePrices(prisma: PrismaClient, input: PriceReviewDecid
     const outcome: PriceReviewOutcome = changed ? "CHANGED" : "KEPT";
     return prisma.storeProduct.update({
       where: { id: item.id },
-      data: { price, mrp, priceReviewOutcome: outcome, priceReviewedAt: batch, priceReviewedById: userId },
+      data: { ...setByHand(price, sp.variant.sellingPrice), mrp, priceReviewOutcome: outcome, priceReviewedAt: batch, priceReviewedById: userId },
     });
   });
   const hide = hideIds.length > 0 ? [carryUpdate(prisma, Prisma.sql`sp.store_id = ${input.storeId} AND sp.id IN (${Prisma.join(hideIds)})`, false, userId, batch)] : [];
@@ -43,7 +44,7 @@ export async function decidePrices(prisma: PrismaClient, input: PriceReviewDecid
 }
 
 /** Settle a whole brand, aisle, department or picked set at once, in one statement */
-export async function bulkDecide(prisma: PrismaClient, input: PriceReviewBulkInput, userId: string): Promise<PriceReviewResult> {
+export async function bulkDecide(prisma: PrismaClient, input: AtStore<PriceReviewBulkInput>, userId: string): Promise<PriceReviewResult> {
   const batch = new Date();
   const target = scopeWhere(input.storeId, input.scope);
   if (input.action === "hide") return setCarried(prisma, target, false, userId, batch);
@@ -51,7 +52,7 @@ export async function bulkDecide(prisma: PrismaClient, input: PriceReviewBulkInp
     // Loose sizes have no MRP to work from, so they're left for a hand-entered price
     const newPrice = Prisma.sql`GREATEST(1, ROUND(${EFFECTIVE_MRP} * ${100 - input.percent} / 100))`;
     const updated = await prisma.$executeRaw`
-      UPDATE store_products sp SET price = ${newPrice},
+      UPDATE store_products sp SET price = ${newPrice}, own_price = ${newPrice} IS DISTINCT FROM v.selling_price,
         price_review_outcome = (CASE WHEN sp.price = ${newPrice} THEN 'KEPT' ELSE 'CHANGED' END)::"PriceReviewOutcome",
         price_reviewed_at = ${utc(batch)}, price_reviewed_by_id = ${userId}, updated_at = ${NOW_UTC}
       FROM product_variants v
@@ -66,7 +67,7 @@ export async function bulkDecide(prisma: PrismaClient, input: PriceReviewBulkInp
 }
 
 /** Put listings back in the queue (undo): not-sold ones go back to how they stood before; prices stay as they are */
-export async function reopenPrices(prisma: PrismaClient, input: PriceReviewReopenInput, userId: string) {
+export async function reopenPrices(prisma: PrismaClient, input: AtStore<PriceReviewReopenInput>, userId: string) {
   const [priced, carry] = "batch" in input
     ? [
       Prisma.sql`price_reviewed_at = ${utc(new Date(input.batch))} AND price_reviewed_by_id = ${userId}`,

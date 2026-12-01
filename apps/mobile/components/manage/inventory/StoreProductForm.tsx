@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { SectionCard } from "../ui/SectionCard";
 import { TextField } from "../ui/TextField";
@@ -10,6 +11,7 @@ import { StockStepper } from "./StockStepper";
 import { DiscountFields } from "./DiscountFields";
 import { OfferFields } from "./OfferFields";
 import { ListingHeader } from "./ListingHeader";
+import { MasterPriceNote } from "./MasterPriceNote";
 import { PricePreview } from "./PricePreview";
 import { ProductDetailsLink } from "./ProductDetailsLink";
 import type { ListingAccess } from "./use-listing-access";
@@ -21,6 +23,8 @@ interface StoreProductFormProps {
   onChange: (patch: Partial<StoreProductDraft>) => void;
   /** What the member may change; everything else shows as plain values */
   access: ListingAccess;
+  onUseMaster?: () => void;
+  usingMaster?: boolean;
 }
 
 type DraftProps = Pick<StoreProductFormProps, "draft" | "onChange">;
@@ -30,9 +34,10 @@ function discountLabel(draft: StoreProductDraft): string {
   return draft.discountMode === "FLAT" ? `${formatINR(Number(draft.discountValue))} off` : `${draft.discountValue}% off`;
 }
 
-function PricingFields({ draft, onChange }: DraftProps) {
+function PricingFields({ draft, onChange, note }: DraftProps & { note: ReactNode }) {
   return (
     <>
+      {note}
       <TextField label="Selling price" value={draft.price} onChangeText={(price) => onChange({ price })} keyboardType="decimal-pad" prefix={"₹"} />
       <DiscountFields draft={draft} onChange={onChange} withDates />
       <Text style={styles.subhead}>Offer</Text>
@@ -63,7 +68,8 @@ function PricingValues({ draft }: { draft: StoreProductDraft }) {
   );
 }
 
-export function StoreProductForm({ item, draft, onChange, access }: StoreProductFormProps) {
+export function StoreProductForm({ item, draft, onChange, access, onUseMaster, usingMaster = false }: StoreProductFormProps) {
+  const note = onUseMaster ? <MasterPriceNote item={item} running={usingMaster} onUseMaster={onUseMaster} /> : null;
   return (
     <>
       <SectionCard>
@@ -79,7 +85,7 @@ export function StoreProductForm({ item, draft, onChange, access }: StoreProduct
             </>}
       </SectionCard>
       <SectionCard title="Pricing">
-        {access.prices ? <PricingFields draft={draft} onChange={onChange} /> : <PricingValues draft={draft} />}
+        {access.prices ? <PricingFields draft={draft} onChange={onChange} note={note} /> : <PricingValues draft={draft} />}
       </SectionCard>
       <SectionCard title="Visibility">
         <SwitchRow label="Listed" description="Customers can see and buy this" value={draft.isActive} onValueChange={(isActive) => onChange({ isActive })} disabled={!access.listed} />

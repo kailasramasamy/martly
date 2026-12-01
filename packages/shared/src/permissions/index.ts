@@ -184,6 +184,7 @@ export const STORE_PRODUCT_FIELD_PERMISSIONS: Record<string, Permission> = {
   isActive: P.LISTING_AVAILABILITY,
   isFeatured: P.LISTING_MANAGE,
   price: P.LISTING_PRICES,
+  ownPrice: P.LISTING_PRICES,
   mrp: P.LISTING_PRICES,
   memberPrice: P.LISTING_PRICES,
   discountType: P.LISTING_PRICES,

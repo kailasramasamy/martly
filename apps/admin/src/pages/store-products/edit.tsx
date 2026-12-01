@@ -1,13 +1,16 @@
 import { Edit, useForm } from "@refinedev/antd";
 import { useGetIdentity } from "@refinedev/core";
 import { canChangeStoreProductField, type PermissionSubject } from "@martly/shared/permissions";
-import { Form, InputNumber, Switch, Card, Row, Col, Descriptions, Select, DatePicker, Tag } from "antd";
+import { App, Button, Form, InputNumber, Switch, Card, Row, Col, Descriptions, Select, DatePicker, Tag } from "antd";
 import { InfoCircleOutlined, DollarOutlined, TagOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { isAxiosError } from "axios";
 
 import { sectionTitle } from "../../theme";
 import { DISCOUNT_TYPE_OPTIONS } from "../../constants/tag-colors";
 import { ReadableSection } from "../../components/ReadableSection";
+import { axiosInstance } from "../../providers/data-provider";
+import { MasterPriceTag } from "./master-price";
 import { OfferCard, offerInitialValues, offerPayload } from "../../components/OfferFields";
 
 export const StoreProductEdit = () => {
@@ -16,12 +19,30 @@ export const StoreProductEdit = () => {
   });
 
   const record = query?.data?.data as {
+    id?: string;
+    ownPrice?: boolean;
+    variant?: { sellingPrice?: string | null };
     store?: { name: string };
     product?: { name: string };
     stock?: number;
     reservedStock?: number;
     availableStock?: number;
   } | undefined;
+
+  const { message } = App.useApp();
+  const masterPrice = record?.variant?.sellingPrice;
+
+  const useMasterPrice = async () => {
+    try {
+      const { data } = await axiosInstance.put(`/store-products/${record?.id}`, { ownPrice: false });
+      formProps.form?.setFieldValue("price", Number(data.data.price));
+      await query?.refetch();
+      message.success("Now following the master price");
+    } catch (err) {
+      if (!isAxiosError(err)) throw err;
+      message.error(err.response?.data?.message ?? "Couldn't switch to the master price");
+    }
+  };
 
   const discountType = Form.useWatch("discountType", formProps.form);
   // Only offer what the API accepts from this member; the rest shows disabled
@@ -104,7 +125,19 @@ export const StoreProductEdit = () => {
               <Card title={sectionTitle(<DollarOutlined />, "Pricing & Stock")} size="small">
                 <Row gutter={16}>
                   <Col xs={24} sm={12}>
-                    <Form.Item label="Price" name="price" rules={[{ required: true }]}>
+                    <Form.Item
+                      label="Price"
+                      name="price"
+                      rules={[{ required: true }]}
+                      extra={
+                        <>
+                          <MasterPriceTag ownPrice={record?.ownPrice} masterPrice={masterPrice} />
+                          {record?.ownPrice && masterPrice != null && (
+                            <Button size="small" type="link" onClick={useMasterPrice} disabled={!canPrice}>Use master price</Button>
+                          )}
+                        </>
+                      }
+                    >
                       <InputNumber min={0.01} step={0.01} style={{ width: "100%" }} disabled={!canPrice} />
                     </Form.Item>
                   </Col>

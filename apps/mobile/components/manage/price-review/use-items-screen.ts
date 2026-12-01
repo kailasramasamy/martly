@@ -13,13 +13,14 @@ import { useReviewQueue } from "./use-review-queue";
 
 export type Tab = "pending" | "notCarried" | PriceReviewOutcome;
 
-type Params = { storeId: string; title?: string; brandId?: string; subcategoryId?: string; departmentId?: string; status?: string; outcome?: PriceReviewOutcome };
+type Params = { storeId?: string; title?: string; brandId?: string; subcategoryId?: string; departmentId?: string; status?: string; outcome?: PriceReviewOutcome };
 
 /** State behind the review queue screen: the list for the picked tab, the open row, undo and the "rest are OK" action */
 export function useItemsScreen() {
   const p = useLocalSearchParams<Params>();
   const { user } = useAuth();
-  const canHide = !!user && forbiddenStoreProductFields(user, { isActive: false }).length === 0;
+  const master = !p.storeId;
+  const canHide = !master && !!user && forbiddenStoreProductFields(user, { isActive: false }).length === 0;
   const [tab, setTab] = useState<Tab>(p.status === "notCarried" ? "notCarried" : p.status === "reviewed" && p.outcome ? p.outcome : "pending");
   const [q, setQueryText] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -75,7 +76,7 @@ export function useItemsScreen() {
   };
 
   return {
-    p, canHide, tab, setTab, q, setQueryText, bulkOpen, setBulkOpen, scope, list, actions, queue, listRef, active,
+    p, master, canHide, tab, setTab, q, setQueryText, bulkOpen, setBulkOpen, scope, list, actions, queue, listRef, active,
     undo, onEnd, left, counts, confirmRest,
   };
 }

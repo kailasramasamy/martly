@@ -9,6 +9,7 @@ import { bySize } from "@martly/shared/listing";
 import { requireOrgContext, orgScopedStoreFilter, getOrgUser, getOrgStoreIds, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
 import { calculateEffectivePrice } from "../../services/pricing.js";
 import { storeVariant } from "../../services/units.js";
+import { setByHand } from "../../services/master-price.js";
 import { reviewSummaries, withAllSizes, withReviews } from "../../services/store-feed.js";
 import { searchStoreProducts } from "../../services/store-search.js";
 import { decorateStoreProducts, storeProductInclude } from "../../services/store-product-view.js";
@@ -238,7 +239,7 @@ export async function storeRoutes(app: FastifyInstance) {
 
       const storeProduct = await app.prisma.$transaction(async (tx) => {
         const created = await tx.storeProduct.create({
-          data: { storeId: request.params.id, productId: variant.productId, variantId, price, stock },
+          data: { storeId: request.params.id, productId: variant.productId, variantId, ...setByHand(price, variant.sellingPrice), stock },
           include: { product: true, variant: true },
         });
         await recordOpeningStock(tx, [created], request.user.sub);

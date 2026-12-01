@@ -46,6 +46,11 @@ export default function StoreProductDetailScreen() {
     if (res) setData(res.data);
   };
 
+  const useMasterPrice = async () => {
+    const res = await run(() => api.put<StoreProductItem>(`/api/v1/store-products/${id}`, { ownPrice: false }), "Following the master price");
+    if (res) reload();
+  };
+
   const remove = async () => {
     const done = await run(() => api.delete(`/api/v1/store-products/${id}`), "Removed from store");
     setConfirmRemove(false);
@@ -61,7 +66,7 @@ export default function StoreProductDetailScreen() {
       headerRight={canRemove ? () => <HeaderAction icon="trash-outline" accessibilityLabel="Remove from store" onPress={() => setConfirmRemove(true)} /> : undefined}
       actions={canEdit ? <Button label="Save changes" onPress={save} loading={running} style={{ flex: 1 }} /> : undefined}
     >
-      {data && draft && <StoreProductForm item={data} draft={draft} access={access} onChange={(p) => setDraft({ ...draft, ...p })} />}
+      {data && draft && <StoreProductForm item={data} draft={draft} access={access} onChange={(p) => setDraft({ ...draft, ...p })} onUseMaster={useMasterPrice} usingMaster={running} />}
       {data && <StockAdjustSection storeProductId={data.id} currentStock={data.stock} onChanged={reload} />}
       <ConfirmDialog
         visible={confirmRemove}
