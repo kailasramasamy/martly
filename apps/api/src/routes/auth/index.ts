@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import bcrypt from "bcryptjs";
 import { loginSchema, registerSchema, selectOrgSchema, updateProfileSchema, sendOtpSchema, verifyOtpSchema, deleteAccountSchema } from "@martly/shared/schemas";
 import type { ApiResponse, AuthTokens, LoginResponse, OrgSummary } from "@martly/shared/types";
@@ -9,9 +9,10 @@ import { requireRole } from "../../middleware/authorize.js";
 import { sendNotification } from "../../services/notification.js";
 import { ensureReferralCode } from "../../services/referral-code.js";
 import { issueOtp, verifyOtp } from "../../services/otp.js";
-import { assertNoOrdersInProgress, deleteCustomerAccount } from "../../services/account-deletion.js";
+import { assertNoOrdersInProgress, deleteAccount } from "../../services/account-deletion.js";
 import { issueSession, signAccessToken, signOrgSelectToken } from "../../services/auth-tokens.js";
 import { resolvePermissions } from "../../services/permissions.js";
+import { freePhoneEmail } from "../../services/phone-email.js";
 import { phoneChangeRoutes } from "./phone.js";
 
 interface MeExtras {
@@ -40,6 +41,35 @@ async function getUserOrgs(prisma: FastifyInstance["prisma"], userId: string): P
 }
 
 const NO_ORG_ROLES: string[] = ["SUPER_ADMIN", "CUSTOMER", "BRAND_PARTNER"];
+
+/** Welcome notification and referral code for a new shopper; neither holds up the sign-up */
+function welcome(app: FastifyInstance, userId: string, log: FastifyBaseLogger) {
+  sendNotification(app.fcm, app.prisma, {
+    userId,
+    type: "WELCOME",
+    title: "Welcome to Martly!",
+    body: "Start exploring fresh groceries and daily essentials near you.",
+    data: { screen: "home" },
+  });
+  ensureReferralCode(app.prisma, userId).catch((err: unknown) => log.error({ err, userId }, "Referral code not created"));
+}
+
+/** The account on this phone (unique, so one per number), or a new shopper with a placeholder email */
+async function findOrCreatePhoneUser(app: FastifyInstance, phone: string, log: FastifyBaseLogger) {
+  const existing = await app.prisma.user.findUnique({ where: { phone } });
+  if (existing) return existing;
+  const user = await app.prisma.user.create({
+    data: {
+      email: await freePhoneEmail(app.prisma, phone),
+      name: "",
+      passwordHash: await bcrypt.hash(crypto.randomUUID(), 10),
+      phone,
+      role: "CUSTOMER",
+    },
+  });
+  welcome(app, user.id, log);
+  return user;
+}
 
 export async function authRoutes(app: FastifyInstance) {
   await app.register(phoneChangeRoutes);
@@ -140,15 +170,7 @@ export async function authRoutes(app: FastifyInstance) {
       },
     });
 
-    // Fire-and-forget: welcome notification + referral code
-    sendNotification(app.fcm, app.prisma, {
-      userId: user.id,
-      type: "WELCOME",
-      title: "Welcome to Martly!",
-      body: "Start exploring fresh groceries and daily essentials near you.",
-      data: { screen: "home" },
-    });
-    ensureReferralCode(app.prisma, user.id).catch(() => {});
+    welcome(app, user.id, request.log);
 
     const response: ApiResponse<AuthTokens> = {
       success: true,
@@ -175,35 +197,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (!(await verifyOtp(app.prisma, phone, otp))) {
       return reply.unauthorized("Invalid OTP");
     }
-
-    // Find or create user by phone (unique, so one account per number)
-    let user = await app.prisma.user.findUnique({ where: { phone } });
-
-    if (!user) {
-      // Create new customer — generate placeholder email and password hash
-      const placeholderEmail = `${phone}@phone.martly.app`;
-      const randomHash = await bcrypt.hash(crypto.randomUUID(), 10);
-
-      user = await app.prisma.user.create({
-        data: {
-          email: placeholderEmail,
-          name: "",
-          passwordHash: randomHash,
-          phone,
-          role: "CUSTOMER",
-        },
-      });
-
-      // Fire-and-forget: welcome notification + referral code
-      sendNotification(app.fcm, app.prisma, {
-        userId: user.id,
-        type: "WELCOME",
-        title: "Welcome to Martly!",
-        body: "Start exploring fresh groceries and daily essentials near you.",
-        data: { screen: "home" },
-      });
-      ensureReferralCode(app.prisma, user.id).catch(() => {});
-    }
+    const user = await findOrCreatePhoneUser(app, phone, request.log);
 
     // For org-scoped roles (STAFF, STORE_MANAGER, ORG_ADMIN), include organizationId in token
     let organizationId: string | undefined;
@@ -259,6 +253,11 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.unauthorized("Account no longer exists");
     }
     const { organizationId } = payload;
+    // A session started under a role with no organization (a shopper since made staff) has to sign in again and
+    // pick one: an org role with no organization would be scoped to nothing
+    if (!organizationId && !NO_ORG_ROLES.includes(account.role)) {
+      return reply.unauthorized("Your access has changed. Please sign in again.");
+    }
     if (organizationId && account.role !== "SUPER_ADMIN") {
       const membership = await app.prisma.userStore.findFirst({
         where: { userId: account.id, store: { organizationId } },
@@ -357,7 +356,7 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.unauthorized("Invalid OTP");
     }
 
-    await deleteCustomerAccount(app.prisma, sub);
+    await deleteAccount(app.prisma, sub);
     const response: ApiResponse<{ deleted: boolean }> = { success: true, data: { deleted: true } };
     return response;
   });

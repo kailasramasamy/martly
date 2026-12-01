@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "../../generated/prisma/index.js";
+import { assertNoActiveTrips, lockUser } from "./team-removal.js";
 
 const IN_PROGRESS_STATUSES = ["PENDING", "CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY"] as const;
 
@@ -9,11 +10,13 @@ function httpError(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode });
 }
 
-export async function assertNoOrdersInProgress(prisma: FastifyInstance["prisma"], userId: string) {
+/** `byAdmin` words the refusal for an admin deleting someone else's account */
+export async function assertNoOrdersInProgress(prisma: Prisma.TransactionClient, userId: string, byAdmin = false) {
   const active = await prisma.order.count({ where: { userId, status: { in: [...IN_PROGRESS_STATUSES] } } });
-  if (active > 0) {
-    throw httpError(409, "You have an order in progress. You can delete your account once it is delivered or cancelled.");
-  }
+  if (active === 0) return;
+  throw httpError(409, byAdmin
+    ? "This user has an order in progress. The account can be deleted once it is delivered or cancelled."
+    : "You have an order in progress. You can delete your account once it is delivered or cancelled.");
 }
 
 /** Personal data with no record-keeping value is deleted outright. */
@@ -24,6 +27,10 @@ async function deletePersonalData(tx: Prisma.TransactionClient, userId: string, 
   await tx.notification.deleteMany({ where: { userId } });
   await tx.basketAddOn.deleteMany({ where: { userId } });
   await tx.loyaltyBalance.deleteMany({ where: { userId } });
+  await tx.userStore.deleteMany({ where: { userId } });
+  await tx.memberPermission.deleteMany({ where: { userId } });
+  await tx.slotRider.deleteMany({ where: { riderId: userId } });
+  await tx.slotRiderOverride.deleteMany({ where: { riderId: userId } });
   if (phone) await tx.otpCode.deleteMany({ where: { phone } });
 }
 
@@ -49,14 +56,15 @@ async function forfeitWallet(tx: Prisma.TransactionClient, userId: string, balan
 }
 
 /**
- * Deletes a customer's account: personal data is erased or anonymised, order records are kept,
- * and the user row is marked deleted so it can no longer sign in or refresh tokens.
+ * Deletes an account (a shopper's own, or a team member's by an admin): personal data and store access are erased or
+ * anonymised, order records are kept, and the user row is marked deleted so it can no longer sign in or refresh tokens.
  */
-export async function deleteCustomerAccount(prisma: FastifyInstance["prisma"], userId: string) {
-  await assertNoOrdersInProgress(prisma, userId);
-
+export async function deleteAccount(prisma: FastifyInstance["prisma"], userId: string, byAdmin = false) {
   const passwordHash = await bcrypt.hash(crypto.randomUUID(), 10);
   await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId);
+    await assertNoOrdersInProgress(tx, userId, byAdmin);
+    await assertNoActiveTrips(tx, userId);
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     await deletePersonalData(tx, userId, user.phone);
     await anonymiseRecords(tx, userId);

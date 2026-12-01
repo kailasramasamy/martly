@@ -97,8 +97,8 @@ function CustomerDetailScreen({ id }: { id: string }) {
           <ConfirmDialog
             visible={confirmDelete}
             title="Delete customer?"
-            message={`This permanently removes ${data.name}, their ${data._count.orders} order(s), ${data._count.reviews} review(s), addresses and wallet. It can't be undone.`}
-            confirmLabel="Delete permanently"
+            message={`${data.name} can no longer sign in, and their addresses and wallet balance are removed. Their ${data._count.orders} order(s) are kept for the accounts, without their address or name. It can't be undone.`}
+            confirmLabel="Delete account"
             running={running}
             onConfirm={remove}
             onClose={() => setConfirmDelete(false)}

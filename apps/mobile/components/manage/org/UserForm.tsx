@@ -51,7 +51,7 @@ export function UserForm({ user, addOns = [] }: { user?: UserDetail; addOns?: st
 
   const remove = async () => {
     if (!user) return;
-    const done = await run(() => api.delete(`/api/v1/users/${user.id}`), "User deleted");
+    const done = await run(() => api.delete(`/api/v1/users/${user.id}`), isSuper ? "User deleted" : "Removed from your team");
     if (done) router.back();
   };
 
@@ -63,7 +63,14 @@ export function UserForm({ user, addOns = [] }: { user?: UserDetail; addOns?: st
       <UserFields draft={draft} set={(patch) => setDraft((d) => ({ ...d, ...patch }))} roles={roles} creating={creating} isSuper={isSuper} />
       {user && can(me, "users", "delete") && user.id !== me?.id && (
         <SectionCard title="Danger zone">
-          <DeleteAction title="Delete this user?" message="This permanently removes the user along with their orders, reviews and store assignments." loading={running} onConfirm={remove} />
+          <DeleteAction
+            title={isSuper ? "Delete this account?" : "Remove from your team?"}
+            message={isSuper
+              ? "They can no longer sign in, and their personal details are removed. Orders they placed are kept for the accounts."
+              : "They lose access to your stores and your team."}
+            loading={running}
+            onConfirm={remove}
+          />
         </SectionCard>
       )}
     </ManageStackScreen>

@@ -2266,6 +2266,8 @@ model OtpCode {
   codeHash  String   @map("code_hash")
   attempts  Int      @default(0)
   expiresAt DateTime @map("expires_at")
+  /// The resend cooldown runs from here; a wrong guess bumps updatedAt
+  sentAt    DateTime @default(now()) @map("sent_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

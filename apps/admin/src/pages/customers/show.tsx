@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Show, ShowButton } from "@refinedev/antd";
-import { useShow, useList, useDelete } from "@refinedev/core";
+import { useShow, useList, useDelete, useCan } from "@refinedev/core";
 import { useParams, useNavigate } from "react-router";
 import {
   Typography,
@@ -17,8 +17,6 @@ import {
   Button,
   Modal,
   Alert,
-  Steps,
-  Spin,
 } from "antd";
 import {
   UserOutlined,
@@ -114,6 +112,8 @@ export const CustomerShow = () => {
   }, [id]);
 
   const { mutate: deleteUser, isLoading: isDeleting } = useDelete();
+  // Only a super admin deletes a shopper's account; an organization can't
+  const { data: deleteAccess } = useCan({ resource: "customers", action: "delete" });
 
   const { data: ordersData, isLoading: ordersLoading } = useList({
     resource: "orders",
@@ -127,7 +127,6 @@ export const CustomerShow = () => {
   const nonCancelledOrders = orders.filter((o) => o.status !== "CANCELLED");
   const totalSpent = nonCancelledOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
   const addresses = (record?.addresses as AddressRecord[] | undefined) ?? [];
-  const reviewCount = (record as any)?._count?.reviews ?? 0;
 
   const handleDelete = () => {
     if (!id) return;
@@ -147,7 +146,7 @@ export const CustomerShow = () => {
       isLoading={isLoading}
       canEdit={false}
       canDelete={false}
-      headerButtons={
+      headerButtons={deleteAccess?.can ? (
         <Button
           danger
           icon={<DeleteOutlined />}
@@ -155,7 +154,7 @@ export const CustomerShow = () => {
         >
           Delete Customer
         </Button>
-      }
+      ) : null}
     >
       <ReadableSection>
         <Row gutter={[16, 16]}>
@@ -525,64 +524,34 @@ export const CustomerShow = () => {
           closable={!isDeleting}
           maskClosable={!isDeleting}
           keyboard={!isDeleting}
-          footer={isDeleting ? null : [
-            <Button key="cancel" onClick={() => setDeleteModalOpen(false)}>
+          footer={[
+            <Button key="cancel" disabled={isDeleting} onClick={() => setDeleteModalOpen(false)}>
               Cancel
             </Button>,
             <Button
               key="delete"
               danger
               type="primary"
+              loading={isDeleting}
               onClick={handleDelete}
             >
-              Delete Permanently
+              Delete account
             </Button>,
           ]}
         >
-          {isDeleting ? (
-            <div style={{ textAlign: "center", padding: "24px 0" }}>
-              <Spin size="large" />
-              <div style={{ marginTop: 20 }}>
-                <Typography.Title level={5} style={{ marginBottom: 4 }}>
-                  Deleting customer data...
-                </Typography.Title>
-                <Text type="secondary">
-                  Removing orders, reviews, addresses, and all associated records
-                </Text>
-              </div>
-              <Steps
-                direction="vertical"
-                size="small"
-                current={-1}
-                status="process"
-                style={{ marginTop: 24, textAlign: "left", maxWidth: 300, margin: "24px auto 0" }}
-                items={[
-                  { title: "Removing orders & items", status: "process" },
-                  { title: "Removing reviews", status: "wait" },
-                  { title: "Removing addresses & tokens", status: "wait" },
-                  { title: "Deleting account", status: "wait" },
-                ]}
-              />
-            </div>
-          ) : (
-            <>
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 16 }}
-                message="This action is irreversible"
-                description="All data associated with this customer will be permanently deleted."
-              />
-              <Descriptions column={1} size="small" bordered>
-                <Descriptions.Item label="Customer">{record?.name || "—"}</Descriptions.Item>
-                <Descriptions.Item label="Phone">{record?.phone || record?.email || "—"}</Descriptions.Item>
-                <Descriptions.Item label="Orders">{orders.length} order(s) + all items & status logs</Descriptions.Item>
-                <Descriptions.Item label="Addresses">{addresses.length} saved address(es)</Descriptions.Item>
-                <Descriptions.Item label="Reviews">{reviewCount} review(s)</Descriptions.Item>
-                <Descriptions.Item label="Also removed">Wishlist, device tokens, coupon usage</Descriptions.Item>
-              </Descriptions>
-            </>
-          )}
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="This can't be undone"
+            description="The customer can no longer sign in. Their addresses, wishlist, device tokens and wallet balance are removed. Their orders are kept for the accounts, without their address or name."
+          />
+          <Descriptions column={1} size="small" bordered>
+            <Descriptions.Item label="Customer">{record?.name || "—"}</Descriptions.Item>
+            <Descriptions.Item label="Phone">{record?.phone || record?.email || "—"}</Descriptions.Item>
+            <Descriptions.Item label="Orders kept">{orders.length} order(s)</Descriptions.Item>
+            <Descriptions.Item label="Addresses removed">{addresses.length} saved address(es)</Descriptions.Item>
+          </Descriptions>
         </Modal>
       </ReadableSection>
     </Show>

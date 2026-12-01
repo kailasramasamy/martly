@@ -15,7 +15,6 @@ async function syncUserStores(userId: string, before: string[], after: string[])
 export interface UserSubmission {
   name: string;
   email: string;
-  phone: string;
   password: string;
   role: string;
   storeIds: string[];
@@ -33,7 +32,7 @@ async function saveAddOns(userId: string, form: UserSubmission): Promise<number>
 
 /** Create or update the user, reconcile store assignments, then save responsibilities. ORG_ADMIN may not send email or password on update. */
 export async function saveUser(existing: UserDetail | undefined, form: UserSubmission): Promise<{ id: string; failed: number }> {
-  const fields = { name: form.name.trim(), phone: form.phone.trim() || undefined, ...(form.role !== existing?.role ? { role: form.role } : {}) };
+  const fields = { name: form.name.trim(), ...(form.role !== existing?.role ? { role: form.role } : {}) };
   const superFields = form.isSuper ? { email: form.email.trim(), ...(form.password ? { password: form.password } : {}) } : {};
   const saved = existing
     ? await api.put<{ id: string }>(`/api/v1/users/${existing.id}`, { ...fields, ...superFields })

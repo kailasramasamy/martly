@@ -47,9 +47,6 @@ export const UserCreate = () => {
                 <Form.Item label="Password" name="password" rules={[{ required: true, min: 8 }]}>
                   <Input.Password />
                 </Form.Item>
-                <Form.Item label="Phone" name="phone">
-                  <Input />
-                </Form.Item>
                 <Form.Item label="Role" name="role" rules={[{ required: true }]}>
                   <Select options={roleOptions} placeholder="Select role" />
                 </Form.Item>

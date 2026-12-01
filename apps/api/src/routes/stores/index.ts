@@ -591,7 +591,7 @@ export async function storeRoutes(app: FastifyInstance) {
 
       const { userId, role } = request.body as { userId: string; role?: string };
 
-      const targetUser = await app.prisma.user.findUnique({ where: { id: userId } });
+      const targetUser = await app.prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
       if (!targetUser) return reply.notFound("User not found");
 
       // Org admins can only assign people who aren't already staff of another organization

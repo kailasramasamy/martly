@@ -52,7 +52,7 @@ Paths in this table and the next two are under `apps/api/src/`.
 
 | # | Chunk | Paths | ~Lines | Status | Findings |
 |---|---|---|---|---|---|
-| 2.1 | Auth and access | `middleware/`, `services/otp.ts`, `services/auth-tokens.ts`, `services/permissions.ts`, `services/ws-access.ts`, `services/order-access.ts`, `services/catalog-access.ts`, `services/rate-limit.ts`, `services/secrets.ts`, `services/signed-link.ts`, `services/account-deletion.ts`, `routes/auth/`, `routes/users/`, `routes/organizations/` | 1.9K | todo | |
+| 2.1 | Auth and access | `middleware/`, `services/otp.ts`, `services/auth-tokens.ts`, `services/permissions.ts`, `services/ws-access.ts`, `services/order-access.ts`, `services/catalog-access.ts`, `services/rate-limit.ts`, `services/secrets.ts`, `services/signed-link.ts`, `services/account-deletion.ts`, `routes/auth/`, `routes/users/`, `routes/organizations/` | 1.9K | done (2026-12-01) | 10 / 10 / 0; the fix reviews found about 20 more over 6 passes, fixed or backlogged (7) |
 | 2.2 | Server setup | `app.ts`, `server.ts`, `load-env.ts`, `plugins/`, `lib/`, `utils/`, `services/ws-manager.ts`, `services/error-reply.ts` | 1.8K | todo | |
 | 2.3 | Shared permissions and constants | `packages/shared/src/permissions/`, `packages/shared/src/constants/` | ~1.5K | todo | |
 
@@ -146,11 +146,18 @@ Findings deferred from a chunk go here, with the chunk number. Each one waits un
 | 1.6 | Stock-check bulk updates (`carryUpdate`, `saveSizes`) lock rows in scan order, not id order, so they can still deadlock with a count approval on the same aisle. Lock with `ORDER BY id COLLATE "C" FOR UPDATE` first. | Rare (an aisle-wide stock check during an approval of that aisle); low risk. |
 | 1.6 | Packed units on a count's shelf snapshot are `quantity` only. BOGO `freeQuantity` units are packed too, but delivery also deducts only `quantity`, so free units never leave stock. | A ledger question for buy X get Y offers; check with chunk 1.3's offers owner. |
 | 1.6 | In the admin, an approver entering a recount sends every line, not just the flagged ones, and gets "Only the products sent for recount can be counted again". | Admin change; send only `recountRequested` lines during RECOUNT. |
+| 2.1 | A team member removed from their last store (Users, store staff or Riders) keeps their STAFF/RIDER role with no organization, so login and OTP refuse them and they lose their shopper account and wallet. Turning them back into a CUSTOMER breaks adding them back (store-staff add never sets the role). | Design decision: login falls back to a shopper session for an org role with no organization, or adding to a store sets the role. |
+| 2.1 | Rider routes (`POST /riders`, `PUT /riders/:id`) still set a phone (an OTP login), email and password from the request, with no OTP, so a manager could put their own number on a rider's login. | Behaviour change: riders are created by phone today. Decide how riders get their number (invite + OTP). |
+| 2.1 | Trip creation and assignment don't lock the rider, so a removal or deletion can pass `assertNoActiveTrips` while a trip is being assigned. `DELETE /riders/:id` ignores PLANNED trips. | Delivery chunk: take `lockUser` in the trip-assign transactions; reuse `assertNoActiveTrips` in the riders route. |
+| 2.1 | Admin user create and edit compare emails case-sensitively and don't map P2002 to 409, so `Owner@x.in` and `owner@x.in` can both exist. | Lowercase emails in the user schemas (login too) after checking prod for case duplicates. |
+| 2.1 | A super admin demoting staff to CUSTOMER leaves their store links, and can delete an organization's only ORG_ADMIN with no warning. | Admin guardrails. |
+| 2.1 | `verify-otp` for a brand-new number double-tapped can 500 on the unique phone. | Catch P2002 on create and re-read by phone. |
+| 2.1 | Owners lost "Delete customer" (it always returned 403). If owners should be able to drop a shopper from their org, that needs its own route. | Product decision. |
 | 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
 
 ## Progress
 
-- **Phases:** 1 of 9 done (phase 1, 2026-12-01). Phase 2 is next.
-- **Chunks:** 6 of 40 done.
+- **Phases:** 1 of 9 done (phase 1, 2026-12-01). Phase 2 in progress.
+- **Chunks:** 7 of 40 done.
 - **Started:** 2026-12-01.
-- **Now:** Phase 2, chunk 2.1 (Auth and access): next.
+- **Now:** Phase 2, chunk 2.2: next.

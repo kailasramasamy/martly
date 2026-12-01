@@ -1,15 +1,11 @@
 import bcrypt from "bcryptjs";
 import type { Prisma, UserRole } from "../../../generated/prisma/client.js";
 import type { OnboardingOwnerInput } from "@martly/shared/schemas";
+import { freePhoneEmail, isPhoneEmail } from "../phone-email.js";
 
 type Tx = Prisma.TransactionClient;
 
 export const fail = (message: string, statusCode = 409) => Object.assign(new Error(message), { statusCode });
-
-const PHONE_EMAIL = "@phone.martly.app";
-
-/** OTP-only logins carry a placeholder email made from the phone */
-export const isPhoneEmail = (email: string) => email.endsWith(PHONE_EMAIL);
 
 export async function assertEmailFree(tx: Tx, email: string, exceptUserId?: string) {
   const taken = await tx.user.findUnique({ where: { email }, select: { id: true } });
@@ -25,7 +21,7 @@ export async function passwordData(email: string, password?: string) {
 
 /** A new login on this phone; without a password it signs in by OTP only */
 export async function createLogin(tx: Tx, person: OnboardingOwnerInput, role: UserRole) {
-  const email = person.email ?? `${person.phone}${PHONE_EMAIL}`;
+  const email = person.email ?? (await freePhoneEmail(tx, person.phone));
   await assertEmailFree(tx, email);
   const passwordHash = (await passwordData(email, person.password)).passwordHash ?? (await bcrypt.hash(crypto.randomUUID(), 10));
   return tx.user.create({ data: { email, name: person.name, phone: person.phone, passwordHash, role } });

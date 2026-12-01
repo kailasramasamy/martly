@@ -56,8 +56,8 @@ export const UserEdit = () => {
                 >
                   <Input disabled={!isSuperAdmin} />
                 </Form.Item>
-                <Form.Item label="Phone" name="phone">
-                  <Input />
+                <Form.Item label="Phone" name="phone" extra="Team members add their own number by OTP in the app">
+                  <Input disabled />
                 </Form.Item>
                 <Form.Item label="Role" name="role" rules={[{ required: true }]}>
                   <Select options={roleOptions} placeholder="Select role" />

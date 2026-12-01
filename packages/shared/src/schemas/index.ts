@@ -3,6 +3,7 @@ import { NEEDED_ITEM_SIZES } from "../item-size/index.js";
 import { sectionSourceSchema } from "./storefront.js";
 import { BULK_STATUSES } from "../order-flow/index.js";
 import { storeSlugSchema } from "./towns.js";
+import { accountEmail, isReservedEmail } from "./reserved-email.js";
 import { CodCollectionMode, DeliveryFailureReason, UserRole, StoreStatus, OrderStatus, PaymentStatus, UnitType, FoodType, ProductType, StorageType, DiscountType, ReviewStatus, BannerPlacement, EDITABLE_COLLECTION_KINDS, BannerActionType, FESTIVAL_REGIONS, MembershipDuration, SubscriptionFrequency, SubscriptionDeliveryMode, StorePostKind, Difficulty, SearchSortBy, SearchEventType, CartBuilderSource, GLOSSARY_LANGUAGES, SUPPORTED_LANGUAGES, CatalogDraftStatus, ItemShape, Permission, StockCountStatus, ReturnRemedy, ReturnMethod, RefuseReason } from "../constants/index.js";
 
 // ── Translations ─────────────────────────────────────
@@ -30,8 +31,10 @@ export const selectOrgSchema = z.object({
 });
 export type SelectOrgInput = z.infer<typeof selectOrgSchema>;
 
+export { isReservedEmail };
+
 export const registerSchema = z.object({
-  email: z.string().email(),
+  email: accountEmail,
   password: z.string().min(8),
   name: z.string().min(1),
   phone: z.string().optional(),
@@ -60,11 +63,6 @@ export const userSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type User = z.infer<typeof userSchema>;
-
-export const createUserSchema = registerSchema.extend({
-  role: z.nativeEnum(UserRole).default(UserRole.CUSTOMER),
-});
-export type CreateUserInput = z.infer<typeof createUserSchema>;
 
 /** Owner-granted add-ons for a member in the caller's organization (replaces the full set) */
 export const updateMemberPermissionsSchema = z.object({
@@ -1825,6 +1823,7 @@ export const speechTranscribeSchema = z.object({
   purpose: z.enum(["list", "post"]).default("list"),
 });
 export * from "./onboarding.js";
+export * from "./users.js";
 export * from "./towns.js";
 export * from "./offers.js";
 export * from "./price-review.js";

@@ -49,6 +49,7 @@ interface UserRecord {
 }
 
 interface Identity {
+  id: string;
   role: string;
 }
 
@@ -160,7 +161,12 @@ export const UserList = () => {
             <Space>
               <ShowButton hideText size="small" recordItemId={record.id} />
               <EditButton hideText size="small" recordItemId={record.id} />
-              <DeleteButton hideText size="small" recordItemId={record.id} />
+              {record.id !== identity?.id && <DeleteButton
+                hideText
+                size="small"
+                recordItemId={record.id}
+                confirmTitle={isSuperAdmin ? "Delete this account? Orders they placed are kept." : "Remove from your team? They lose access to your stores."}
+              />}
             </Space>
           )}
         />

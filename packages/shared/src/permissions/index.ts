@@ -65,7 +65,7 @@ export const RESOURCE_PERMISSIONS = {
   // Organization
   organizations: "PLATFORM",
   users: P.TEAM_MANAGE,
-  customers: { list: P.REFUNDS_ISSUE, show: P.REFUNDS_ISSUE, edit: P.REFUNDS_ISSUE, delete: "OWNER" },
+  customers: { list: P.REFUNDS_ISSUE, show: P.REFUNDS_ISSUE, edit: P.REFUNDS_ISSUE, delete: "PLATFORM" },
   stores: { list: "STAFF", show: "STAFF", edit: P.STORE_SETTINGS, create: "OWNER", delete: "OWNER" },
 
   // Catalog

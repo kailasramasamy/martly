@@ -5,6 +5,7 @@ import { ROLE_ADDONS, effectivePermissions } from "@martly/shared/permissions";
 import type { ApiResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
+import { getOrgUser } from "../../middleware/org-scope.js";
 import { notifyTeamMember } from "../../services/notify/team-alerts.js";
 
 interface MemberAccess {
@@ -33,7 +34,7 @@ export async function memberPermissionRoutes(app: FastifyInstance) {
   }
 
   app.get<{ Params: { id: string } }>("/:id/permissions", { preHandler }, async (request, reply) => {
-    const { organizationId } = request.user;
+    const { organizationId } = getOrgUser(request);
     if (!organizationId) return reply.badRequest("Select an organization first");
     const member = await loadMember(request.params.id, organizationId);
     if (!member) return reply.notFound("Member not found in this organization");
@@ -46,7 +47,7 @@ export async function memberPermissionRoutes(app: FastifyInstance) {
   });
 
   app.put<{ Params: { id: string } }>("/:id/permissions", { preHandler }, async (request, reply) => {
-    const { organizationId } = request.user;
+    const { organizationId, sub } = getOrgUser(request);
     if (!organizationId) return reply.badRequest("Select an organization first");
     const { permissions } = updateMemberPermissionsSchema.parse(request.body);
     const member = await loadMember(request.params.id, organizationId);
@@ -63,7 +64,7 @@ export async function memberPermissionRoutes(app: FastifyInstance) {
       update: { permissions: addOns },
     });
 
-    void notifyTeamMember(app.fcm, app.prisma, request.params.id, request.user.sub, { kind: "access" });
+    void notifyTeamMember(app.fcm, app.prisma, request.params.id, sub, { kind: "access" });
 
     const response: ApiResponse<MemberAccess> = { success: true, data: access(member.role, addOns) };
     return response;

@@ -1,7 +1,8 @@
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client.js";
 import { ONBOARDING_STAFF_ROLES, type OnboardingStaffInput } from "@martly/shared/schemas";
 import type { OnboardingTeamMember } from "@martly/shared/types";
-import { createLogin, fail, isPhoneEmail, upgradeShopperLogin } from "./owner.js";
+import { createLogin, fail, upgradeShopperLogin } from "./owner.js";
+import { isPhoneEmail } from "../phone-email.js";
 
 type Tx = Prisma.TransactionClient;
 const STAFF_ROLES: string[] = [...ONBOARDING_STAFF_ROLES];

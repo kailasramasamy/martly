@@ -60,7 +60,7 @@ async function deliverSms(phone: string, code: string, log: FastifyBaseLogger) {
 
 export async function issueOtp(prisma: Prisma, phone: string, log: FastifyBaseLogger) {
   const existing = await prisma.otpCode.findUnique({ where: { phone } });
-  const waitMs = existing ? existing.updatedAt.getTime() + RESEND_COOLDOWN_MS - Date.now() : 0;
+  const waitMs = existing ? existing.sentAt.getTime() + RESEND_COOLDOWN_MS - Date.now() : 0;
   if (waitMs > 0) throw httpError(429, `Please wait ${Math.ceil(waitMs / 1000)}s before requesting a new OTP`);
 
   const fixed = reviewCode(phone);
@@ -68,7 +68,7 @@ export async function issueOtp(prisma: Prisma, phone: string, log: FastifyBaseLo
   const code = fixed ?? crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
   if (!fixed) await deliverSms(phone, code, log);
 
-  const data = { codeHash: hashCode(phone, code), attempts: 0, expiresAt: new Date(Date.now() + OTP_TTL_MS) };
+  const data = { codeHash: hashCode(phone, code), attempts: 0, sentAt: new Date(), expiresAt: new Date(Date.now() + OTP_TTL_MS) };
   await prisma.otpCode.upsert({ where: { phone }, create: { phone, ...data }, update: data });
 }
 

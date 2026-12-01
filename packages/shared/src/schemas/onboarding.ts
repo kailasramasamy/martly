@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { StoreSize } from "../constants/onboarding.js";
+import { isReservedEmail } from "./reserved-email.js";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
 const mobile = z.string().regex(/^\d{10}$/, "Enter the 10-digit mobile number");
@@ -9,7 +10,7 @@ const password = z.string().min(8, "At least 8 characters");
 export const onboardingOwnerSchema = z.object({
   name: z.string().trim().min(2),
   phone: mobile,
-  email: z.string().trim().toLowerCase().email().optional(),
+  email: z.string().trim().toLowerCase().email().refine((e) => !isReservedEmail(e), "Use your own email address").optional(),
   password: password.optional(),
 });
 export type OnboardingOwnerInput = z.infer<typeof onboardingOwnerSchema>;

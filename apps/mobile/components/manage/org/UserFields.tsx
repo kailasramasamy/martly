@@ -43,7 +43,7 @@ export function UserFields({ draft, set, roles, creating, isSuper }: UserFieldsP
       <SectionCard title="User details">
         <TextField label="Name" required value={draft.name} onChangeText={(name) => set({ name })} />
         <TextField label="Email" required autoCapitalize="none" keyboardType="email-address" editable={emailEditable} hint={emailEditable ? undefined : "Only a super admin can change email"} value={draft.email} onChangeText={(email) => set({ email })} />
-        <TextField label="Phone" keyboardType="phone-pad" value={draft.phone} onChangeText={(phone) => set({ phone })} />
+        {!creating && <TextField label="Phone" editable={false} hint="Team members add their own number by OTP in the app" value={draft.phone} onChangeText={() => {}} />}
         <SelectField label="Role" required value={draft.role || null} options={roleOptions(roles)} onChange={(role) => set({ role })} />
       </SectionCard>
       {emailEditable && (
