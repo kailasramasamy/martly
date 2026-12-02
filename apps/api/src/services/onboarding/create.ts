@@ -91,7 +91,9 @@ export async function updateOnboarding(prisma: PrismaClient, storeId: string, in
       const region = regionOf(town.state);
       await tx.organization.update({ where: { id: store.organizationId }, data: { festivalRegions: region ? [region] : ["ALL"] } });
     }
-    const updated = await tx.store.update({ where: { id: storeId }, data: { ...storeData(s), ...town, ...(input.size ? { size: input.size } : {}) } });
+    // Slugs are unique per town, so a store moving town takes a free one there, from its name
+    const moved = s.townId && s.townId !== store.townId ? { slug: await freeSlug(tx, "store", s.name ?? store.name, s.townId) } : {};
+    const updated = await tx.store.update({ where: { id: storeId }, data: { ...storeData(s), ...town, ...moved, ...(input.size ? { size: input.size } : {}) } });
     await updateOwner(tx, storeId, input.owner);
     await refreshDelivery(tx, updated, s);
     return updated;

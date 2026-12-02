@@ -11,7 +11,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export async function launchStore(prisma: PrismaClient, storeId: string) {
   return prisma.$transaction(async (tx) => {
-    const store = await tx.store.update({ where: { id: storeId }, data: { status: "ACTIVE", launchedAt: new Date() } });
+    // Only a store still pending launches, so a double click launches (and notifies) once
+    const { count } = await tx.store.updateMany({ where: { id: storeId, status: "PENDING" }, data: { status: "ACTIVE", launchedAt: new Date() } });
+    if (count === 0) throw Object.assign(new Error("This store has already launched"), { statusCode: 409 });
+    const store = await tx.store.findUniqueOrThrow({ where: { id: storeId } });
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`onboarding-plan:${store.organizationId}`}))`;
     if (!(await tx.orgPlanPeriod.count({ where: { organizationId: store.organizationId } }))) {
       const product = await tx.adProduct.findUniqueOrThrow({ where: { code: ONBOARDING_PLAN.code } });

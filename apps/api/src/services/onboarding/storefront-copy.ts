@@ -14,14 +14,16 @@ const MIN_ITEMS = 4;
 
 const json = (v: Prisma.JsonValue | null) => (v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
 
-/** Removes an earlier copy so the step can be re-run while the store is still being set up */
-async function clearPrevious(tx: Tx, store: Store) {
+/** Removes an earlier copy of the parts being copied again, so the step can be re-run while the store is set up */
+async function clearPrevious(tx: Tx, store: Store, parts: Set<string>) {
   const orgId = store.organizationId;
-  await tx.homeSection.deleteMany({ where: { organizationId: orgId } });
-  await tx.banner.deleteMany({ where: { organizationId: orgId, brandCampaignId: null, promoId: null } });
-  await tx.collection.deleteMany({ where: { organizationId: orgId, festivalEventId: null, promo: null } });
-  await tx.membershipPlan.deleteMany({ where: { organizationId: orgId, userMemberships: { none: {} } } });
-  await tx.deliverySlot.deleteMany({ where: { storeId: store.id, orders: { none: {} } } });
+  if (parts.has("homeLayout")) {
+    await tx.homeSection.deleteMany({ where: { organizationId: orgId } });
+    await tx.banner.deleteMany({ where: { organizationId: orgId, brandCampaignId: null, promoId: null } });
+    await tx.collection.deleteMany({ where: { organizationId: orgId, festivalEventId: null, promo: null } });
+  }
+  if (parts.has("memberships")) await tx.membershipPlan.deleteMany({ where: { organizationId: orgId, userMemberships: { none: {} } } });
+  if (parts.has("deliverySlots")) await tx.deliverySlot.deleteMany({ where: { storeId: store.id, orders: { none: {} } } });
 }
 
 /** Template collections a new organisation can use: plain, current, not festival (built per organisation) or promo-run */
@@ -149,16 +151,19 @@ async function copySlots(tx: Tx, templateId: string, storeId: string) {
 
 /** Copies the chosen parts of a template organisation's storefront into a store that is still being set up */
 export async function copyStorefront(prisma: PrismaClient, store: Store, input: CopyStorefrontInput): Promise<StorefrontCopyResult> {
-  const parts = new Set(input.parts);
+  const parts = new Set<string>(input.parts);
+  // Banners point at the collections the home layout copies, so they can't be re-copied without it
+  if (parts.has("banners") && !parts.has("homeLayout")) {
+    throw Object.assign(new Error("Banners use the home layout's collections; copy them together with the home layout"), { statusCode: 400 });
+  }
   const templateId = input.templateOrganizationId;
   const listedRows = await prisma.storeProduct.findMany({ where: { storeId: store.id }, select: { productId: true }, distinct: ["productId"] });
   const listed = new Set(listedRows.map((r) => r.productId));
   const templateBrands = new Set((await prisma.brand.findMany({ where: { organizationId: templateId }, select: { id: true } })).map((b) => b.id));
   return prisma.$transaction(async (tx) => {
     const org = await tx.organization.findUniqueOrThrow({ where: { id: store.organizationId }, select: { id: true, slug: true } });
-    await clearPrevious(tx, store);
-    const wantsCollections = parts.has("homeLayout") || parts.has("banners");
-    const { map, dropped } = wantsCollections ? await copyCollections(tx, templateId, org, listed) : { map: new Map(), dropped: [] };
+    await clearPrevious(tx, store, parts);
+    const { map, dropped } = parts.has("homeLayout") ? await copyCollections(tx, templateId, org, listed) : { map: new Map(), dropped: [] };
     const sections = parts.has("homeLayout") ? await copySections(tx, templateId, org.id, map, templateBrands) : { copied: 0, skipped: 0 };
     return {
       collections: [...map.values()].filter(Boolean).length,

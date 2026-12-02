@@ -6,6 +6,7 @@ import {
 import type { ApiResponse } from "@martly/shared/types";
 import { authenticate } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/authorize.js";
+import { getOrgUser } from "../../middleware/org-scope.js";
 import { createOnboarding, updateOnboarding } from "../../services/onboarding/create.js";
 import { getOnboarding, listOnboarding } from "../../services/onboarding/summary.js";
 import { catalogProposal } from "../../services/onboarding/catalog-proposal.js";
@@ -86,7 +87,7 @@ export async function onboardingRoutes(app: FastifyInstance) {
 
   app.post<Params>("/:storeId/catalog/apply", async (request) => {
     const store = await sizedStore(request.params.storeId);
-    return ok(await applyCatalog(app.prisma, store, applyCatalogSchema.parse(request.body), request.user.sub));
+    return ok(await applyCatalog(app.prisma, store, applyCatalogSchema.parse(request.body), getOrgUser(request).sub));
   });
 
   app.post<Params>("/:storeId/storefront", async (request) => {

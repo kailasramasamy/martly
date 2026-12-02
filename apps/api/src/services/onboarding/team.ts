@@ -35,6 +35,8 @@ async function staffLogin(tx: Tx, organizationId: string, input: OnboardingStaff
   }
   const sameBusiness = STAFF_ROLES.includes(existing.role) && existing.userStores.every((l) => l.store.organizationId === organizationId);
   if (!sameBusiness) throw fail(`${input.phone} already signs in for another business or role; use another number`);
+  // A login has one role across its stores, so a different one here would show on the team list but never apply
+  if (existing.role !== input.role) throw fail(`${existing.name} is already a ${existing.role.replace("_", " ").toLowerCase()} here; add them with that role or change their role first`);
   return existing;
 }
 

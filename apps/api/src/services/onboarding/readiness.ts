@@ -18,7 +18,9 @@ async function emptyEssentialAisles(prisma: PrismaClient, storeId: string) {
   const rows = await prisma.$queryRaw<{ name: string }[]>`
     SELECT s.name FROM subcategories s
     WHERE s.tier = 'ESSENTIAL'
-      AND EXISTS (SELECT 1 FROM products p WHERE p.subcategory_id = s.id AND p.is_active AND p.organization_id IS NULL)
+      -- Only products the catalog step can pick: launched master products with a photo
+      AND EXISTS (SELECT 1 FROM products p WHERE p.subcategory_id = s.id AND p.is_active AND p.organization_id IS NULL
+        AND NOT p.is_draft AND p.image_url IS NOT NULL)
       AND NOT EXISTS (
         SELECT 1 FROM store_products sp JOIN products p ON p.id = sp.product_id
         WHERE sp.store_id = ${storeId} AND p.subcategory_id = s.id AND sp.is_active AND sp.stock > 0)

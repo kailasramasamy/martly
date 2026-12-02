@@ -1,42 +1,48 @@
 import type { FastifyInstance } from "fastify";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { createStoreSchema, updateStoreSchema, storeProductSearchQuerySchema, storeResolveQuerySchema } from "@martly/shared/schemas";
+import { createStoreSchema, updateStoreSchema, storeProductSearchQuerySchema, storeResolveQuerySchema, assignStoreProductSchema, assignStoreStaffSchema } from "@martly/shared/schemas";
 import type { ApiResponse, CategoryFacets, PaginatedResponse, StoreResolution } from "@martly/shared/types";
 import { authenticate, authenticateOptional } from "../../middleware/auth.js";
 import { requirePermission, requireRole } from "../../middleware/authorize.js";
-import { Permission, ownBrandStoreId } from "@martly/shared/constants";
-import { bySize } from "@martly/shared/listing";
+import { Permission } from "@martly/shared/constants";
 import { requireOrgContext, orgScopedStoreFilter, getOrgUser, getOrgStoreIds, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
-import { calculateEffectivePrice } from "../../services/pricing.js";
 import { storeVariant } from "../../services/units.js";
 import { setByHand } from "../../services/master-price.js";
 import { reviewSummaries, withAllSizes, withReviews } from "../../services/store-feed.js";
 import { searchStoreProducts } from "../../services/store-search.js";
-import { decorateStoreProducts, storeProductInclude } from "../../services/store-product-view.js";
-import { injectAd, listingAd, type SponsoredAd } from "../../services/sponsored.js";
-import { boostedListingPage, hasBoost, looseFirstPage, markBrandPicks, NO_BOOST, stapleSubcategoryIds, storeBrandBoost, type BrandBoost } from "../../services/brand-boost.js";
-import { ownProductWhere } from "../../services/own-brand.js";
-import type { PrismaClient } from "../../../generated/prisma/client.js";
+import { storeListingPage, type ListingQuery } from "../../services/store-listing-page.js";
+import { coPurchasedProducts } from "../../services/co-purchase.js";
+import { storeSubstitutes } from "../../services/substitutes.js";
 import { getStoreDiscoveryInfo } from "../../services/store-discovery.js";
 import { catalogCoverage, type CatalogCoverage } from "../../services/catalog-coverage.js";
 import { recordOpeningStock } from "../../services/stock-ledger.js";
 import { notifyStoreStatusChange, notifyTeamMember } from "../../services/notify/team-alerts.js";
-import { categoryFacets, subcategoryIdsUnder } from "../../services/category-browse.js";
-import { rankedListingFind } from "../../services/listing-order.js";
+import { categoryFacets } from "../../services/category-browse.js";
 import { storeWrite, townFields, townSelect } from "../../services/towns.js";
-import { hidesTemplateStores, nearbyStores, resolveStore, type CustomerStore } from "../../services/store-resolve.js";
+import { hidesTemplateStores, liveStoreWhere, nearbyStores, resolveStore, type CustomerStore } from "../../services/store-resolve.js";
 import { refreshStoreBrands } from "../../services/store-brand-names.js";
 
-/** A sponsored product's listings at the store, in the same shape as the rest of a category page */
-async function sponsoredRows(prisma: PrismaClient, storeId: string, productId: string) {
-  const rows = await prisma.storeProduct.findMany({ where: { storeId, productId, isActive: true }, include: storeProductInclude, orderBy: { price: "asc" } });
-  return decorateStoreProducts(prisma, rows);
-}
-
-const CO_PURCHASE_MIN = 3;
+/** Shoppers and guests see only live stores; staff see whatever their org access allows */
+// A shopper's store page: never template stores or ones still being set up; suspended and closed ones stay reachable
+// from old orders and links, though the store list (picking a store) shows live ones only
+const visibleToViewer = (store: { status: string; organization: { isTemplate: boolean } }, user: { role: string }) =>
+  !hidesTemplateStores(user) || (store.status !== "PENDING" && !store.organization.isTemplate);
 
 export async function storeRoutes(app: FastifyInstance) {
-  // List stores (scoped to user's org; guests see all active stores)
+  /**
+   * A store in an organisation that has never been live launches through onboarding (readiness checks, launch date,
+   * its included plan), whatever status it passes through; an owner's later stores, and any store for Super Admin
+   * (template stores, stores made from the Stores page), can be switched on here
+   */
+  async function mayGoLive(store: { id: string; status: string; launchedAt: Date | null; organizationId: string }, role: string) {
+    if (role === "SUPER_ADMIN" || store.status === "ACTIVE" || store.launchedAt) return true;
+    const live = await app.prisma.store.count({
+      where: { organizationId: store.organizationId, id: { not: store.id }, OR: [{ status: "ACTIVE" }, { launchedAt: { not: null } }] },
+    });
+    return live > 0;
+  }
+
+  // List stores (scoped to user's org; shoppers and guests see live stores only)
   app.get("/", { preHandler: [authenticateOptional] }, async (request) => {
     const { page = 1, pageSize = 20, q, organizationId, status } = request.query as { page?: number; pageSize?: number; q?: string; organizationId?: string; status?: string };
     const skip = (Number(page) - 1) * Number(pageSize);
@@ -54,7 +60,7 @@ export async function storeRoutes(app: FastifyInstance) {
       where.status = status;
     }
     if (hidesTemplateStores(getOrgUser(request))) {
-      where.organization = { isTemplate: false };
+      Object.assign(where, liveStoreWhere);
     }
     if (q) {
       where.OR = [{ name: { contains: q, mode: "insensitive" as const } }, { address: { contains: q, mode: "insensitive" as const } }];
@@ -92,7 +98,7 @@ export async function storeRoutes(app: FastifyInstance) {
       where: { id: request.params.id },
       include: { organization: { select: { subscriptionEnabled: true, isTemplate: true } }, town: { select: townSelect } },
     });
-    if (!result || (result.organization.isTemplate && hidesTemplateStores(getOrgUser(request)))) return reply.notFound("Store not found");
+    if (!result || !visibleToViewer(result, getOrgUser(request))) return reply.notFound("Store not found");
 
     if (!(await verifyStoreOrgAccess(request, app.prisma, result.id))) {
       return reply.forbidden("Access denied");
@@ -175,6 +181,7 @@ export async function storeRoutes(app: FastifyInstance) {
       if (!(await verifyStoreOrgAccess(request, app.prisma, existing.id))) {
         return reply.forbidden("Access denied");
       }
+      if (body.status === "ACTIVE" && !(await mayGoLive(existing, getOrgUser(request).role))) return reply.badRequest("Launch the store from onboarding");
 
       // The town sets the state and district brand campaigns target
       const { translations, townId, ...rest } = body;
@@ -225,7 +232,7 @@ export async function storeRoutes(app: FastifyInstance) {
         return reply.forbidden("Access denied");
       }
 
-      const { variantId, price, stock } = request.body as { variantId: string; price: number; stock: number };
+      const { variantId, price, stock } = assignStoreProductSchema.parse(request.body);
 
       const variant = await app.prisma.productVariant.findFirst({
         where: { id: variantId, product: { OR: [{ organizationId: null }, { organizationId: store.organizationId }] } },
@@ -242,7 +249,7 @@ export async function storeRoutes(app: FastifyInstance) {
           data: { storeId: request.params.id, productId: variant.productId, variantId, ...setByHand(price, variant.sellingPrice), stock },
           include: { product: true, variant: true },
         });
-        await recordOpeningStock(tx, [created], request.user.sub);
+        await recordOpeningStock(tx, [created], getOrgUser(request).sub);
         return created;
       });
 
@@ -256,16 +263,11 @@ export async function storeRoutes(app: FastifyInstance) {
 
   // Get store products (guests allowed)
   app.get<{ Params: { id: string } }>("/:id/products", { preHandler: [authenticateOptional] }, async (request, reply) => {
-    const { page = 1, pageSize = 200, isFeatured, hasDiscount, sortBy, q, categoryId, brandId, brandIds, foodType, productId, productIds } = request.query as {
-      page?: number; pageSize?: number; isFeatured?: string; hasDiscount?: string; sortBy?: string; q?: string;
-      categoryId?: string; brandId?: string; brandIds?: string; foodType?: string; productId?: string; productIds?: string;
-    };
-    // Several brands from the brand sheet; older app builds send one brandId
-    const brands = brandIds ? brandIds.split(",").filter(Boolean) : brandId ? [brandId] : [];
-    const skip = (Number(page) - 1) * Number(pageSize);
+    const query = request.query as ListingQuery;
+    const { page = 1, pageSize = 200, q } = query;
 
     const store = await app.prisma.store.findUnique({ where: { id: request.params.id }, include: { organization: { select: { isTemplate: true } } } });
-    if (!store || (store.organization.isTemplate && hidesTemplateStores(getOrgUser(request)))) return reply.notFound("Store not found");
+    if (!store || !visibleToViewer(store, getOrgUser(request))) return reply.notFound("Store not found");
 
     if (!(await verifyStoreOrgAccess(request, app.prisma, store.id))) {
       return reply.forbidden("Access denied");
@@ -284,77 +286,7 @@ export async function storeRoutes(app: FastifyInstance) {
       };
     }
 
-    const where: Record<string, unknown> = { storeId: request.params.id, isActive: true };
-
-    if (productIds) {
-      where.productId = { in: productIds.split(",").filter(Boolean) };
-    } else if (productId) {
-      where.productId = productId;
-    }
-    if (isFeatured === "true") {
-      where.isFeatured = true;
-    }
-    if (hasDiscount === "true") {
-      const now = new Date();
-      where.discountType = { not: null };
-      where.discountValue = { gt: 0 };
-      where.OR = [
-        { discountStart: null, discountEnd: null },
-        { discountStart: { lte: now }, discountEnd: null },
-        { discountStart: null, discountEnd: { gte: now } },
-        { discountStart: { lte: now }, discountEnd: { gte: now } },
-      ];
-    }
-    // A plain category listing (no filters or sort the ad would break) carries one sponsored product, second
-    let ad: SponsoredAd | null = null;
-    // Category listings label the store's own and featured brands, and give them every third slot unless the shopper sorts
-    let boost: BrandBoost | null = null;
-    if (categoryId) {
-      boost = await storeBrandBoost(app.prisma, store.id);
-      const subcategoryIds = await subcategoryIdsUnder(app.prisma, categoryId);
-      where.product = { ...(where.product as Record<string, unknown> ?? {}), subcategoryId: { in: subcategoryIds } };
-      const plain = !hasDiscount && !sortBy && !brands.length && !foodType && !productId && !productIds && !isFeatured;
-      ad = plain ? await listingAd(app.prisma, store, subcategoryIds) : null;
-      // Kept out of the regular results on every page, so it never shows twice
-      if (ad) where.productId = { notIn: [ad.productId] };
-    }
-    if (foodType) {
-      where.product = { ...(where.product as Record<string, unknown> ?? {}), foodType };
-    }
-    if (brands.length) {
-      // The store's own brand is a set of products rather than a brand id; another store's own brand matches nothing
-      const catalogBrands = brands.filter((b) => ownBrandStoreId(b) === null);
-      const anyOf: Prisma.ProductWhereInput[] = catalogBrands.length ? [{ brandId: { in: catalogBrands } }] : [];
-      if (brands.some((b) => ownBrandStoreId(b) === store.id)) anyOf.push(ownProductWhere(await storeBrandBoost(app.prisma, store.id)));
-      where.product = { ...(where.product as Record<string, unknown> ?? {}), OR: anyOf };
-    }
-
-    let orderBy: Record<string, string> = { createdAt: "desc" };
-    if (sortBy === "price_asc") orderBy = { price: "asc" };
-    else if (sortBy === "price_desc") orderBy = { price: "desc" };
-    else if (sortBy === "newest") orderBy = { createdAt: "desc" };
-
-    // id breaks ties (bulk imports share timestamps and prices) so pages never repeat or skip a listing. Unsorted, a
-    // category lists its brands in ranking order
-    const find = categoryId && !sortBy ? await rankedListingFind(app.prisma, store.id) : (w: Prisma.StoreProductWhereInput, from: number, take: number) =>
-      app.prisma.storeProduct.findMany({ where: w, skip: from, take, include: storeProductInclude, orderBy: [orderBy, { id: "asc" }] });
-    const count = (w: Prisma.StoreProductWhereInput) => app.prisma.storeProduct.count({ where: w });
-    const listingWhere = where as Prisma.StoreProductWhereInput;
-    // A staples aisle leads with the store's loose items; the boost then takes turns with the rest as usual
-    const looseIds = categoryId && !sortBy && !brands.length ? await stapleSubcategoryIds(app.prisma) : [];
-    const restBoost = boost && looseIds.length ? { ...boost, stapleSubcategoryIds: [] } : boost;
-    const listingPage = (w: Prisma.StoreProductWhereInput, p: { skip: number; take: number }) => (restBoost && hasBoost(restBoost) && !sortBy && !brands.length
-      ? boostedListingPage(restBoost, w, p, find, count)
-      : Promise.all([find(w, p.skip, p.take), count(w)]).then(([rows, n]) => ({ rows, total: n })));
-    const pageOf = { skip, take: Number(pageSize) };
-    const { rows: storeProducts, total } = looseIds.length
-      ? await looseFirstPage(looseIds, listingWhere, pageOf, find, count, listingPage)
-      : await listingPage(listingWhere, pageOf);
-    const listed = markBrandPicks(await decorateStoreProducts(app.prisma, storeProducts), boost ?? NO_BOOST);
-    // One product's sizes, as its detail screen shows them: smallest first
-    if (productId && !productIds && !sortBy) listed.sort((a, b) => bySize(a.variant, b.variant));
-    const data = ad && Number(page) === 1 ? injectAd(listed, await sponsoredRows(app.prisma, store.id, ad.productId), ad) : listed;
-
+    const { data, total } = await storeListingPage(app.prisma, store, query);
     const response: PaginatedResponse<(typeof data)[0]> = {
       success: true,
       data,
@@ -368,8 +300,8 @@ export async function storeRoutes(app: FastifyInstance) {
     "/:id/category-facets", { preHandler: [authenticateOptional] }, async (request, reply) => {
       const { categoryId } = request.query;
       if (!categoryId) return reply.badRequest("categoryId is required");
-      const store = await app.prisma.store.findUnique({ where: { id: request.params.id }, select: { id: true } });
-      if (!store) return reply.notFound("Store not found");
+      const store = await app.prisma.store.findUnique({ where: { id: request.params.id }, select: { id: true, status: true, organization: { select: { isTemplate: true } } } });
+      if (!store || !visibleToViewer(store, getOrgUser(request))) return reply.notFound("Store not found");
       if (!(await verifyStoreOrgAccess(request, app.prisma, store.id))) return reply.forbidden("Access denied");
       const response: ApiResponse<CategoryFacets> = { success: true, data: await categoryFacets(app.prisma, store.id, categoryId) };
       return response;
@@ -383,96 +315,11 @@ export async function storeRoutes(app: FastifyInstance) {
     { preHandler: [authenticateOptional] },
     async (request, reply) => {
       const { id: storeId, productId } = request.params;
+      const store = await app.prisma.store.findUnique({ where: { id: storeId }, include: { organization: { select: { isTemplate: true } } } });
+      if (!store || !visibleToViewer(store, getOrgUser(request))) return reply.notFound("Store not found");
 
-      const store = await app.prisma.store.findUnique({ where: { id: storeId } });
-      if (!store) return reply.notFound("Store not found");
-
-      // Load the target product
-      const targetSp = await app.prisma.storeProduct.findFirst({
-        where: { storeId, productId },
-        include: { product: true, variant: true },
-      });
-      if (!targetSp) return reply.notFound("Product not found in this store");
-
-      const target = targetSp.product;
-      const targetPrice = Number(targetSp.price);
-
-      // Build subcategory filter: same subcategory, or sibling subcategories (same parent category)
-      let subcategoryIds: string[] = [];
-      if (target.subcategoryId) {
-        subcategoryIds = [target.subcategoryId];
-        const subcat = await app.prisma.subcategory.findUnique({
-          where: { id: target.subcategoryId },
-          select: { categoryId: true },
-        });
-        if (subcat?.categoryId) {
-          const siblings = await app.prisma.subcategory.findMany({
-            where: { categoryId: subcat.categoryId },
-            select: { id: true },
-          });
-          subcategoryIds = siblings.map((s) => s.id);
-        }
-      }
-
-      // Build substitute query: similar subcategory, same foodType, price within ±50%
-      const priceLow = Math.round(targetPrice * 0.5 * 100) / 100;
-      const priceHigh = Math.round(targetPrice * 1.5 * 100) / 100;
-      const subWhere: Record<string, unknown> = {
-        storeId,
-        isActive: true,
-        stock: { gt: 0 },
-        productId: { not: productId },
-        price: { gte: priceLow, lte: priceHigh },
-        product: {
-          isActive: true,
-          ...(subcategoryIds.length > 0 ? { subcategoryId: { in: subcategoryIds } } : {}),
-          ...(target.foodType ? { foodType: target.foodType } : {}),
-        },
-      };
-
-      const substitutes = await app.prisma.storeProduct.findMany({
-        where: subWhere,
-        include: {
-          product: { include: { subcategory: true, variants: true } },
-          variant: true,
-        },
-        orderBy: [{ price: "asc" }],
-        take: 10,
-      });
-
-      // Deduplicate by product ID (keep cheapest variant per product)
-      const seenProducts = new Set<string>();
-      const uniqueSubs = substitutes.filter((sp) => {
-        if (seenProducts.has(sp.productId)) return false;
-        seenProducts.add(sp.productId);
-        return true;
-      }).slice(0, 5);
-
-      // Batch-fetch review aggregates
-      const reviewProductIds = [...new Set(uniqueSubs.map((sp) => sp.productId))];
-      const reviewAggs = reviewProductIds.length > 0
-        ? await app.prisma.review.groupBy({
-            by: ["productId"],
-            where: { productId: { in: reviewProductIds }, status: "APPROVED" },
-            _avg: { rating: true },
-            _count: { rating: true },
-          })
-        : [];
-      const reviewMap = new Map(reviewAggs.map((r) => [r.productId, { averageRating: Math.round((r._avg.rating ?? 0) * 10) / 10, reviewCount: r._count.rating }]));
-
-      const data = uniqueSubs.map((sp) => {
-        const pricing = calculateEffectivePrice(
-          sp.price as unknown as number,
-          sp.variant as Parameters<typeof calculateEffectivePrice>[1],
-          sp as unknown as Parameters<typeof calculateEffectivePrice>[2],
-          (sp as unknown as { memberPrice: number | null }).memberPrice,
-        );
-        const variant = storeVariant(sp);
-        const reviews = reviewMap.get(sp.productId);
-        const product = reviews ? { ...sp.product, averageRating: reviews.averageRating, reviewCount: reviews.reviewCount } : sp.product;
-        return { ...sp, product, variant, pricing, availableStock: sp.stock - sp.reservedStock };
-      });
-
+      const data = await storeSubstitutes(app.prisma, storeId, productId);
+      if (!data) return reply.notFound("Product not found in this store");
       return { success: true, data } satisfies ApiResponse<typeof data>;
     },
   );
@@ -496,34 +343,10 @@ export async function storeRoutes(app: FastifyInstance) {
       const excludeIds = exclude ? exclude.split(",").filter(Boolean) : [];
       const limit = Math.min(Math.max(Number(limitParam) || 8, 1), 12);
 
-      const store = await app.prisma.store.findUnique({ where: { id: storeId } });
-      if (!store) return reply.notFound("Store not found");
+      const store = await app.prisma.store.findUnique({ where: { id: storeId }, include: { organization: { select: { isTemplate: true } } } });
+      if (!store || !visibleToViewer(store, getOrgUser(request))) return reply.notFound("Store not found");
 
-      // Products bought with the given ones in DELIVERED orders (last 90 days). Only real patterns count: a pair seen in
-      // CO_PURCHASE_MIN orders from as many different customers, so one shopper's habit or a one-off basket isn't "customers also bought"
-      const coProductIds = await app.prisma.$queryRawUnsafe<{ product_id: string; co_count: number }[]>(
-        `
-        SELECT oi2.product_id, COUNT(DISTINCT oi1.order_id)::int AS co_count
-        FROM order_items oi1
-        JOIN order_items oi2 ON oi1.order_id = oi2.order_id AND oi1.product_id != oi2.product_id
-        JOIN orders o ON o.id = oi1.order_id
-        JOIN store_products sp ON sp.store_id = $1 AND sp.product_id = oi2.product_id AND sp.is_active = true AND sp.stock > 0
-        WHERE oi1.product_id = ANY($2)
-          AND oi2.product_id != ALL($2)
-          AND o.store_id = $1
-          AND o.status = 'DELIVERED'
-          AND o.created_at >= NOW() - INTERVAL '90 days'
-          ${excludeIds.length > 0 ? `AND sp.id != ALL($4)` : ""}
-        GROUP BY oi2.product_id
-        HAVING COUNT(DISTINCT oi1.order_id) >= $3 AND COUNT(DISTINCT o.user_id) >= $3
-        ORDER BY co_count DESC
-        LIMIT ${limit}
-        `,
-        storeId,
-        productIds,
-        CO_PURCHASE_MIN,
-        ...(excludeIds.length > 0 ? [excludeIds] : []),
-      );
+      const coProductIds = await coPurchasedProducts(app.prisma, storeId, productIds, excludeIds, limit);
 
       const resultProductIds = coProductIds.map((r) => r.product_id);
 
@@ -589,7 +412,7 @@ export async function storeRoutes(app: FastifyInstance) {
         return reply.forbidden("Access denied");
       }
 
-      const { userId, role } = request.body as { userId: string; role?: string };
+      const { userId, role } = assignStoreStaffSchema.parse(request.body);
 
       const targetUser = await app.prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
       if (!targetUser) return reply.notFound("User not found");
@@ -606,6 +429,10 @@ export async function storeRoutes(app: FastifyInstance) {
       const assignRole = role || targetUser.role;
       if (assignRole !== "STORE_MANAGER" && assignRole !== "STAFF" && assignRole !== "RIDER" && assignRole !== "ORG_ADMIN") {
         return reply.badRequest("Can only assign ORG_ADMIN, STORE_MANAGER, STAFF, or RIDER to stores");
+      }
+      // Only an owner (or Super Admin) makes someone an owner; "Manage team" alone doesn't
+      if (assignRole === "ORG_ADMIN" && !["SUPER_ADMIN", "ORG_ADMIN"].includes(getOrgUser(request).role)) {
+        return reply.forbidden("Only an owner can add another owner");
       }
 
       // Check if already assigned

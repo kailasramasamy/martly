@@ -61,7 +61,7 @@ Paths in this table and the next two are under `apps/api/src/`.
 | # | Chunk | Paths | ~Lines | Status | Findings |
 |---|---|---|---|---|---|
 | 3.1 | Catalog | `routes/products/`, `routes/brands/`, `routes/categories/`, `routes/catalog-drafts/`, `services/catalog-agent/`, `services/product-delete.ts`, `services/brands.ts`, `services/brand-*.ts`, `services/loose-staples.ts`, `services/units.ts` | 3.5K | done (2026-12-02) | 10 / 10 / 0; the fix review found 3 more, 1 fixed, 2 backlogged |
-| 3.2 | Store onboarding and stores | `services/onboarding/`, `routes/onboarding/`, `routes/stores/`, `services/store-resolve.ts`, `services/store-discovery.ts`, `services/towns.ts`, `routes/towns/` | 2.0K | todo | |
+| 3.2 | Store onboarding and stores | `services/onboarding/`, `routes/onboarding/`, `routes/stores/`, `services/store-resolve.ts`, `services/store-discovery.ts`, `services/towns.ts`, `routes/towns/` | 2.0K | done (2026-12-02) | 10 / 10 / 0; fix reviews found 17 more over 2 passes, fixed or backlogged (2) |
 | 3.3 | Search | `services/search*.ts`, `services/store-search.ts`, `services/spell.ts`, `services/sponsored*.ts`, `services/ranked-page.ts`, `routes/search/` | 1.5K | todo | |
 | 3.4 | Delivery | `services/delivery/`, `services/delivery-trips.ts`, `services/driving-distance.ts`, `routes/delivery-*/`, `routes/riders/`, `routes/rider-location/`, `routes/express-delivery/` | 2.6K | todo | |
 | 3.5 | Notifications and support | `services/notify/`, `services/notification.ts`, `services/staff-alerts.ts`, `services/order-broadcast.ts`, `services/whatsapp/`, `services/scheduler/`, `routes/notifications/`, `routes/support/` | 3.1K | todo | |
@@ -160,11 +160,13 @@ Findings deferred from a chunk go here, with the chunk number. Each one waits un
 | 2.3 | Customer detail screens load the wallet (REFUNDS_ISSUE) while the module needs TEAM_MANAGE; only owners hold either today. | Gate the wallet card and fetch on `customers` edit in admin and mobile. |
 | 3.1 | Product edit: a sketch redraw that fails after the new size is saved (e.g. S3 down) returns 500 for a save that went through. | Queue sketch redraws, or log and carry on, so the save still returns. |
 | 3.1 | Product edit: the price-within-MRP check reads variants before the transaction, so two saves at once (one lowering the MRP, one raising the price) can leave a price above the MRP. | Re-check inside the transaction with the variant rows locked. |
+| 3.2 | `GET /stores/:id/products` passes the query's `foodType`, `page` and `pageSize` to Prisma unchecked, so an unknown food type is a 500. | Parse the listing query with a Zod schema. |
+| 3.2 | `suggestPrices` runs its three price lookups with `Promise.all`, which inside catalog apply's transaction share one connection. | Run them one after another when given a transaction. |
 | 1.1 | A bulk status change that hits a non-409 error stops partway. Orders already moved are notified, but the caller gets a 500 with no list. | Rare (database errors only); fold into the order refactor above. |
 
 ## Progress
 
 - **Phases:** 1 of 9 done (phase 1, 2026-12-01). Phase 2 in progress.
-- **Chunks:** 10 of 40 done.
+- **Chunks:** 11 of 40 done.
 - **Started:** 2026-12-01.
-- **Now:** Phase 3, chunk 3.2: next.
+- **Now:** Phase 3, chunk 3.3: next.

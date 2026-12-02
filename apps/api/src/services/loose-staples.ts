@@ -5,6 +5,8 @@ import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 import { recordOpeningStock } from "./stock-ledger.js";
 import { masterPrices, setByHand } from "./master-price.js";
 
+type Db = PrismaClient | Prisma.TransactionClient;
+
 // Loose goods sell a little under the branded packs beside them
 const LOOSE_VS_BRANDED = 0.9;
 // Grams and millilitres to the kilo or litre an aisle's going rate is worked out in
@@ -38,7 +40,7 @@ function stapleRows(prisma: PrismaClient, store: { id: string; organizationId: s
 }
 
 // What Martly's reference (template) stores charge for each size
-async function referencePrices(prisma: PrismaClient, variantIds: string[]) {
+async function referencePrices(prisma: Db, variantIds: string[]) {
   const rows = await prisma.$queryRaw<{ variant_id: string; price: unknown }[]>`
     SELECT sp.variant_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY sp.price) AS price
     FROM store_products sp JOIN stores st ON st.id = sp.store_id JOIN organizations o ON o.id = st.organization_id
@@ -48,7 +50,7 @@ async function referencePrices(prisma: PrismaClient, variantIds: string[]) {
 }
 
 // The store's own going rate per kilo or litre for branded packs, aisle by aisle
-async function aisleRates(prisma: PrismaClient, storeId: string, subcategoryIds: string[]) {
+async function aisleRates(prisma: Db, storeId: string, subcategoryIds: string[]) {
   const rows = await prisma.$queryRaw<{ subcategory_id: string; rate: unknown }[]>`
     SELECT p.subcategory_id, percentile_cont(0.5) WITHIN GROUP (
       ORDER BY sp.price / (v.unit_value * CASE v.unit_type WHEN 'GRAM' THEN 0.001 WHEN 'ML' THEN 0.001 ELSE 1 END)) AS rate
@@ -70,7 +72,7 @@ function startingPrice(row: PriceBasis, prices: { master: Map<string, number>; r
   return rate && amount > 0 ? { price: Math.max(1, Math.round(rate * amount * LOOSE_VS_BRANDED)), from: "AISLE" } : null;
 }
 
-async function startingPrices(prisma: PrismaClient, storeId: string, rows: PriceBasis[]) {
+async function startingPrices(prisma: Db, storeId: string, rows: PriceBasis[]) {
   const [master, reference, rates] = await Promise.all([
     masterPrices(prisma, rows.map((r) => r.variant_id)),
     referencePrices(prisma, rows.map((r) => r.variant_id)),
@@ -81,7 +83,7 @@ async function startingPrices(prisma: PrismaClient, storeId: string, rows: Price
 }
 
 /** A starting price for each size that has something to go on: the master price, Martly's reference store, else the aisle's going rate */
-export async function suggestPrices(prisma: PrismaClient, storeId: string, variantIds: string[]) {
+export async function suggestPrices(prisma: Db, storeId: string, variantIds: string[]) {
   if (variantIds.length === 0) return new Map<string, StartingPrice>();
   const rows = await prisma.$queryRaw<PriceBasis[]>`
     SELECT v.id AS variant_id, p.subcategory_id, v.unit_type, v.unit_value

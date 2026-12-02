@@ -1837,3 +1837,5 @@ export * from "./credits.js";
 // ── Device tokens ───────────────────────────────────
 
 export const deviceTokenReleaseSchema = z.object({ token: z.string().trim().min(1).max(4096) });
+// ── Store assignments ────────────────────────────────
+export * from "./store-assignments.js";

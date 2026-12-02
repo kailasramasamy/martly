@@ -11,13 +11,16 @@ import { errorMessage, onboardingApi, type Onboarding } from "../../pages/onboar
 const { Text } = Typography;
 
 const PART_LABELS: Record<StorefrontPart, { label: string; help: string }> = {
-  homeLayout: { label: "Home layout & collections", help: "Sections, shelves and themed collections; collections keep only products this store sells" },
-  banners: { label: "Banners", help: "Plain store banners; brand campaigns and promotions stay with the template" },
+  homeLayout: { label: "Home layout & collections", help: "Sections, shelves and themed collections; collections keep only products this store sells. Copying again replaces the earlier layout, collections and banners" },
+  banners: { label: "Banners", help: "Plain store banners, copied with the home layout; brand campaigns and promotions stay with the template" },
   memberships: { label: "Membership plans", help: "Plans shoppers can join, with the template's prices" },
   loyalty: { label: "Loyalty points", help: "Earn and redeem rules" },
   referrals: { label: "Referrals", help: "Referral rewards; without them, invites are off" },
   deliverySlots: { label: "Delivery slots", help: "The template store's weekly slots, for scheduled delivery" },
 };
+
+// Banners point at the home layout's collections, so they go only with it
+const withLayout = (parts: StorefrontPart[]) => (parts.includes("homeLayout") ? parts : parts.filter((p) => p !== "banners"));
 
 function CopyResult({ result }: { result: StorefrontCopyResult }) {
   return (
@@ -73,9 +76,9 @@ export function StorefrontStep({ onboarding, onChanged, onNext }: { onboarding: 
         {onboarding.storefrontCopied && !result && <Alert type="success" showIcon style={{ marginBottom: 12 }} message="Already copied. Copying again replaces the earlier copy." />}
         <Space direction="vertical" style={{ width: "100%" }} size={12}>
           <Select value={templateId} onChange={setTemplateId} style={{ width: 320 }} options={templates.map((t) => ({ value: t.id, label: t.name }))} placeholder="Template" />
-          <Checkbox.Group value={parts} onChange={(v) => setParts(v as StorefrontPart[])} style={{ display: "grid", gap: 8 }}>
+          <Checkbox.Group value={parts} onChange={(v) => setParts(withLayout(v as StorefrontPart[]))} style={{ display: "grid", gap: 8 }}>
             {STOREFRONT_PARTS.map((p) => (
-              <Checkbox key={p} value={p}>{PART_LABELS[p].label} <Text type="secondary" style={{ fontSize: 12 }}>· {PART_LABELS[p].help}</Text></Checkbox>
+              <Checkbox key={p} value={p} disabled={p === "banners" && !parts.includes("homeLayout")}>{PART_LABELS[p].label} <Text type="secondary" style={{ fontSize: 12 }}>· {PART_LABELS[p].help}</Text></Checkbox>
             ))}
           </Checkbox.Group>
           {onboarding.storefrontCopied ? <Popconfirm title="Replace the earlier copy?" okText="Copy again" onConfirm={copy}>{button}</Popconfirm> : button}
