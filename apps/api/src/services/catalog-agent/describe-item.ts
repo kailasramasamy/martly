@@ -1,10 +1,8 @@
-import { randomUUID } from "crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
 import { estimateCapacityMl, formatItemSize, itemSizeRows } from "@martly/shared/item-size";
 import type { CatalogDraftItemInput } from "@martly/shared/schemas";
-import { putObject } from "../media.js";
 import { MODEL, ExtractRefusedError, type Label } from "./extract.js";
 import { imageBlock } from "./photos.js";
 import { claudeUsage } from "./usage.js";

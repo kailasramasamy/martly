@@ -199,6 +199,19 @@ export async function categoryRoutes(app: FastifyInstance) {
     return { success: true, data: null } satisfies ApiResponse<null>;
   });
 
+  /** The subcategories under a department, category or subcategory id; null when the id is none of them */
+  async function subcategoriesUnder(id: string): Promise<string[] | null> {
+    const [dept, cat, sub] = await Promise.all([
+      app.prisma.department.findUnique({ where: { id }, select: { id: true } }),
+      app.prisma.category.findUnique({ where: { id }, select: { id: true } }),
+      app.prisma.subcategory.findUnique({ where: { id }, select: { id: true } }),
+    ]);
+    if (sub) return [id];
+    if (!dept && !cat) return null;
+    const subs = await app.prisma.subcategory.findMany({ where: dept ? { category: { departmentId: id } } : { categoryId: id }, select: { id: true } });
+    return subs.map((s) => s.id);
+  }
+
   // ── Products by taxonomy ID ─────────────────────────
   // Detects which level the ID belongs to and expands to subcategory IDs
   app.get<{ Params: { id: string } }>("/:id/products", { preHandler: [authenticate] }, async (request, reply) => {
@@ -207,39 +220,15 @@ export async function categoryRoutes(app: FastifyInstance) {
     const skip = (Number(page) - 1) * Number(pageSize);
     const { id } = request.params;
 
-    // Detect level
-    let subcategoryIds: string[] = [];
-
-    const dept = await app.prisma.department.findUnique({ where: { id } });
-    if (dept) {
-      const cats = await app.prisma.category.findMany({ where: { departmentId: id }, select: { id: true } });
-      const catIds = cats.map((c) => c.id);
-      if (catIds.length > 0) {
-        const subs = await app.prisma.subcategory.findMany({ where: { categoryId: { in: catIds } }, select: { id: true } });
-        subcategoryIds = subs.map((s) => s.id);
-      }
-    } else {
-      const cat = await app.prisma.category.findUnique({ where: { id } });
-      if (cat) {
-        const subs = await app.prisma.subcategory.findMany({ where: { categoryId: id }, select: { id: true } });
-        subcategoryIds = subs.map((s) => s.id);
-      } else {
-        const sub = await app.prisma.subcategory.findUnique({ where: { id } });
-        if (sub) {
-          subcategoryIds = [id];
-        } else {
-          return reply.notFound("Department, category, or subcategory not found");
-        }
-      }
-    }
-
+    const subcategoryIds = await subcategoriesUnder(id);
+    if (!subcategoryIds) return reply.notFound("Department, category, or subcategory not found");
     if (subcategoryIds.length === 0) {
       return { success: true, data: [], meta: { total: 0, page: Number(page), pageSize: Number(pageSize), totalPages: 0 } } satisfies PaginatedResponse<never>;
     }
 
-    // Master catalog plus the caller's own org products; SUPER_ADMIN sees everything
+    // Launched master products plus the caller's own org products; SUPER_ADMIN sees everything, master drafts included
     const user = getOrgUser(request);
-    const visibility = user.role === "SUPER_ADMIN" ? {} : { OR: [{ organizationId: null }, ...(user.organizationId ? [{ organizationId: user.organizationId }] : [])] };
+    const visibility = user.role === "SUPER_ADMIN" ? {} : { OR: [{ organizationId: null, isDraft: false }, ...(user.organizationId ? [{ organizationId: user.organizationId }] : [])] };
     // With a store: flag sizes it already lists, and optionally keep only products with a size still to add
     const gapsOnly = storeId && unlistedOnly === "true" ? { isActive: true, variants: { some: { storeProducts: { none: { storeId } } } } } : {};
     const where = { subcategoryId: { in: subcategoryIds }, ...visibility, ...gapsOnly };

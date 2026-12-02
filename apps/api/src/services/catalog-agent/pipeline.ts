@@ -10,6 +10,7 @@ import type { UsageEntry } from "./usage.js";
 import { drawItemSizeImage, drawLegendCopies } from "../item-sketch/redraw.js";
 import { translateNewProduct, type ErrorLog } from "../translate/product.js";
 import { listingBalance, listingsLeft, NO_LISTINGS_LEFT } from "../marketing/listing-credits.js";
+import { PaymentRequiredError } from "../marketing/entitlements.js";
 
 // Shots rendered at once for one draft; the worker runs two drafts side by side
 const SHOT_CONCURRENCY = 4;
@@ -109,6 +110,10 @@ export function reviewReasons(p: Proposal, draft: Pick<DraftForPublish, "mrp">) 
   return reasons;
 }
 
+async function toReview(prisma: PrismaClient, id: string, reasons: string[]) {
+  await prisma.catalogDraft.update({ where: { id }, data: { status: "NEEDS_REVIEW", reviewReasons: reasons, error: null } });
+}
+
 /** Runs one claimed draft to PUBLISHED, DUPLICATE or NEEDS_REVIEW */
 export async function runDraft(prisma: PrismaClient, id: string, log: ErrorLog) {
   const draft = await loadDraft(prisma, id);
@@ -127,11 +132,13 @@ export async function runDraft(prisma: PrismaClient, id: string, log: ErrorLog) 
   const creator = await prisma.user.findUniqueOrThrow({ where: { id: draft.createdById }, select: { role: true } });
   const freeListing = creator.role === "SUPER_ADMIN";
   // With no listing left the draft waits for review, where approving asks the owner to buy more
-  if (!freeListing && listingsLeft(await listingBalance(prisma, draft.organizationId)) === 0) reasons.push(NO_LISTINGS_LEFT);
-  if (reasons.length) {
-    await prisma.catalogDraft.update({ where: { id }, data: { status: "NEEDS_REVIEW", reviewReasons: reasons, error: null } });
-    return;
-  }
-  const productId = await publishNew(prisma, draft, proposal, shots, {}, freeListing);
+  if (!freeListing && listingsLeft(await listingBalance(prisma, draft.organizationId)) <= 0) reasons.push(NO_LISTINGS_LEFT);
+  if (reasons.length) return toReview(prisma, id, reasons);
+  // The last listing can go to another product between the check above and publishing; then it waits for review too
+  const productId = await publishNew(prisma, draft, proposal, shots, {}, freeListing).catch((err: unknown) => {
+    if (err instanceof PaymentRequiredError) return null;
+    throw err;
+  });
+  if (!productId) return toReview(prisma, id, [NO_LISTINGS_LEFT]);
   void translateNewProduct(prisma, productId, log);
 }

@@ -35,15 +35,20 @@ export async function catalogDraftRoutes(app: FastifyInstance) {
     return { success: true, data: toDetail(row, showsCost(request)) } satisfies ApiResponse<CatalogDraftDetail>;
   }
 
+  /** New AI work needs a listing free for it, unless Super Admin made it (theirs publish free); queued drafts hold theirs */
+  async function assertCanStart(creatorRole: string, organizationId: string) {
+    if (creatorRole === "SUPER_ADMIN") return;
+    const balance = await listingBalance(app.prisma, organizationId);
+    if (!canStartDraft(balance)) throw new PaymentRequiredError(listingsLeft(balance) > 0 ? LISTINGS_HELD : NO_LISTINGS_LEFT);
+  }
+
   app.post("/", { preHandler: MANAGERS }, async (request, reply) => {
     const body = createCatalogDraftSchema.parse(request.body);
     if (!body.photos.every(isMediaUrl)) return reply.badRequest("Upload the photos through /uploads first");
     if (!(await verifyStoreOrgAccess(request, app.prisma, body.storeId))) return reply.forbidden("Access denied");
     const store = await app.prisma.store.findUnique({ where: { id: body.storeId }, select: { organizationId: true } });
     if (!store) return reply.notFound("Store not found");
-    const uncapped = getOrgUser(request).role === "SUPER_ADMIN";
-    const balance = await listingBalance(app.prisma, store.organizationId);
-    if (!uncapped && !canStartDraft(balance)) throw new PaymentRequiredError(listingsLeft(balance) > 0 ? LISTINGS_HELD : NO_LISTINGS_LEFT);
+    await assertCanStart(getOrgUser(request).role, store.organizationId);
     const { item, ...fields } = body;
     const draft = await app.prisma.catalogDraft.create({
       data: {
@@ -134,6 +139,10 @@ export async function catalogDraftRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>("/:id/retry", { preHandler: MANAGERS }, async (request, reply) => {
     const draft = await ownDraft(request, reply);
     if (!draft) return;
+    if (draft.status !== "FAILED") return reply.conflict("Only failed drafts can be retried");
+    // The worker charges by who made the draft, so the cap is theirs, not the retrier's
+    const creator = await app.prisma.user.findUniqueOrThrow({ where: { id: draft.createdById }, select: { role: true } });
+    await assertCanStart(creator.role, draft.organizationId);
     const { count } = await app.prisma.catalogDraft.updateMany({
       where: { id: draft.id, status: "FAILED" },
       data: { status: "QUEUED", attempts: 0, error: null, claimedAt: null },

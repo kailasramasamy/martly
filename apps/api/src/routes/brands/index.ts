@@ -8,6 +8,7 @@ import { authenticate, authenticateOptional } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
 import { Permission, ownBrandStoreId } from "@martly/shared/constants";
 import type { JwtUser } from "../../types/jwt.js";
+import { getOrgUser } from "../../middleware/org-scope.js";
 import { brandVisibility, rankBrandMatches, uniqueBrandSlug } from "../../services/brands.js";
 import { cleanLogo } from "../../services/brand-logo.js";
 import { putObject } from "../../services/media.js";
@@ -84,7 +85,7 @@ export async function brandRoutes(app: FastifyInstance) {
 
     if (segment !== undefined && !isSegment(segment)) return reply.badRequest("Unknown brand segment");
     const where: Prisma.BrandWhereInput = {
-      AND: [brandVisibility(request.user), segment === undefined ? {} : SEGMENTS[segment]()],
+      AND: [brandVisibility(getOrgUser(request)), segment === undefined ? {} : SEGMENTS[segment]()],
     };
     // A search ranks best matches first (typos included); a plain list stays alphabetical
     const [brands, total] = q
@@ -104,7 +105,7 @@ export async function brandRoutes(app: FastifyInstance) {
 
   // KPI counts for the admin brand list
   app.get("/summary", { preHandler: [authenticate] }, async (request) => {
-    const visible = brandVisibility(request.user);
+    const visible = brandVisibility(getOrgUser(request));
     const count = (segment?: BrandSegment) =>
       app.prisma.brand.count({ where: { AND: [visible, segment ? SEGMENTS[segment]() : {}] } });
     const [total, brandStores, withoutLogo, withoutProducts, addedLast30d] = await Promise.all([
@@ -215,8 +216,9 @@ export async function brandRoutes(app: FastifyInstance) {
     { preHandler: [authenticate, requirePermission(Permission.CATALOG_BRANDS)] },
     async (request, reply) => {
       const { slug, popularity, ...body } = createBrandSchema.parse(request.body);
-      const isPlatform = request.user.role === "SUPER_ADMIN";
-      if (!isPlatform && !request.user.organizationId) return reply.badRequest("Select an organization first");
+      const user = getOrgUser(request);
+      const isPlatform = user.role === "SUPER_ADMIN";
+      if (!isPlatform && !user.organizationId) return reply.badRequest("Select an organization first");
       if (slug && (await app.prisma.brand.findUnique({ where: { slug } }))) return reply.conflict("That slug is already taken");
 
       const brand = await app.prisma.brand.create({
@@ -225,7 +227,7 @@ export async function brandRoutes(app: FastifyInstance) {
           slug: slug ?? (await uniqueBrandSlug(app.prisma, body.name)),
           // Popularity drives search ranking across every store, so only the platform sets it
           popularity: isPlatform ? popularity : undefined,
-          organizationId: isPlatform ? null : request.user.organizationId,
+          organizationId: isPlatform ? null : user.organizationId,
         },
       });
 
@@ -242,10 +244,11 @@ export async function brandRoutes(app: FastifyInstance) {
       const { popularity, regionalPopularity, ...body } = updateBrandSchema.parse(request.body);
       const existing = await app.prisma.brand.findUnique({ where: { id: request.params.id } });
       if (!existing) return reply.notFound("Brand not found");
-      const denied = ownershipDenial(request.user, existing);
+      const user = getOrgUser(request);
+      const denied = ownershipDenial(user, existing);
       if (denied) return reply.forbidden(denied);
 
-      const isPlatform = request.user.role === "SUPER_ADMIN";
+      const isPlatform = user.role === "SUPER_ADMIN";
       const brand = await app.prisma.brand.update({
         where: { id: request.params.id },
         data: {
@@ -270,7 +273,7 @@ export async function brandRoutes(app: FastifyInstance) {
         include: { _count: { select: { products: true } } },
       });
       if (!existing) return reply.notFound("Brand not found");
-      const denied = ownershipDenial(request.user, existing);
+      const denied = ownershipDenial(getOrgUser(request), existing);
       if (denied) return reply.forbidden(denied);
       if (existing._count.products > 0) return reply.conflict("Brand has products — remove them first");
 

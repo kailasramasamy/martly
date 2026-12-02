@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Prisma } from "../../../generated/prisma/index.js";
-import { createProductSchema, updateProductSchema } from "@martly/shared/schemas";
+import { createProductSchema, updateProductSchema, type UpdateProductInput } from "@martly/shared/schemas";
 import type { ApiResponse, PaginatedResponse } from "@martly/shared/types";
 import { authenticate, authenticateOptional } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/authorize.js";
@@ -35,8 +35,10 @@ const itemSizeChanged = (before: Record<(typeof ITEM_SIZE_FIELDS)[number], numbe
       where.organizationId = null;
       where.isDraft = false;
     } else {
-      // Master drafts stay with Super Admin until launched
-      where.OR = [{ organizationId: null, isDraft: false }, { organizationId: user.organizationId }];
+      // Master drafts stay with Super Admin until launched; a member with no organization sees only the master catalog
+      where.OR = user.organizationId
+        ? [{ organizationId: null, isDraft: false }, { organizationId: user.organizationId }]
+        : [{ organizationId: null, isDraft: false }];
     }
     if (catalogType === "master") {
       delete where.OR;
@@ -149,90 +151,85 @@ export async function productRoutes(app: FastifyInstance) {
     return { subcategories, brands };
   }
 
-  // List products (guests see master catalog only)
-  app.get("/", { preHandler: [authenticateOptional] }, async (request) => {
-    const {
-      page = 1, pageSize = 20, q, subcategoryId, categoryId, departmentId, brandId, foodType, productType,
-      catalogType, scope, hasStoreProducts, includeStoreProducts, organizationId: filterOrgId, withFacets,
-    } = request.query as {
-      page?: number; pageSize?: number; q?: string; subcategoryId?: string; categoryId?: string;
-      departmentId?: string; brandId?: string; foodType?: string; productType?: string; catalogType?: string;
-      scope?: string; hasStoreProducts?: string; includeStoreProducts?: string; organizationId?: string; withFacets?: string;
-    };
-    const skip = (Number(page) - 1) * Number(pageSize);
+  /** The stores a caller's store filters cover: every store for Super Admin (undefined), none for shoppers and guests */
+  async function callerStoreIds(request: FastifyRequest): Promise<string[] | undefined> {
+    if (getOrgUser(request).role === "SUPER_ADMIN") return undefined;
+    return (await getOrgStoreIds(request, app.prisma)) ?? [];
+  }
 
+  /** Adds a clause to a product filter alongside whatever it already has */
+  function andWith(where: Record<string, unknown>, clause: Record<string, unknown>) {
+    where.AND = [...(Array.isArray(where.AND) ? (where.AND as unknown[]) : []), clause];
+  }
+
+  /** Product ids with a listing at the given stores (any store when undefined) */
+  async function listedIds(storeIds: string[] | undefined, masterOnly = false) {
+    const rows = await app.prisma.storeProduct.findMany({
+      where: { ...(storeIds ? { storeId: { in: storeIds } } : {}), ...(masterOnly ? { product: { organizationId: null } } : {}) },
+      select: { productId: true },
+      distinct: ["productId"],
+    });
+    return rows.map((r) => r.productId);
+  }
+
+  /** Narrows a product filter to a department, category or subcategory, the most specific one given */
+  async function applyTaxonomy(where: Record<string, unknown>, q: { subcategoryId?: string; categoryId?: string; departmentId?: string }) {
+    if (q.subcategoryId) {
+      where.subcategoryId = q.subcategoryId;
+      return;
+    }
+    if (!q.categoryId && !q.departmentId) return;
+    const category = q.categoryId ? { categoryId: q.categoryId } : { category: { departmentId: q.departmentId } };
+    const subs = await app.prisma.subcategory.findMany({ where: category, select: { id: true } });
+    where.subcategoryId = { in: subs.map((s) => s.id) };
+  }
+
+  type ListQuery = {
+    page?: number; pageSize?: number; q?: string; subcategoryId?: string; categoryId?: string;
+    departmentId?: string; brandId?: string; foodType?: string; productType?: string; catalogType?: string;
+    scope?: string; hasStoreProducts?: string; includeStoreProducts?: string; organizationId?: string; withFacets?: string;
+  };
+
+  /** The product filter for a list request, and the caller's stores for listing filters (undefined = all, Super Admin) */
+  async function listFilter(request: FastifyRequest, query: ListQuery) {
     const user = getOrgUser(request);
-
+    const orgRelevant = query.scope === "org-relevant" && !!user.organizationId && user.role !== "SUPER_ADMIN";
     // scope=org-relevant skips catalogType (it sets its own visibility)
-    const where = buildVisibilityFilter(user, scope === "org-relevant" ? undefined : catalogType);
-
-    // Compute org store IDs once if any store-scoped filter is needed
-    const needStoreIds = scope === "org-relevant" || hasStoreProducts === "true" || includeStoreProducts === "true";
-    const orgStoreIds = needStoreIds && user.role !== "SUPER_ADMIN"
-      ? await getOrgStoreIds(request, app.prisma)
+    const where = buildVisibilityFilter(user, orgRelevant ? undefined : query.catalogType);
+    const storeIds = orgRelevant || query.hasStoreProducts === "true" || query.includeStoreProducts === "true"
+      ? await callerStoreIds(request)
       : undefined;
 
-    // scope=org-relevant: org products + master products mapped to org stores
-    if (scope === "org-relevant" && user.role !== "SUPER_ADMIN" && user.role !== "CUSTOMER") {
-      const storeFilter = orgStoreIds ? { storeId: { in: orgStoreIds } } : {};
-      const mappedIds = await app.prisma.storeProduct.findMany({
-        where: { ...storeFilter, product: { organizationId: null } },
-        select: { productId: true },
-        distinct: ["productId"],
-      });
-      delete where.OR;
+    // scope=org-relevant: the org's own products plus master products listed at its stores
+    if (orgRelevant) {
       delete where.organizationId;
-      where.OR = [
-        { organizationId: user.organizationId },
-        { id: { in: mappedIds.map((m) => m.productId) } },
-      ];
+      where.OR = [{ organizationId: user.organizationId }, { id: { in: await listedIds(storeIds, true) } }];
     }
-
-    // hasStoreProducts: only products that have store-products (in org stores)
-    if (hasStoreProducts === "true") {
-      const storeFilter = orgStoreIds ? { storeId: { in: orgStoreIds } } : {};
-      const spIds = await app.prisma.storeProduct.findMany({
-        where: storeFilter,
-        select: { productId: true },
-        distinct: ["productId"],
-      });
-      const productIds = spIds.map((s) => s.productId);
-      // AND with existing filters
-      if (where.OR) {
-        where.AND = [
-          ...(Array.isArray(where.AND) ? where.AND as unknown[] : []),
-          { OR: where.OR },
-          { id: { in: productIds } },
-        ];
-        delete where.OR;
-      } else {
-        where.id = { in: productIds };
-      }
-    }
+    if (query.hasStoreProducts === "true") andWith(where, { id: { in: await listedIds(storeIds) } });
 
     // Same engine as shopper search (whole-word & brand-aware ranking, fuzzy fallback), over the whole catalog
-    const ranked = q ? (await searchProductsForAdmin(app.prisma, {}, q)).productIds : undefined;
-    if (ranked) where.AND = [...(Array.isArray(where.AND) ? where.AND as unknown[] : []), { id: { in: ranked } }];
-    if (subcategoryId) {
-      where.subcategoryId = subcategoryId;
-    } else if (categoryId) {
-      const subs = await app.prisma.subcategory.findMany({ where: { categoryId }, select: { id: true } });
-      where.subcategoryId = { in: subs.map((s) => s.id) };
-    } else if (departmentId) {
-      const cats = await app.prisma.category.findMany({ where: { departmentId }, select: { id: true } });
-      const subs = await app.prisma.subcategory.findMany({ where: { categoryId: { in: cats.map((c) => c.id) } }, select: { id: true } });
-      where.subcategoryId = { in: subs.map((s) => s.id) };
-    }
-    if (brandId) where.brandId = brandId;
-    if (foodType) where.foodType = foodType;
-    if (productType) where.productType = productType;
-    if (filterOrgId && user.role === "SUPER_ADMIN") where.organizationId = filterOrgId;
+    const ranked = query.q ? (await searchProductsForAdmin(app.prisma, {}, query.q)).productIds : undefined;
+    if (ranked) andWith(where, { id: { in: ranked } });
+    await applyTaxonomy(where, query);
+    if (query.brandId) where.brandId = query.brandId;
+    if (query.foodType) where.foodType = query.foodType;
+    if (query.productType) where.productType = query.productType;
+    if (query.organizationId && user.role === "SUPER_ADMIN") where.organizationId = query.organizationId;
+    return { where, storeIds, ranked };
+  }
+
+  // List products (guests see master catalog only)
+  app.get("/", { preHandler: [authenticateOptional] }, async (request) => {
+    const query = request.query as ListQuery;
+    const { page = 1, pageSize = 20, includeStoreProducts, withFacets } = query;
+    const skip = (Number(page) - 1) * Number(pageSize);
+    const { where, storeIds, ranked } = await listFilter(request, query);
 
     // Build include — optionally include store-products
     const include: Prisma.ProductInclude = { subcategory: { include: { category: { include: { department: true } } } }, brand: true, variants: true, organization: { select: { id: true, name: true } } };
     if (includeStoreProducts === "true") {
       include.storeProducts = {
-        ...(orgStoreIds ? { where: { storeId: { in: orgStoreIds } } } : {}),
+        ...(storeIds ? { where: { storeId: { in: storeIds } } } : {}),
         include: { store: { select: { id: true, name: true } }, variant: true },
       };
     }
@@ -335,9 +332,9 @@ export async function productRoutes(app: FastifyInstance) {
       const { variants: variantsInput, nutritionalInfo, organizationId: _bodyOrgId, storeIds: requestedStoreIds, translations, draft, ...productData } = body;
       const user = getOrgUser(request);
 
-      // SUPER_ADMIN: always master catalog (organizationId = null)
-      // Org members: force organizationId from JWT
-      const organizationId = user.role === "SUPER_ADMIN" ? null : (user.organizationId ?? null);
+      // SUPER_ADMIN: always master catalog (organizationId = null); org members: their organization from the JWT
+      if (user.role !== "SUPER_ADMIN" && !user.organizationId) throw Object.assign(new Error("Select an organization first"), { statusCode: 400 });
+      const organizationId = user.role === "SUPER_ADMIN" ? null : user.organizationId!;
       await assertBrandUsable(app.prisma, productData.brandId, organizationId);
 
       const variantsToCreate = variantsInput && variantsInput.length > 0
@@ -373,6 +370,36 @@ export async function productRoutes(app: FastifyInstance) {
     },
   );
 
+  type VariantChange = NonNullable<UpdateProductInput["variants"]>[number];
+
+  /**
+   * Checks every variant change before anything is written: prices within the MRP, measured items keeping their
+   * size, and ids that belong to this product. Returns the reason it can't be saved, or the items whose size changed.
+   */
+  async function checkVariants(productId: string, variants: VariantChange[]) {
+    const ids = variants.flatMap((v) => (v.id ? [v.id] : []));
+    const existing = await app.prisma.productVariant.findMany({ where: { id: { in: ids }, productId } });
+    const byId = new Map(existing.map((v) => [v.id, v]));
+    const resized: { id: string; before: Parameters<typeof redrawVariantSketch>[2] }[] = [];
+    for (const { id, ...change } of variants) {
+      const before = id ? byId.get(id) : null;
+      if (id && !before) return { denied: `Variant ${id} not found on this product`, status: 404 as const };
+      const tooHigh = priceAboveMrp(change, before ?? null);
+      if (tooHigh) return { denied: tooHigh, status: 400 as const };
+      if (!before?.shape) continue;
+      if (NEEDED_ITEM_SIZES[before.shape].some((field) => change[field] === null)) return { denied: "An item's size can't be left empty", status: 400 as const };
+      if (itemSizeChanged(before, change)) resized.push({ id: before.id, before: { ...before, shape: before.shape } });
+    }
+    return { resized };
+  }
+
+  async function writeVariants(tx: Prisma.TransactionClient, productId: string, variants: VariantChange[]) {
+    for (const { id, ...change } of variants) {
+      if (id) await tx.productVariant.update({ where: { id }, data: change as Prisma.ProductVariantUncheckedUpdateInput });
+      else await tx.productVariant.create({ data: { ...change, productId } as Prisma.ProductVariantUncheckedCreateInput });
+    }
+  }
+
   // Update product (ownership-based auth)
   app.put<{ Params: { id: string } }>(
     "/:id",
@@ -396,45 +423,20 @@ export async function productRoutes(app: FastifyInstance) {
         }),
       };
 
-      const product = await app.prisma.product.update({
-        where: { id: request.params.id },
-        data,
-        include: { subcategory: true, brand: true, variants: true },
-      });
+      const checked = await checkVariants(request.params.id, variants ?? []);
+      if ("denied" in checked) return checked.status === 404 ? reply.notFound(checked.denied) : reply.badRequest(checked.denied);
 
-      // Update variants if provided
-      if (variants && variants.length > 0) {
-        for (const v of variants) {
-          const { id: variantId, ...variantData } = v;
-          const before = variantId ? await app.prisma.productVariant.findFirst({ where: { id: variantId, productId: request.params.id } }) : null;
-          const tooHigh = priceAboveMrp(variantData, before);
-          if (tooHigh) return reply.badRequest(tooHigh);
-          if (variantId) {
-            if (before?.shape && NEEDED_ITEM_SIZES[before.shape].some((field) => variantData[field] === null)) return reply.badRequest("An item's size can't be left empty");
-            const { count } = await app.prisma.productVariant.updateMany({
-              where: { id: variantId, productId: request.params.id },
-              data: variantData as Prisma.ProductVariantUncheckedUpdateInput,
-            });
-            if (count === 0) return reply.notFound(`Variant ${variantId} not found on this product`);
-            if (before?.shape && itemSizeChanged(before, variantData)) await redrawVariantSketch(app.prisma, variantId, { ...before, shape: before.shape });
-          } else {
-            await app.prisma.productVariant.create({
-              data: { ...variantData, productId: request.params.id } as Prisma.ProductVariantUncheckedCreateInput,
-            });
-          }
-        }
+      await app.prisma.$transaction(async (tx) => {
+        await tx.product.update({ where: { id: request.params.id }, data });
+        await writeVariants(tx, request.params.id, variants ?? []);
         // A new master price reaches every store that follows it
-        if (variants.some((v) => v.sellingPrice != null)) {
-          await syncFollowers(app.prisma, Prisma.sql`SELECT id FROM product_variants WHERE product_id = ${request.params.id}`);
+        if (variants?.some((v) => v.sellingPrice != null)) {
+          await syncFollowers(tx, Prisma.sql`SELECT id FROM product_variants WHERE product_id = ${request.params.id}`);
         }
-        // Re-fetch with updated variants
-        const updated = await app.prisma.product.findUnique({
-          where: { id: request.params.id },
-          include: { subcategory: true, brand: true, variants: true },
-        });
-        const response: ApiResponse<typeof updated> = { success: true, data: formatProductUnits(updated!) };
-        return response;
-      }
+      });
+      // Sketches are redrawn once the new sizes are saved
+      for (const { id, before } of checked.resized) await redrawVariantSketch(app.prisma, id, before);
+      const product = await app.prisma.product.findUniqueOrThrow({ where: { id: request.params.id }, include: { subcategory: true, brand: true, variants: true } });
 
       const response: ApiResponse<typeof product> = { success: true, data: formatProductUnits(product) };
       return response;

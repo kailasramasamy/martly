@@ -116,7 +116,9 @@ export async function looseStaples(prisma: PrismaClient, store: { id: string; or
 export async function saveLooseStaples(prisma: PrismaClient, store: { id: string; organizationId: string }, input: SaveLooseStaplesInput, userId: string) {
   const rows = await stapleRows(prisma, store, input.items.map((i) => i.variantId));
   const byVariant = new Map(rows.map((r) => [r.variant_id, r]));
-  if (byVariant.size !== new Set(input.items.map((i) => i.variantId)).size) {
+  const asked = new Set(input.items.map((i) => i.variantId));
+  if (asked.size !== input.items.length) throw Object.assign(new Error("Each size can only be priced once"), { statusCode: 400 });
+  if (byVariant.size !== asked.size) {
     throw Object.assign(new Error("Only the store's loose staples can be priced here"), { statusCode: 400 });
   }
   const fresh = input.items.filter((i) => byVariant.get(i.variantId)!.price === null);
