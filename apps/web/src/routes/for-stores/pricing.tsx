@@ -7,7 +7,7 @@ import { CommissionBand, OneTimeCharges, PlanCards, PricingNotes } from "~/compo
 export const Route = createFileRoute("/for-stores/pricing")({
   head: () => pageHead({
     title: "Pricing for store owners | Martly",
-    description: "Martly store pricing: a free plan, Growth at ₹999 and Pro at ₹2,499 a month, 2% to 4% per order, ₹5,000 onboarding and free listing for popular brands.",
+    description: "Martly store pricing: a free plan, Growth at ₹999 and Pro at ₹2,499 a month, 2% to 4% per order, ₹20,000 onboarding and free listing for popular brands.",
     path: "/for-stores/pricing",
   }),
   component: PricingPage,

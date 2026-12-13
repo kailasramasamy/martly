@@ -66,7 +66,7 @@ export const PLANS: Plan[] = [
 export const EXTRA_PROMOTION = 599
 
 export const ONBOARDING = {
-  price: 5000,
+  price: 20000,
   includes: [
     "Store setup: logo, storefront, delivery area and timings",
     "Check of your product range and prices",
