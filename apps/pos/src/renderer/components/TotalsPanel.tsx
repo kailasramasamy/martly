@@ -1,0 +1,47 @@
+import { formatRupees } from "../../shared/billing"
+import type { BillTotals } from "../../shared/types"
+
+interface Props {
+  totals: BillTotals
+  onPay: () => void
+  onClear: () => void
+}
+
+export function TotalsPanel({ totals, onPay, onClear }: Props) {
+  const empty = totals.itemCount === 0
+  const row = (label: string, paise: number) => (
+    <div className="flex justify-between text-slate-600">
+      <span>{label}</span>
+      <span className="tabular-nums">{formatRupees(paise)}</span>
+    </div>
+  )
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl bg-white p-5 shadow-sm">
+      <div className="space-y-1.5 text-sm">
+        {row(`Items (${totals.itemCount})`, totals.grossPaise)}
+        {row("Taxable value", totals.taxablePaise)}
+        {row("CGST", totals.cgstPaise)}
+        {row("SGST", totals.sgstPaise)}
+        {totals.roundOffPaise !== 0 && row("Round off", totals.roundOffPaise)}
+      </div>
+      <div className="flex items-baseline justify-between border-t border-slate-200 pt-4">
+        <span className="text-lg font-semibold">Total</span>
+        <span className="text-4xl font-bold tabular-nums">₹{formatRupees(totals.payablePaise)}</span>
+      </div>
+      <button
+        disabled={empty}
+        onClick={onPay}
+        className="rounded-xl bg-brand py-4 text-xl font-bold text-white hover:bg-brand-dark disabled:bg-slate-300"
+      >
+        Pay cash (F12)
+      </button>
+      <button
+        disabled={empty}
+        onClick={onClear}
+        className="rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+      >
+        Clear bill
+      </button>
+    </div>
+  )
+}

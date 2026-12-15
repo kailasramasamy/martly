@@ -1,0 +1,63 @@
+import { randomUUID } from "node:crypto"
+import { billTotals, financialYearCode, invoiceNumber } from "../shared/billing"
+import type { CartLine, SaleInput, SavedSale } from "../shared/types"
+import type { Db } from "./db"
+import { findByIds } from "./products"
+
+export class InvalidSaleError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "InvalidSaleError"
+  }
+}
+
+function resolveLines(db: Db, input: SaleInput): CartLine[] {
+  if (input.lines.length === 0) throw new InvalidSaleError("Bill has no items")
+  const products = findByIds(db, input.lines.map((l) => l.productId))
+  return input.lines.map((l) => {
+    const product = products.get(l.productId)
+    if (!product) throw new InvalidSaleError(`Unknown product ${l.productId}`)
+    if (!Number.isInteger(l.qty) || l.qty <= 0) throw new InvalidSaleError(`Bad quantity for ${product.name}`)
+    return { product, qty: l.qty }
+  })
+}
+
+/** Next number in this counter's series for the financial year; runs inside the sale transaction so numbers never skip. */
+function nextInvoiceNo(db: Db, counterCode: string, now: Date): string {
+  const series = `${counterCode}/${financialYearCode(now)}`
+  const row = db
+    .prepare(
+      `INSERT INTO invoice_series (series, last_no) VALUES (?, 1)
+       ON CONFLICT(series) DO UPDATE SET last_no = last_no + 1
+       RETURNING last_no`,
+    )
+    .get(series) as { last_no: number }
+  return invoiceNumber(counterCode, now, row.last_no)
+}
+
+/** Saves the bill, its lines and a sync event in one transaction, before anything is printed. */
+export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSale {
+  const lines = resolveLines(db, input)
+  const totals = billTotals(lines)
+  if (input.tenderedPaise < totals.payablePaise) throw new InvalidSaleError("Cash given is less than the bill")
+  const now = new Date()
+  const id = randomUUID()
+  const createdAt = now.toISOString()
+
+  return db.transaction(() => {
+    const invoiceNo = nextInvoiceNo(db, counterCode, now)
+    db.prepare(
+      `INSERT INTO sales (id, invoice_no, created_at, gross_paise, taxable_paise, cgst_paise, sgst_paise,
+         round_off_paise, payable_paise, tendered_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, invoiceNo, createdAt, totals.grossPaise, totals.taxablePaise, totals.cgstPaise,
+      totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, input.tenderedPaise)
+    const insertLine = db.prepare(
+      "INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise) VALUES (?, ?, ?, ?, ?)",
+    )
+    lines.forEach((l, i) => insertLine.run(id, i + 1, l.product.id, l.qty, l.product.pricePaise))
+    const payload = { id, invoiceNo, createdAt, totals, lines: input.lines, tenderedPaise: input.tenderedPaise }
+    db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
+      .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)
+    return { id, invoiceNo, createdAt, totals }
+  })()
+}

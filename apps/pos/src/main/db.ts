@@ -1,0 +1,69 @@
+import Database from "better-sqlite3"
+
+export type Db = Database.Database
+
+/**
+ * Each counter keeps its own SQLite file on its own disk (never on a network share).
+ * synchronous=FULL so a power cut cannot lose a bill that was already printed.
+ */
+export function openDatabase(file: string): Db {
+  const db = new Database(file)
+  db.pragma("journal_mode = WAL")
+  db.pragma("synchronous = FULL")
+  db.pragma("foreign_keys = ON")
+  migrate(db)
+  return db
+}
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE products (
+     id TEXT PRIMARY KEY,
+     barcode TEXT NOT NULL UNIQUE,
+     name TEXT NOT NULL,
+     name_ta TEXT,
+     hsn TEXT NOT NULL,
+     gst_rate REAL NOT NULL,
+     price_paise INTEGER NOT NULL
+   );
+   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE invoice_series (series TEXT PRIMARY KEY, last_no INTEGER NOT NULL);
+   CREATE TABLE sales (
+     id TEXT PRIMARY KEY,
+     invoice_no TEXT NOT NULL UNIQUE,
+     created_at TEXT NOT NULL,
+     gross_paise INTEGER NOT NULL,
+     taxable_paise INTEGER NOT NULL,
+     cgst_paise INTEGER NOT NULL,
+     sgst_paise INTEGER NOT NULL,
+     round_off_paise INTEGER NOT NULL,
+     payable_paise INTEGER NOT NULL,
+     tendered_paise INTEGER NOT NULL
+   );
+   CREATE TABLE sale_lines (
+     sale_id TEXT NOT NULL REFERENCES sales(id),
+     line_no INTEGER NOT NULL,
+     product_id TEXT NOT NULL REFERENCES products(id),
+     qty INTEGER NOT NULL,
+     price_paise INTEGER NOT NULL,
+     PRIMARY KEY (sale_id, line_no)
+   );
+   -- Events waiting to be pushed to Martly; event_id makes a resend harmless
+   CREATE TABLE outbox (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     event_id TEXT NOT NULL UNIQUE,
+     kind TEXT NOT NULL,
+     payload TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     synced_at TEXT
+   );`,
+]
+
+function migrate(db: Db): void {
+  const current = db.pragma("user_version", { simple: true }) as number
+  MIGRATIONS.slice(current).forEach((sql, i) => {
+    db.transaction(() => {
+      db.exec(sql)
+      db.pragma(`user_version = ${current + i + 1}`)
+    })()
+  })
+}

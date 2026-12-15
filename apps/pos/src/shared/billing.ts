@@ -1,0 +1,53 @@
+import type { BillTotals, CartLine, LineTotals } from "./types"
+
+/** Splits a GST-inclusive line amount into taxable value and equal CGST/SGST halves. */
+export function lineTotals(line: CartLine): LineTotals {
+  const amountPaise = line.product.pricePaise * line.qty
+  const taxablePaise = Math.round((amountPaise * 100) / (100 + line.product.gstRate))
+  const taxPaise = amountPaise - taxablePaise
+  const cgstPaise = Math.floor(taxPaise / 2)
+  return { amountPaise, taxablePaise, cgstPaise, sgstPaise: taxPaise - cgstPaise }
+}
+
+/** Bill totals with the payable amount rounded to the nearest rupee. */
+export function billTotals(lines: CartLine[]): BillTotals {
+  const totals = lines.map(lineTotals)
+  const sum = (pick: (t: LineTotals) => number) => totals.reduce((acc, t) => acc + pick(t), 0)
+  const grossPaise = sum((t) => t.amountPaise)
+  const payablePaise = Math.round(grossPaise / 100) * 100
+  return {
+    itemCount: lines.reduce((acc, l) => acc + l.qty, 0),
+    grossPaise,
+    taxablePaise: sum((t) => t.taxablePaise),
+    cgstPaise: sum((t) => t.cgstPaise),
+    sgstPaise: sum((t) => t.sgstPaise),
+    roundOffPaise: payablePaise - grossPaise,
+    payablePaise,
+  }
+}
+
+/** Adds one unit of a product, merging with an existing line. */
+export function addToCart(lines: CartLine[], product: CartLine["product"]): CartLine[] {
+  const existing = lines.find((l) => l.product.id === product.id)
+  if (!existing) return [...lines, { product, qty: 1 }]
+  return lines.map((l) => (l === existing ? { ...l, qty: l.qty + 1 } : l))
+}
+
+export function formatRupees(paise: number): string {
+  const sign = paise < 0 ? "-" : ""
+  return `${sign}${(Math.abs(paise) / 100).toFixed(2)}`
+}
+
+/** Indian financial year code for a date, e.g. 2026-12-15 → "2627". */
+export function financialYearCode(date: Date): string {
+  const startYear = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1
+  const yy = (y: number) => String(y % 100).padStart(2, "0")
+  return `${yy(startYear)}${yy(startYear + 1)}`
+}
+
+/** Per-counter GST invoice number: at most 16 characters, e.g. "C1/2627/000123". */
+export function invoiceNumber(counterCode: string, date: Date, seq: number): string {
+  const invoiceNo = `${counterCode}/${financialYearCode(date)}/${String(seq).padStart(6, "0")}`
+  if (invoiceNo.length > 16) throw new RangeError(`Invoice number too long: ${invoiceNo}`)
+  return invoiceNo
+}

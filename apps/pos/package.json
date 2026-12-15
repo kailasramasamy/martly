@@ -1,0 +1,39 @@
+{
+  "name": "@martly/pos",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Martly counter POS (Electron, offline-first)",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev:app": "electron-vite dev",
+    "printer-sim": "tsx tools/printer-sim.ts",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/ tools/",
+    "test": "tsx --test 'src/**/*.test.ts' 'tools/**/*.test.ts'",
+    "dist:linux": "electron-vite build && electron-builder --linux deb AppImage --x64",
+    "dist:win": "electron-vite build && electron-builder --win nsis --x64",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22",
+    "@types/react": "^19.1.17",
+    "@types/react-dom": "^19.1.11",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.2.2",
+    "tsx": "^4",
+    "typescript": "^5.8",
+    "vite": "^8.0.3"
+  }
+}

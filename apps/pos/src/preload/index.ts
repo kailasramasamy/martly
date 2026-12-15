@@ -1,0 +1,15 @@
+import { contextBridge, ipcRenderer } from "electron"
+import { IPC } from "../shared/ipc"
+import type { PosApi } from "../shared/types"
+
+const api: PosApi = {
+  findByBarcode: (barcode) => ipcRenderer.invoke(IPC.findByBarcode, barcode),
+  saveSale: (input) => ipcRenderer.invoke(IPC.saveSale, input),
+  getSettings: () => ipcRenderer.invoke(IPC.getSettings),
+  saveSettings: (settings) => ipcRenderer.invoke(IPC.saveSettings, settings),
+  print: (bytes) => ipcRenderer.invoke(IPC.print, bytes),
+  listProducts: () => ipcRenderer.invoke(IPC.listProducts),
+  devScan: (barcode, gapMs) => ipcRenderer.invoke(IPC.devScan, barcode, gapMs),
+}
+
+contextBridge.exposeInMainWorld("pos", api)

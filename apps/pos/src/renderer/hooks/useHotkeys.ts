@@ -1,0 +1,18 @@
+import { useEffect, useRef } from "react"
+
+/** Function-key shortcuts (F1–F12) that work even while an input has focus. */
+export function useHotkeys(bindings: Record<string, () => unknown>): void {
+  const current = useRef(bindings)
+  current.current = bindings
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = current.current[e.key]
+      if (!action) return
+      e.preventDefault()
+      action()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+}

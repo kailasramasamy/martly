@@ -1,0 +1,15 @@
+appId: in.martly.pos
+productName: Martly POS
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - "**/*.node"
+linux:
+  target: [deb, AppImage]
+  category: Office
+  maintainer: Martly
+win:
+  target: nsis

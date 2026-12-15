@@ -1,0 +1,24 @@
+import type { PosSettings } from "./types"
+
+/**
+ * RP 3220 STAR: 72 mm print width at 180 dpi ≈ 512 dots. Characters per line depend on the
+ * printer's font; 42 is a starting guess to confirm with a real test print in Phase 0.
+ */
+export const DEFAULT_SETTINGS: PosSettings = {
+  printer: {
+    transport: "preview",
+    host: "192.168.1.100",
+    port: 9100,
+    devicePath: "/dev/usb/lp0",
+    cupsQueue: "TVS_RP3220",
+    paperDots: 512,
+    charsPerLine: 42,
+  },
+  store: {
+    name: "PSB Supermarket",
+    nameTa: "பி.எஸ்.பி சூப்பர் மார்க்கெட்",
+    address: "Dharmapuri",
+    gstin: "",
+    counterCode: "C1",
+  },
+}
