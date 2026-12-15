@@ -635,6 +635,7 @@ model Store {
   searchLogs            SearchLog[]
   cartBuilderRuns       CartBuilderRun[]
   stockMovements        StockMovement[]
+  barcodes              StoreBarcode[]
   stockCounts           StockCount[]
   catalogDrafts         CatalogDraft[]
 
@@ -1108,6 +1109,7 @@ model StoreProduct {
   promoPriceChanges     PromoPriceChange[]
   stockMovements        StockMovement[]
   stockCountLines       StockCountLine[]
+  barcodes              StoreBarcode[]
   priceReviewedBy       User?                      @relation("PriceReviews", fields: [priceReviewedById], references: [id])
   carryCheckedBy        User?                      @relation("CarryChecks", fields: [carryCheckedById], references: [id])
 
@@ -2617,6 +2619,30 @@ enum StockMovementType {
   RETURN
 }
 
+enum StoreBarcodeKind {
+  /// Printed by the store itself, e.g. on staples it packs (EAN-13 starting with 2)
+  IN_HOUSE
+  /// Another manufacturer barcode for the same pack (new or promo packaging), besides the variant's own barcode
+  ALTERNATE
+}
+
+/// Barcodes a store scans at its counters beyond the variant's manufacturer barcode; unique within the store only
+model StoreBarcode {
+  id             String           @id @default(uuid())
+  storeId        String           @map("store_id")
+  storeProductId String           @map("store_product_id")
+  code           String
+  kind           StoreBarcodeKind
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  store        Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeProduct StoreProduct @relation(fields: [storeProductId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, code])
+  @@index([storeProductId])
+  @@map("store_barcodes")
+}
+
 /// Every change to a store product's on-hand stock, with who made it and why
 model StockMovement {
   id             String            @id @default(uuid())
@@ -2690,20 +2716,20 @@ model StockCount {
 }
 
 model StockCountLine {
-  id                 String    @id @default(uuid())
-  stockCountId       String    @map("stock_count_id")
-  storeProductId     String    @map("store_product_id")
-  countedQty         Int       @map("counted_qty")
+  id               String    @id @default(uuid())
+  stockCountId     String    @map("stock_count_id")
+  storeProductId   String    @map("store_product_id")
+  countedQty       Int       @map("counted_qty")
   /// Shelf stock (stock less units packed for undelivered orders, may be negative) when the line was last counted
-  systemQty          Int?      @map("system_qty")
+  systemQty        Int?      @map("system_qty")
   /// Flagged by the approver to be counted again
-  recountRequested   Boolean   @default(false) @map("recount_requested")
+  recountRequested Boolean   @default(false) @map("recount_requested")
   /// The counter's working number during a recount, kept apart so they never see the earlier one
-  recountQty         Int?      @map("recount_qty")
+  recountQty       Int?      @map("recount_qty")
   /// Shelf stock snapshotted when the recount was entered; becomes systemQty when the recount is submitted
-  recountSystemQty   Int?      @map("recount_system_qty")
+  recountSystemQty Int?      @map("recount_system_qty")
   /// Set when this line was applied to stock ahead of the rest of the count
-  appliedAt          DateTime? @map("applied_at")
+  appliedAt        DateTime? @map("applied_at")
 
   stockCount   StockCount               @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
   storeProduct StoreProduct             @relation(fields: [storeProductId], references: [id], onDelete: Cascade)

@@ -43,7 +43,7 @@ export function ScannerSimulator() {
             {p.name} <span className="text-slate-400">{p.barcode}</span>
           </button>
         ))}
-        <button onClick={() => scan("8901234567890")} className={`${chip} text-red-300`}>Unknown product 8901234567890</button>
+        <button onClick={() => scan("2999999999991")} className={`${chip} text-red-300`}>Unknown product 2999999999991</button>
       </div>
       <div className="flex gap-2">
         <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Any barcode" className="flex-1 rounded-lg bg-white/10 px-3 py-1.5 text-sm outline-none" />

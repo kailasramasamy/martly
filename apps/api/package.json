@@ -12,6 +12,7 @@
     "seed:master-catalog": "tsx prisma/seed-master-catalog.ts",
     "seed:collections": "tsx prisma/seed-collections.ts",
     "seed:home-test": "tsx prisma/seed-home-test.ts",
+    "seed:pos-samples": "tsx prisma/seed-pos-samples.ts",
     "seed:category-tree": "tsx prisma/seed-category-tree.ts",
     "android": "expo run:android",
     "ios": "expo run:ios",

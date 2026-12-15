@@ -8,6 +8,7 @@ import { Permission } from "@martly/shared/constants";
 import { getOrgStoreIds, getOrgUser, verifyStoreOrgAccess } from "../../middleware/org-scope.js";
 import { stockMovementRoutes } from "./movements.js";
 import { stockCountRoutes } from "./counts.js";
+import { stockBarcodeRoutes } from "./barcodes.js";
 
 const LOW_STOCK_THRESHOLD = 5;
 
@@ -85,6 +86,7 @@ async function recentStockChanges(prisma: Db, scopeIds: string[] | undefined): P
 export async function stockRoutes(app: FastifyInstance) {
   await app.register(stockMovementRoutes);
   await app.register(stockCountRoutes);
+  await app.register(stockBarcodeRoutes, { prefix: "/barcodes" });
 
   app.get(
     "/summary",

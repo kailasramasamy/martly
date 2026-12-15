@@ -1825,6 +1825,7 @@ export const speechTranscribeSchema = z.object({
 export * from "./onboarding.js";
 export * from "./users.js";
 export * from "./towns.js";
+export * from "./barcodes.js";
 export * from "./offers.js";
 export * from "./price-review.js";
 export * from "./stock-check.js";

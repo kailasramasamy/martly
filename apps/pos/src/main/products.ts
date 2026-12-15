@@ -1,4 +1,4 @@
-import { ean13 } from "../shared/barcode"
+import { ean13 } from "@martly/shared/barcodes"
 import type { Product } from "../shared/types"
 import type { Db } from "./db"
 
