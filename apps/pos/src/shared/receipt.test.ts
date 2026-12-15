@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { billTotals } from "./billing"
 import { DEFAULT_SETTINGS } from "./defaults"
 import { decodeEscPos } from "./escpos/decoder"
-import { buildReceipt, dottedDivider, itemRow, twoColumns, wrapWords } from "./receipt"
+import { buildReceipt, dottedDivider, itemRow, twoColumns, withDrawerKick, wrapWords } from "./receipt"
 
 const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: "துவரம் பருப்பு", hsn: "0713", gstRate: 5, pricePaise: 16500 }
 
@@ -14,13 +14,26 @@ test("two columns fill the exact width", () => {
 
 test("receipt decodes and no text line exceeds the paper width", () => {
   const lines = [{ product, qty: 2 }]
-  const data = { invoiceNo: "C1/2627/000001", createdAt: new Date(), lines, totals: billTotals(lines), tenderedPaise: 50000 }
+  const data = { invoiceNo: "C1/2627/000001", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 50000 }] }
   const { printer, store } = DEFAULT_SETTINGS
   const ops = decodeEscPos(buildReceipt(data, store, printer, null))
   const texts = ops.flatMap((op) => (op.type === "text" ? [op] : []))
   assert.ok(texts.some((op) => op.text.includes("C1/2627/000001")))
   assert.ok(texts.every((op) => op.text.length <= printer.charsPerLine))
-  assert.deepEqual(ops.slice(-2), [{ type: "cut" }, { type: "drawer" }])
+  assert.deepEqual(ops.at(-1), { type: "cut" }, "a receipt alone (and so a reprint) never opens the drawer")
+  assert.deepEqual(decodeEscPos(withDrawerKick(buildReceipt(data, store, printer, null))).slice(-2), [{ type: "cut" }, { type: "drawer" }])
+})
+
+test("each part paid is printed; change only when cash was handed over", () => {
+  const lines = [{ product, qty: 2 }]
+  const texts = (payments: { method: "cash" | "upi" | "card"; amountPaise: number; reference?: string }[]) => {
+    const data = { invoiceNo: "C1/2627/000009", createdAt: new Date(), lines, totals: billTotals(lines), payments }
+    const ops = decodeEscPos(buildReceipt(data, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null))
+    return ops.flatMap((op) => (op.type === "text" && /^(Paid|Change)/.test(op.text) ? [op.text.replace(/\s+/g, " ")] : []))
+  }
+  assert.deepEqual(texts([{ method: "cash", amountPaise: 10000 }, { method: "upi", amountPaise: 20000, reference: "4821" }, { method: "cash", amountPaise: 5000 }]),
+    ["Paid Cash 100.00", "Paid UPI 4821 200.00", "Paid Cash 50.00", "Change 20.00"])
+  assert.deepEqual(texts([{ method: "card", amountPaise: 33000 }]), ["Paid Card 330.00"])
 })
 
 test("names wrap at spaces, and a word longer than the line is broken", () => {
@@ -40,7 +53,7 @@ test("qty, rate and amount line up under the header", () => {
 test("long names are printed in full over several lines, numbered, with HSN spaces removed", () => {
   const long = { ...product, id: "p2", name: "Apsara Exercise Notebook Double Line 92 pages Extra Long", hsn: "2202 99 21" }
   const lines = [{ product, qty: 1 }, { product: long, qty: 3 }]
-  const data = { invoiceNo: "C1/2627/000002", createdAt: new Date(), lines, totals: billTotals(lines), tenderedPaise: 100000 }
+  const data = { invoiceNo: "C1/2627/000002", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 100000 }] }
   const { printer, store } = DEFAULT_SETTINGS
   const texts = decodeEscPos(buildReceipt(data, store, printer, null)).flatMap((op) => (op.type === "text" ? [op.text] : []))
   assert.ok(texts.every((t) => t.length <= printer.charsPerLine))
@@ -51,7 +64,7 @@ test("long names are printed in full over several lines, numbered, with HSN spac
 
 test("a dotted divider separates items, but not before the first or after the last", () => {
   const lines = [1, 2, 3].map((n) => ({ product: { ...product, id: `p${n}` }, qty: 1 }))
-  const data = { invoiceNo: "C1/2627/000003", createdAt: new Date(), lines, totals: billTotals(lines), tenderedPaise: 100000 }
+  const data = { invoiceNo: "C1/2627/000003", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 100000 }] }
   const { printer, store } = DEFAULT_SETTINGS
   const rasters = decodeEscPos(buildReceipt(data, store, printer, null)).filter((op) => op.type === "image")
   assert.equal(rasters.length, 2)

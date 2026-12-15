@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { billTotals, financialYearCode, invoiceNumber } from "../shared/billing"
+import { settle, settlementProblem, type Payment } from "../shared/payments"
 import type { CartLine, SaleInput, SavedSale } from "../shared/types"
 import type { Db } from "./db"
 import { findByIds } from "./products"
@@ -39,7 +40,9 @@ function nextInvoiceNo(db: Db, counterCode: string, now: Date): string {
 export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSale {
   const lines = resolveLines(db, input)
   const totals = billTotals(lines)
-  if (input.tenderedPaise < totals.payablePaise) throw new InvalidSaleError("Cash given is less than the bill")
+  const problem = settlementProblem(totals.payablePaise, input.payments)
+  if (problem) throw new InvalidSaleError(problem)
+  const tenderedPaise = settle(totals.payablePaise, input.payments).paidPaise
   const now = new Date()
   const id = randomUUID()
   const createdAt = now.toISOString()
@@ -50,14 +53,22 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
       `INSERT INTO sales (id, invoice_no, created_at, gross_paise, taxable_paise, cgst_paise, sgst_paise,
          round_off_paise, payable_paise, tendered_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, invoiceNo, createdAt, totals.grossPaise, totals.taxablePaise, totals.cgstPaise,
-      totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, input.tenderedPaise)
+      totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, tenderedPaise)
     const insertLine = db.prepare(
       "INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise) VALUES (?, ?, ?, ?, ?)",
     )
     lines.forEach((l, i) => insertLine.run(id, i + 1, l.product.id, l.qty, l.product.pricePaise))
-    const payload = { id, invoiceNo, createdAt, totals, lines: input.lines, tenderedPaise: input.tenderedPaise }
+    insertPayments(db, id, input.payments)
+    const payload = { id, invoiceNo, createdAt, totals, lines: input.lines, payments: input.payments }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)
     return { id, invoiceNo, createdAt, totals }
   })()
+}
+
+function insertPayments(db: Db, saleId: string, payments: Payment[]): void {
+  const insert = db.prepare(
+    "INSERT INTO sale_payments (sale_id, part_no, method, amount_paise, reference) VALUES (?, ?, ?, ?, ?)",
+  )
+  payments.forEach((p, i) => insert.run(saleId, i + 1, p.method, p.amountPaise, p.reference?.trim() || null))
 }

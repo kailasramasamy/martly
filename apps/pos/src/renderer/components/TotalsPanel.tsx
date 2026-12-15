@@ -33,7 +33,7 @@ export function TotalsPanel({ totals, onPay, onClear }: Props) {
         onClick={onPay}
         className="rounded-xl bg-brand py-4 text-xl font-bold text-white hover:bg-brand-dark disabled:bg-slate-300"
       >
-        Pay cash (F12)
+        Pay (F12)
       </button>
       <button
         disabled={empty}

@@ -61,6 +61,17 @@ const MIGRATIONS: string[] = [
    ALTER TABLE products ADD COLUMN thumb_of TEXT;`,
   // photos cached before the large size existed are made again with both sizes
   `UPDATE products SET thumb_of = NULL;`,
+  // a bill can be paid in parts; sales.tendered_paise keeps the total handed over
+  `CREATE TABLE sale_payments (
+     sale_id TEXT NOT NULL REFERENCES sales(id),
+     part_no INTEGER NOT NULL,
+     method TEXT NOT NULL CHECK (method IN ('cash', 'upi', 'card')),
+     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+     reference TEXT,
+     PRIMARY KEY (sale_id, part_no)
+   );
+   INSERT INTO sale_payments (sale_id, part_no, method, amount_paise)
+     SELECT id, 1, 'cash', tendered_paise FROM sales;`,
 ]
 
 function migrate(db: Db): void {

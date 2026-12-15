@@ -1,4 +1,5 @@
 import { formatRupees } from "../../shared/billing"
+import { METHOD_LABEL, settle } from "../../shared/payments"
 import type { PrinterConfig } from "../../shared/types"
 import type { LastSale } from "../hooks/useBilling"
 import { ReceiptPreview } from "./ReceiptPreview"
@@ -21,11 +22,13 @@ export function LastBill({ sale, receipt, printer, onReprint }: Props) {
         <div className="space-y-1.5 rounded-2xl bg-white p-5 shadow-sm">
           <div className="text-sm text-slate-500">Last bill · {sale.invoiceNo}</div>
           <Row label="Total" paise={sale.payablePaise} />
-          <Row label="Cash" paise={sale.tenderedPaise} />
-          <div className="flex items-baseline justify-between rounded-xl bg-emerald-50 px-3 py-2 text-lg">
-            <span>Change</span>
-            <span className="text-2xl font-bold tabular-nums">₹{formatRupees(sale.tenderedPaise - sale.payablePaise)}</span>
-          </div>
+          {sale.payments.map((p, i) => <Row key={i} label={METHOD_LABEL[p.method]} paise={p.amountPaise} />)}
+          {sale.payments.some((p) => p.method === "cash") && (
+            <div className="flex items-baseline justify-between rounded-xl bg-emerald-50 px-3 py-2 text-lg">
+              <span>Change</span>
+              <span className="text-2xl font-bold tabular-nums">₹{formatRupees(settle(sale.payablePaise, sale.payments).changePaise)}</span>
+            </div>
+          )}
         </div>
       )}
       <button onClick={() => void onReprint(receipt)} className="rounded-xl border border-slate-300 bg-white py-2 font-medium hover:bg-slate-50">

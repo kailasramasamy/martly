@@ -1,3 +1,4 @@
+import { isUpiId } from "../../shared/payments"
 import { useState, type ReactNode } from "react"
 import type { PosSettings, PrinterConfig, PrinterTransport, StoreInfo } from "../../shared/types"
 
@@ -58,6 +59,10 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
           <Field label="Store name (Tamil)">{text(store.nameTa, (nameTa) => setStore({ nameTa }))}</Field>
           <Field label="GSTIN">{text(store.gstin, (gstin) => setStore({ gstin }))}</Field>
           <Field label="Counter code">{text(store.counterCode, (counterCode) => setStore({ counterCode }))}</Field>
+          <Field label="UPI ID for the payment QR (e.g. psbstores@okaxis)">
+            {text(store.upiId, (upiId) => setStore({ upiId: upiId.trim() }))}
+            {store.upiId && !isUpiId(store.upiId) && <span className="text-xs text-red-600">Doesn't look like a UPI ID (name@bank)</span>}
+          </Field>
         </div>
         <div className="flex gap-3 pt-2">
           <button onClick={() => void onTestPrint(settings)} className="rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Test print</button>

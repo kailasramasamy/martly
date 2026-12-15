@@ -7,7 +7,7 @@ import { rasterizeText } from "../lib/raster"
 import { ConfirmDialog } from "./ConfirmDialog"
 import { HelpDialog } from "./HelpDialog"
 import { ImageViewer } from "./ImageViewer"
-import { PaymentDialog } from "./PaymentDialog"
+import { PaymentDialog } from "./payment/PaymentDialog"
 import { SettingsDialog } from "./SettingsDialog"
 
 interface Props {
@@ -32,7 +32,7 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
 
   switch (dialog.kind) {
     case "pay":
-      return <PaymentDialog payablePaise={billing.totals.payablePaise} onCancel={onClose} onConfirm={async (tendered) => { await billing.checkout(tendered); onClose() }} />
+      return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
     case "settings":
       return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); onClose() }} />
     case "help":

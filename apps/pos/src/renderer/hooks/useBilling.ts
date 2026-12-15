@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { billTotals } from "../../shared/billing"
-import { buildReceipt } from "../../shared/receipt"
+import { buildReceipt, withDrawerKick } from "../../shared/receipt"
+import type { Payment } from "../../shared/payments"
 import type { PosSettings, Product } from "../../shared/types"
 import { ipcErrorMessage } from "../../shared/errors"
 import { pos } from "../lib/api"
@@ -11,7 +12,7 @@ import { useCart } from "./useCart"
 export interface LastSale {
   invoiceNo: string
   payablePaise: number
-  tenderedPaise: number
+  payments: Payment[]
 }
 
 export interface Notice {
@@ -42,17 +43,18 @@ export function useBilling(settings: PosSettings | null) {
 
   /** Saves first, then prints: a printer fault never loses a bill. */
   const checkout = useCallback(
-    async (tenderedPaise: number) => {
+    async (payments: Payment[]) => {
       if (!settings) return
-      const input = { lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty })), tenderedPaise }
+      const input = { lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty })), payments }
       const sale = await pos.saveSale(input)
-      const data = { invoiceNo: sale.invoiceNo, createdAt: new Date(sale.createdAt), lines, totals: sale.totals, tenderedPaise }
+      const data = { invoiceNo: sale.invoiceNo, createdAt: new Date(sale.createdAt), lines, totals: sale.totals, payments }
       const bytes = buildReceipt(data, settings.store, settings.printer, rasterizeText)
       setReceipt(bytes)
-      setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, tenderedPaise })
+      setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, payments })
       clear()
       setNotice({ tone: "info", text: `Bill ${sale.invoiceNo} saved` })
-      await print(bytes)
+      // the drawer opens only when cash went in; the kept copy (for reprints) never opens it
+      await print(payments.some((p) => p.method === "cash") ? withDrawerKick(bytes) : bytes)
     },
     [lines, settings, print, clear],
   )

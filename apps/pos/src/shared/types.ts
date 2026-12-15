@@ -1,3 +1,5 @@
+import type { Payment } from "./payments"
+
 /** Money is always integer paise; selling prices are GST-inclusive (MRP-style). */
 export interface Product {
   id: string
@@ -34,7 +36,8 @@ export interface BillTotals {
 /** Prices and totals are recomputed in the main process from its own product table. */
 export interface SaleInput {
   lines: { productId: string; qty: number }[]
-  tenderedPaise: number
+  /** One or more parts (cash, UPI, card) that together cover the bill */
+  payments: Payment[]
 }
 
 export interface SavedSale {
@@ -62,6 +65,8 @@ export interface StoreInfo {
   address: string
   gstin: string
   counterCode: string
+  /** The shop's UPI ID (e.g. psbstores@okaxis); the payment QR is made from it. Empty: no QR shown */
+  upiId: string
 }
 
 export interface PosSettings {

@@ -13,7 +13,9 @@ const KEYS: [string, string][] = [
   ["F9", "Clear the whole bill"],
   ["F10", "Reprint the last bill"],
   ["F11", "Settings"],
-  ["F12", "Pay cash"],
+  ["F12", "Pay: cash, UPI, card or a mix"],
+  ["F5 / F6 / F7", "In payment: switch to Cash / UPI / Card"],
+  ["Enter (in payment)", "Take the amount; a part leaves the rest due, the last part saves and prints"],
 ]
 
 /** Every key on the billing screen; F1 or Esc closes it. */

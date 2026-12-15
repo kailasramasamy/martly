@@ -20,5 +20,6 @@ export const DEFAULT_SETTINGS: PosSettings = {
     address: "Dharmapuri",
     gstin: "",
     counterCode: "C1",
+    upiId: "",
   },
 }

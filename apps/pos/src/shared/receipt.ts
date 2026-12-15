@@ -1,5 +1,6 @@
 import { formatRupees, lineTotals } from "./billing"
 import { EscPosBuilder, type MonoBitmap } from "./escpos/encoder"
+import { METHOD_LABEL, settle, type Payment } from "./payments"
 import type { BillTotals, CartLine, PrinterConfig, StoreInfo } from "./types"
 
 export interface ReceiptData {
@@ -7,7 +8,7 @@ export interface ReceiptData {
   createdAt: Date
   lines: CartLine[]
   totals: BillTotals
-  tenderedPaise: number
+  payments: Payment[]
 }
 
 export interface RasterOptions {
@@ -124,8 +125,18 @@ function totals(layout: Layout, data: ReceiptData): void {
   if (t.roundOffPaise !== 0) row("Round off", t.roundOffPaise)
   esc.bold(true).large(true).line(twoColumns("TOTAL", formatRupees(t.payablePaise), Math.floor(width / 2)))
   esc.large(false).bold(false)
-  row("Cash", data.tenderedPaise)
-  row("Change", data.tenderedPaise - t.payablePaise)
+  payments(layout, data)
+}
+
+/** Each part paid, e.g. "Cash 300.00" and "UPI 4821 208.00"; change only when cash was handed over. */
+function payments(layout: Layout, data: ReceiptData): void {
+  const { esc, width } = layout
+  for (const p of data.payments) {
+    const label = p.reference ? `${METHOD_LABEL[p.method]} ${p.reference}` : METHOD_LABEL[p.method]
+    esc.line(twoColumns(`Paid ${label}`, formatRupees(p.amountPaise), width))
+  }
+  const { changePaise } = settle(data.totals.payablePaise, data.payments)
+  if (data.payments.some((p) => p.method === "cash")) esc.line(twoColumns("Change", formatRupees(changePaise), width))
 }
 
 export function buildReceipt(
@@ -140,5 +151,14 @@ export function buildReceipt(
   totals(layout, data)
   layout.esc.align("center").line("Thank you! Visit again")
   rasterLine(layout, "நன்றி! மீண்டும் வருக", 24)
-  return layout.esc.feed(3).cut().openDrawer().build()
+  return layout.esc.feed(3).cut().build()
+}
+
+/** The receipt plus a pulse to the cash drawer: only for the first print of a bill paid partly in cash, never a reprint. */
+export function withDrawerKick(receipt: Uint8Array): Uint8Array {
+  const kick = new EscPosBuilder().openDrawer().build()
+  const out = new Uint8Array(receipt.length + kick.length)
+  out.set(receipt)
+  out.set(kick, receipt.length)
+  return out
 }
