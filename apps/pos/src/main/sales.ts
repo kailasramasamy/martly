@@ -4,6 +4,7 @@ import { settle, settlementProblem, type Payment } from "../shared/payments"
 import { isCounterCode } from "../shared/settings"
 import type { CartLine, SaleInput, SavedSale } from "../shared/types"
 import type { Db } from "./db"
+import { discardCurrentBill } from "./openBills"
 import { findByIds } from "./products"
 
 export class InvalidSaleError extends Error {
@@ -58,6 +59,7 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
       totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, tenderedPaise)
     insertLines(db, id, lines)
     insertPayments(db, id, input.payments)
+    discardCurrentBill(db)
     const payload = { id, invoiceNo, createdAt, totals, lines: lines.map(soldLine), payments: input.payments }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)

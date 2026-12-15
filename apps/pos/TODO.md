@@ -7,19 +7,21 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 
 ### Build, in this order
 - [x] 1.1 Past bills (F8): find, view, reprint marked DUPLICATE; print bills whose first print failed, even after a restart
-- [ ] 1.2 Hold a bill and bring it back
-- [ ] 1.3 Recover the unfinished bill after a power cut or crash
+- [x] 1.2 Hold a bill and bring it back
+- [x] 1.3 Recover the unfinished bill after a power cut or crash
 - [ ] 1.4 Returns against the original bill, with refund and credit note
 - [ ] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
 - [ ] 1.6 End of day: cash, UPI and card totals, expected against counted cash
 - [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
+- [ ] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
+- [ ] 1.38 On a real counter PC with the packaged app: pull the plug mid-bill and check the bill comes back; close the POS and open it again straight away
 - [ ] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
 - [ ] 1.8 Error sound when a scan fails or is refused; cashiers look at the goods, not the screen (**NEW**)
 - [ ] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
 - [ ] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg (quantities are whole numbers today)
 - [ ] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
 - [ ] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)
-- [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN
+- [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN; match items to Martly products so they get a category and brand
 - [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
 - [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
@@ -53,7 +55,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 
 ## 2. Before all four counters
 
-- [ ] 2.1 Martly sync down: products, prices, store barcodes, photos
+- [ ] 2.1 Martly sync down: products, prices, store barcodes, photos, categories, subcategories, brands
 - [ ] 2.2 Martly sync up: sales, returns and stock, safe to resend
 - [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
 - [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
@@ -68,7 +70,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 2.13 Update the POS on all counters without visiting (**NEW**)
 - [ ] 2.15 Stock position: counter sales reduce the stock shown in Martly admin, and cashiers can look up an item's stock on the counter (asked 15 Dec; needs 2.1 and 2.2)
 - [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec)
-- [ ] 2.17 Analytics: best and slow sellers, busy hours, category sales, profit margin, comparison with earlier periods (asked 15 Dec)
+- [ ] 2.17 Analytics: best and slow sellers, busy hours, sales by category, subcategory and brand, profit margin, comparison with earlier periods (asked 15 Dec)
 - [ ] 2.14 Return an item at a different counter from the one that sold it (**NEW**)
 
 ## 3. Later

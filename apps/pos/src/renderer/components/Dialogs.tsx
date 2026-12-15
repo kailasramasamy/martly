@@ -7,6 +7,9 @@ import { rasterizeText } from "../lib/raster"
 import { BillsDialog } from "./bills/BillsDialog"
 import { ConfirmDialog } from "./ConfirmDialog"
 import { HelpDialog } from "./HelpDialog"
+import { ChangesDialog } from "./hold/ChangesDialog"
+import { HeldDialog } from "./hold/HeldDialog"
+import { HoldDialog } from "./hold/HoldDialog"
 import { ImageViewer } from "./ImageViewer"
 import { PaymentDialog } from "./payment/PaymentDialog"
 import { SettingsDialog } from "./SettingsDialog"
@@ -30,6 +33,11 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
     onClose()
   }
 
+  // closing halfway would let a scan in, and the bill it lands on is about to be replaced
+  const closeWhenSaved = () => {
+    if (!billing.openBills.isBusy()) onClose()
+  }
+
   switch (dialog.kind) {
     case "pay":
       return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
@@ -37,6 +45,12 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
       return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); onClose() }} />
     case "bills":
       return <BillsDialog notice={billing.notice} onPrint={billing.printPastBill} onClose={onClose} />
+    case "hold":
+      return <HoldDialog totals={billing.totals} initialNote={billing.openBills.note} onHold={billing.openBills.hold} onClose={closeWhenSaved} />
+    case "held":
+      return <HeldDialog held={billing.openBills.held} onScreen={billing.totals} onResume={billing.openBills.resume} onClose={closeWhenSaved} />
+    case "changes":
+      return <ChangesDialog changes={billing.openBills.changes} onClose={billing.openBills.dismissChanges} />
     case "help":
       return <HelpDialog onClose={onClose} />
     case "zoom":

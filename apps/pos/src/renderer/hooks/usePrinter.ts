@@ -12,7 +12,7 @@ export interface PrintJob {
   drawer: boolean
   /** Printing again after a fault: what F10 repeats stays the latest bill, not this older one */
   retry?: boolean
-  /** Called when its turn comes */
+  /** Called when its turn comes, and again for a retry: a bill may have been printed in the meantime */
   build: () => Uint8Array | Promise<Uint8Array>
 }
 
@@ -43,7 +43,7 @@ export function usePrinter(setNotice: (notice: Notice) => void) {
       if (result === "pending") setNotice({ tone: "error", text: `Check the printer's paper and cable: ${job.name} will print by itself once it's ready` })
       return result === "sent"
     } catch (err) {
-      failed.current.push({ ...job, drawer, retry: true, build: () => bytes })
+      failed.current.push({ ...job, drawer, retry: true })
       const names = failed.current.map((j) => j.name).join(", ")
       setNotice({ tone: "error", text: `Not printed: ${names}. ${ipcErrorMessage(err)}. When it's ready, press F10 on the billing screen.` })
       return false
@@ -55,6 +55,7 @@ export function usePrinter(setNotice: (notice: Notice) => void) {
     try {
       bytes = await job.build()
     } catch (err) {
+      if (!failed.current.some((j) => j.saleId === job.saleId)) failed.current.push(job)
       setNotice({ tone: "error", text: `${job.name}: the receipt couldn't be made. ${ipcErrorMessage(err)}` })
       return false
     }

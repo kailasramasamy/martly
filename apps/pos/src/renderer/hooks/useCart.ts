@@ -12,6 +12,8 @@ export function useCart() {
   const [highlightId, setHighlightId] = useState<string | null>(null)
   /** After a failed scan no line is highlighted, until the next scan or a key chooses one */
   const [noTarget, setNoTarget] = useState(false)
+  /** Goes up whenever another bill takes the screen */
+  const [billTurn, setBillTurn] = useState(0)
   const target = useCallback((productId: string | null) => {
     setHighlightId(productId)
     setNoTarget(false)
@@ -34,7 +36,18 @@ export function useCart() {
     })
   }, [])
 
-  const clear = useCallback(() => setLines([]), [])
+  /** Brings a saved bill back; anything scanned in the meantime joins it */
+  const restore = useCallback((saved: CartLine[]) => {
+    setLines((current) => current.reduce((all, l) => addToCart(all, l.product, l.qty), saved))
+    setLastAddedId(null)
+    target(null)
+    setBillTurn((turn) => turn + 1)
+  }, [target])
+
+  const clear = useCallback(() => {
+    setLines([])
+    setBillTurn((turn) => turn + 1)
+  }, [])
   const dropTarget = useCallback(() => setNoTarget(true), [])
 
   // a removed highlight falls back to the last line
@@ -43,10 +56,12 @@ export function useCart() {
 
   return {
     lines,
+    billTurn,
     add,
     setQty,
     changeQty,
     clear,
+    restore,
     dropTarget,
     highlighted,
     highlightedLine: lines[highlighted] as CartLine | undefined,

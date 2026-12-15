@@ -4,10 +4,11 @@ import type { BillTotals } from "../../shared/types"
 interface Props {
   totals: BillTotals
   onPay: () => void
+  onHold: () => void
   onClear: () => void
 }
 
-export function TotalsPanel({ totals, onPay, onClear }: Props) {
+export function TotalsPanel({ totals, onPay, onHold, onClear }: Props) {
   const empty = totals.itemCount === 0
   const row = (label: string, paise: number) => (
     <div className="flex justify-between text-slate-600">
@@ -35,13 +36,14 @@ export function TotalsPanel({ totals, onPay, onClear }: Props) {
       >
         Pay (F12)
       </button>
-      <button
-        disabled={empty}
-        onClick={onClear}
-        className="rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-      >
-        Clear bill (F9)
-      </button>
+      <div className="flex gap-3">
+        <button disabled={empty} onClick={onHold} className="flex-1 rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40">
+          Hold bill (F3)
+        </button>
+        <button disabled={empty} onClick={onClear} className="flex-1 rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40">
+          Clear bill (F9)
+        </button>
+      </div>
     </div>
   )
 }

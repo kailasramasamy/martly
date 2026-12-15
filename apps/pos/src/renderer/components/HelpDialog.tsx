@@ -10,6 +10,7 @@ const KEYS: [string, string][] = [
   ["Space", "Show the highlighted item's photo"],
   ["Esc", "Clear the box, then back to the last scanned item"],
   ["F2", "Go to the barcode box"],
+  ["F3 / F4", "Hold this bill for later / bring a held bill back"],
   ["F8", "Past bills: find by number, amount or date, and print again"],
   ["F9", "Clear the whole bill"],
   ["F10", "Reprint the last bill"],

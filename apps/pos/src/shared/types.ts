@@ -47,6 +47,33 @@ export interface SavedSale {
   totals: BillTotals
 }
 
+/** A line of a bill that isn't paid yet, with the name and price the cashier saw */
+export interface OpenBillLine {
+  productId: string
+  name: string
+  qty: number
+  pricePaise: number
+}
+
+/** An unpaid bill brought back at today's prices; changes are sentences for the cashier */
+export interface RestoredBill {
+  /** From when it was held, kept in case it is held again */
+  note: string | null
+  lines: CartLine[]
+  itemCount: number
+  changes: string[]
+}
+
+/** A bill put aside while the next customer is served */
+export interface HeldBill {
+  id: string
+  note: string | null
+  savedAt: string
+  itemCount: number
+  payablePaise: number
+  lines: OpenBillLine[]
+}
+
 /** A saved bill in the Past bills list */
 export interface BillSummary {
   id: string
@@ -107,6 +134,13 @@ export interface PosApi {
   saveSettings(settings: PosSettings): Promise<void>
   /** saleId: the bill this is the receipt of, so it's remembered as printed */
   print(bytes: Uint8Array, saleId?: string): Promise<PrintResult>
+  /** The bill on screen, saved after every change so a power cut loses nothing */
+  saveCurrentBill(lines: OpenBillLine[]): Promise<void>
+  loadCurrentBill(): Promise<RestoredBill | null>
+  holdBill(lines: OpenBillLine[], note: string): Promise<void>
+  listHeldBills(): Promise<HeldBill[]>
+  /** Puts the bill on screen (if any) on hold in its place; null, with nothing changed, when it's no longer held */
+  resumeHeldBill(id: string, onScreen: OpenBillLine[]): Promise<RestoredBill | null>
   /** Latest bills, or those matching a bill number, amount or date */
   listBills(search: string): Promise<BillSummary[]>
   getBill(id: string): Promise<SavedBill | null>

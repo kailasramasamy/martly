@@ -13,11 +13,13 @@ interface Options {
   dialog: Dialog
   setDialog: (dialog: Dialog) => void
   onPay: () => void
+  onHold: () => void
+  onHeld: () => void
   scanRef: RefObject<HTMLInputElement | null>
 }
 
 /** Every keyboard path on the billing screen: scanner, F-keys and cart keys. */
-export function useCounterKeys({ billing, dialog, setDialog, onPay, scanRef }: Options): void {
+export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHeld, scanRef }: Options): void {
   const idle = dialog.kind === "none"
   useScanner(billing.scan, idle)
   useScanGuard(!idle, () => billing.setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" }))
@@ -25,6 +27,8 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, scanRef }: O
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
     F2: () => idle && scanRef.current?.focus(),
+    F3: () => idle && billing.lines.length > 0 && onHold(),
+    F4: () => idle && onHeld(),
     F8: () => idle && setDialog({ kind: "bills" }),
     F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
     F10: () => idle && billing.reprint(),

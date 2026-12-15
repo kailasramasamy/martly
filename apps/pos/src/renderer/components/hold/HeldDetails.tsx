@@ -1,0 +1,44 @@
+import { formatRupees } from "../../../shared/billing"
+import type { BillTotals, HeldBill } from "../../../shared/types"
+
+interface Props {
+  bill: HeldBill
+  onScreen: BillTotals
+  onResume: () => void
+}
+
+/** The chosen held bill's items, and the one thing to do with it. */
+export function HeldDetails({ bill, onScreen, onResume }: Props) {
+  const swaps = onScreen.itemCount > 0
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
+        <table className="w-full text-left">
+          <tbody>
+            {bill.lines.map((line) => (
+              <tr key={line.productId} className="border-b border-slate-100 align-top">
+                <td className="py-2 pr-3 font-medium">{line.name}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{line.qty} × {formatRupees(line.pricePaise)}</td>
+                <td className="py-2 text-right font-medium tabular-nums">{formatRupees(line.qty * line.pricePaise)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="space-y-3 border-t border-slate-200 px-5 py-4">
+        <div className="flex justify-between text-xl font-bold">
+          <span>Total</span>
+          <span className="tabular-nums">₹{formatRupees(bill.payablePaise)}</span>
+        </div>
+        {swaps && (
+          <p className="text-sm text-slate-500">
+            The bill on screen ({onScreen.itemCount} {onScreen.itemCount === 1 ? "item" : "items"}, ₹{formatRupees(onScreen.payablePaise)}) will go on hold.
+          </p>
+        )}
+        <button onClick={onResume} className="w-full rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark">
+          {swaps ? "Swap bills (Enter)" : "Bring back (Enter)"}
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -12,12 +12,18 @@ import { cacheThumbnails } from "./lib/thumbnails"
 
 export function App() {
   const { settings, save: saveSettings } = useSettings()
-  const [dialog, setDialog] = useState<Dialog>(NO_DIALOG)
+  const [opened, setDialog] = useState<Dialog>(NO_DIALOG)
   const billing = useBilling(settings)
+  // changes to a bill that came back wait their turn behind any other dialog
+  const dialog: Dialog = opened.kind === "none" && billing.openBills.changes.length > 0 ? { kind: "changes" } : opened
   const scanRef = useRef<HTMLInputElement>(null)
   useEffect(() => void cacheThumbnails(), [])
-  const openPayment = () => void billing.scansDone().then(() => setDialog({ kind: "pay" }))
-  useCounterKeys({ billing, dialog, setDialog, onPay: openPayment, scanRef })
+  // these act on the whole bill, so they wait for a scan that is still being looked up
+  const openAfterScans = (kind: "pay" | "hold" | "held") => () => void billing.scansDone().then(() => setDialog({ kind }))
+  const openPayment = openAfterScans("pay")
+  const openHold = openAfterScans("hold")
+  const openHeld = openAfterScans("held")
+  useCounterKeys({ billing, dialog, setDialog, onPay: openPayment, onHold: openHold, onHeld: openHeld, scanRef })
 
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), [])
   // focus always returns to the barcode box, so the scanner keeps working
@@ -37,11 +43,13 @@ export function App() {
         store={settings.store}
         printer={settings.printer}
         notice={billing.notice}
+        heldCount={billing.openBills.held.length}
+        onHeld={openHeld}
         onBills={() => setDialog({ kind: "bills" })}
         onSettings={() => setDialog({ kind: "settings" })}
         onHelp={() => setDialog({ kind: "help" })}
       />
-      <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} blocked={dialog.kind !== "none"} />
+      <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} onHold={openHold} blocked={dialog.kind !== "none"} />
       {import.meta.env.DEV && <ScannerSimulator />}
       <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onClose={closeDialog} />
     </div>

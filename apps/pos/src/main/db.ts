@@ -85,6 +85,13 @@ export const MIGRATIONS: string[] = [
   `ALTER TABLE sales ADD COLUMN printed_at TEXT;
    UPDATE sales SET printed_at = created_at;
    CREATE INDEX sales_created_at ON sales(created_at);`,
+  // unpaid bills: the one on screen (id 'current') and held ones; lines is JSON, as they change constantly and are never reported on
+  `CREATE TABLE open_bills (
+     id TEXT PRIMARY KEY,
+     note TEXT,
+     lines TEXT NOT NULL,
+     saved_at TEXT NOT NULL
+   );`,
 ]
 
 function migrate(db: Db): void {

@@ -7,6 +7,9 @@ export type Dialog =
   | { kind: "settings" }
   | { kind: "help" }
   | { kind: "bills" }
+  | { kind: "hold" }
+  | { kind: "held" }
+  | { kind: "changes" }
   | { kind: "clear" }
   | { kind: "remove"; line: CartLine }
   | { kind: "zoom"; product: Product }
