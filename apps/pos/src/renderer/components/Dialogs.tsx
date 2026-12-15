@@ -4,6 +4,7 @@ import type { PosSettings } from "../../shared/types"
 import type { useBilling } from "../hooks/useBilling"
 import type { Dialog } from "../lib/dialog"
 import { rasterizeText } from "../lib/raster"
+import { BillsDialog } from "./bills/BillsDialog"
 import { ConfirmDialog } from "./ConfirmDialog"
 import { HelpDialog } from "./HelpDialog"
 import { ImageViewer } from "./ImageViewer"
@@ -34,6 +35,8 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
       return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
     case "settings":
       return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); onClose() }} />
+    case "bills":
+      return <BillsDialog notice={billing.notice} onPrint={billing.printPastBill} onClose={onClose} />
     case "help":
       return <HelpDialog onClose={onClose} />
     case "zoom":

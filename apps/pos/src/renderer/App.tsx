@@ -37,6 +37,7 @@ export function App() {
         store={settings.store}
         printer={settings.printer}
         notice={billing.notice}
+        onBills={() => setDialog({ kind: "bills" })}
         onSettings={() => setDialog({ kind: "settings" })}
         onHelp={() => setDialog({ kind: "help" })}
       />

@@ -9,6 +9,8 @@ export interface ReceiptData {
   lines: CartLine[]
   totals: BillTotals
   payments: Payment[]
+  /** Any copy after the first print */
+  duplicate?: boolean
 }
 
 export interface RasterOptions {
@@ -92,7 +94,9 @@ function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   rasterLine(layout, store.nameTa, 28)
   if (store.address) esc.line(store.address)
   if (store.gstin) esc.line(`GSTIN: ${store.gstin}`)
-  esc.bold(true).line("TAX INVOICE").bold(false).align("left")
+  esc.bold(true).line("TAX INVOICE")
+  if (data.duplicate) esc.line("** DUPLICATE **")
+  esc.bold(false).align("left")
   esc.line(twoColumns(`Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"), width))
   esc.line(twoColumns("", data.createdAt.toLocaleTimeString("en-IN"), width))
   esc.line("-".repeat(width)).line(itemRow("#  Item", "Qty", "Rate", "Amount", width)).line("-".repeat(width))

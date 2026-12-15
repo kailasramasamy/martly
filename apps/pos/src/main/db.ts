@@ -1,6 +1,7 @@
 import Database from "better-sqlite3"
 
 export type Db = Database.Database
+export const { SqliteError } = Database
 
 /**
  * Each counter keeps its own SQLite file on its own disk (never on a network share).
@@ -80,6 +81,10 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE sale_lines ADD COLUMN gst_rate REAL;
    UPDATE sale_lines SET (barcode, name, name_ta, hsn, gst_rate) =
      (SELECT barcode, name, name_ta, hsn, gst_rate FROM products WHERE id = product_id);`,
+  // printed_at: first time the receipt went to the printer; bills from before this are taken as printed
+  `ALTER TABLE sales ADD COLUMN printed_at TEXT;
+   UPDATE sales SET printed_at = created_at;
+   CREATE INDEX sales_created_at ON sales(created_at);`,
 ]
 
 function migrate(db: Db): void {

@@ -12,18 +12,22 @@ const CUPS_TIMEOUT_MS = 15_000
  * tcp    → Ethernet printer (RP 3220 AUE) on port 9100, same on every OS
  * device → Linux USB printer at /dev/usb/lp0 (user must be in the "lp" group)
  * cups   → a raw CUPS queue (macOS USB testing, or Linux), via `lp -o raw`
+ *
+ * onPrinted runs once a real printer has taken all of it, which for a "pending" receipt is later on.
  */
-export async function sendToPrinter(config: PrinterConfig, bytes: Uint8Array): Promise<PrintResult> {
+export async function sendToPrinter(config: PrinterConfig, bytes: Uint8Array, onPrinted: () => void = () => {}): Promise<PrintResult> {
   switch (config.transport) {
     case "preview":
       return "sent"
     case "tcp":
       await sendTcp(config.host, config.port, bytes)
+      onPrinted()
       return "sent"
     case "device":
-      return sendDevice(config.devicePath, bytes)
+      return sendDevice(config.devicePath, bytes, onPrinted)
     case "cups":
       await sendCups(config.cupsQueue, bytes)
+      onPrinted()
       return "sent"
   }
 }
@@ -35,9 +39,9 @@ let deviceWrite: Promise<void> | null = null
  * cancelled: it prints once paper is in. So after a while the POS stops waiting and reports it as pending
  * (not failed, or the receipt would be printed twice), and refuses more until that write is through.
  */
-export async function sendDevice(path: string, bytes: Uint8Array, timeoutMs = DEVICE_TIMEOUT_MS): Promise<PrintResult> {
+export async function sendDevice(path: string, bytes: Uint8Array, onPrinted: () => void, timeoutMs = DEVICE_TIMEOUT_MS): Promise<PrintResult> {
   if (deviceWrite) throw new Error("USB printer is still holding the previous receipt: check paper and cable")
-  deviceWrite = writeFile(path, bytes).finally(() => (deviceWrite = null))
+  deviceWrite = writeFile(path, bytes).finally(() => (deviceWrite = null)).then(onPrinted)
   let timer: NodeJS.Timeout | undefined
   const timeout = new Promise<PrintResult>((resolve) => {
     timer = setTimeout(() => resolve("pending"), timeoutMs)
@@ -78,6 +82,8 @@ function sendCups(queue: string, bytes: Uint8Array): Promise<void> {
     child.once("close", (code) =>
       code === 0 ? resolve() : reject(new Error(code === null ? "Print queue did not respond" : `lp exited with ${code}: ${stderr.trim()}`)),
     )
+    // lp stopping early breaks this pipe; "close" above reports why
+    child.stdin.on("error", () => undefined)
     child.stdin.end(bytes)
   })
 }

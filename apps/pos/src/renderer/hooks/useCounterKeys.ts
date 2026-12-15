@@ -25,6 +25,7 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, scanRef }: O
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
     F2: () => idle && scanRef.current?.focus(),
+    F8: () => idle && setDialog({ kind: "bills" }),
     F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
     F10: () => idle && billing.reprint(),
     F11: () => idle && setDialog({ kind: "settings" }),

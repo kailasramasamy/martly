@@ -8,7 +8,8 @@ export function useHotkeys(bindings: Record<string, () => unknown>): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const action = current.current[e.key]
-      if (!action) return
+      // a dialog that used the key already (F8 closing Past bills) must not trigger it again here
+      if (!action || e.defaultPrevented) return
       e.preventDefault()
       // a held key acts once: F10 must not print a pile of receipts
       if (!e.repeat) action()

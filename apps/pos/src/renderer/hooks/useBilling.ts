@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { billTotals } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
 import { buildReceipt } from "../../shared/receipt"
 import type { Payment } from "../../shared/payments"
-import type { PosSettings, Product } from "../../shared/types"
+import type { BillSummary, PosSettings, Product } from "../../shared/types"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
@@ -26,7 +26,8 @@ export function useBilling(settings: PosSettings | null) {
   const [lastSale, setLastSale] = useState<LastSale | null>(null)
   const cart = useLimitedCart(setNotice)
   const { lines, clear } = cart
-  const { receipt, setReceipt, print, printBill, reprint } = usePrinter(setNotice)
+  const receipts = useReceipts(settings, setNotice)
+  const { print, clearLast } = receipts
   const totals = useMemo(() => billTotals(lines), [lines])
 
   /** Returns once the bill is saved; printing carries on after, so a slow printer never holds up the counter. */
@@ -35,20 +36,62 @@ export function useBilling(settings: PosSettings | null) {
     const sale = await pos.saveSale({ lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty })), payments })
     // from here the bill exists: empty the cart first, so nothing after this can lead to it being saved twice
     clear()
+    clearLast()
     setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, payments })
     setNotice({ tone: "info", text: `Bill ${sale.invoiceNo} saved` })
     const data = { invoiceNo: sale.invoiceNo, createdAt: new Date(sale.createdAt), lines, totals: sale.totals, payments }
-    printBill(`Bill ${sale.invoiceNo}`, () => buildReceipt(data, settings.store, settings.printer, rasterizeText), payments.some((p) => p.method === "cash"))
-  }, [lines, settings, clear, printBill])
+    const build = () => buildReceipt(data, settings.store, settings.printer, rasterizeText)
+    void print({ name: `Bill ${sale.invoiceNo}`, saleId: sale.id, drawer: payments.some((p) => p.method === "cash"), build })
+  }, [lines, settings, clear, clearLast, print])
 
   /** A printout that isn't a sale (the settings test page) */
-  const printPage = useCallback((bytes: Uint8Array) => {
-    setReceipt(bytes)
+  const printPage = (bytes: Uint8Array) => {
     setLastSale(null)
-    return print({ name: "Test page", bytes, drawer: false })
-  }, [print, setReceipt])
+    return print({ name: "Test page", drawer: false, build: () => bytes })
+  }
+  /** A bill chosen from Past bills: its card would be about another sale, so the Last bill card goes away */
+  const printPastBill = (bill: BillSummary) => {
+    if (receipts.refuseIfPrinting()) return Promise.resolve()
+    setLastSale(null)
+    return receipts.printSaved(bill.id, bill.invoiceNo)
+  }
+  return { ...cart, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, printPage, printPastBill }
+}
 
-  return { ...cart, totals, notice, setNotice, receipt, lastSale, checkout, reprint, printPage }
+/** Printing of saved bills: first prints, copies marked DUPLICATE, and F10. */
+function useReceipts(settings: PosSettings | null, setNotice: (notice: Notice) => void) {
+  const { last, setLast, print, retryFailed, isPrinting } = usePrinter(setNotice)
+  const clearLast = useCallback(() => setLast(null), [setLast])
+
+  useEffect(() => {
+    void pos.unprintedBills().then((numbers) => {
+      if (numbers.length > 0) setNotice({ tone: "error", text: `Not printed: ${numbers.join(", ")}. Press F8 to print.` })
+    })
+  }, [setNotice])
+
+  const refuseIfPrinting = (): boolean => {
+    if (isPrinting()) setNotice({ tone: "info", text: "Still printing…" })
+    return isPrinting()
+  }
+  const printSaved = async (saleId: string, invoiceNo: string): Promise<void> => {
+    if (!settings) return
+    // read when its turn comes, so whether it's a duplicate is decided by what has really printed
+    const build = async () => {
+      const bill = await pos.getBill(saleId)
+      if (!bill) throw new Error("Bill not found")
+      return buildReceipt({ ...bill, createdAt: new Date(bill.createdAt), duplicate: bill.printed }, settings.store, settings.printer, rasterizeText)
+    }
+    if (await print({ name: `Bill ${invoiceNo}`, saleId, drawer: false, build })) setNotice({ tone: "info", text: `Bill ${invoiceNo} sent to the printer` })
+  }
+
+  /** F10: whatever failed to print, or else the last printout again */
+  const reprint = () => {
+    if (refuseIfPrinting()) return
+    if (retryFailed() || !last) return
+    if (last.saleId) void printSaved(last.saleId, last.name.replace(/^Bill /, ""))
+    else void print({ name: last.name, drawer: false, build: () => last.bytes })
+  }
+  return { last, clearLast, print, printSaved, refuseIfPrinting, reprint }
 }
 
 /** The cart as scans and keys use it: says so when an item isn't found or a quantity is too large. */

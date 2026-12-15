@@ -1,9 +1,11 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
 import type { PosSettings, SaleInput } from "../shared/types"
-import { openDatabase, type Db } from "./db"
+import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
+import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
@@ -13,12 +15,38 @@ import { searchProducts } from "./search"
 import { getSettings, saveSettings } from "./settings"
 import { registerThumbnailScheme, serveThumbnails } from "./thumbnailProtocol"
 
+/** Receipts on their way to the printer; closing the POS waits for them, so they're recorded as printed */
+const printing = new Set<Promise<unknown>>()
+const CLOSE_WAIT_MS = 5000
+
+/** The receipt is out by now: failing to note that must not look like a failed print, or it would print twice. */
+function recordPrinted(db: Db, saleId: string): void {
+  if (!db.open) return
+  try {
+    markPrinted(db, saleId)
+  } catch (err) {
+    if (!(err instanceof SqliteError)) throw err
+    console.error(`Bill ${saleId} printed but could not be marked: ${err.message}`)
+  }
+}
+
 function registerIpc(db: Db, thumbDir: string): void {
   ipcMain.handle(IPC.findByBarcode, (_e, barcode: string) => findByBarcode(db, barcode))
   ipcMain.handle(IPC.saveSale, (_e, input: SaleInput) => saveSale(db, input, getSettings(db).store.counterCode))
   ipcMain.handle(IPC.getSettings, () => getSettings(db))
   ipcMain.handle(IPC.saveSettings, (_e, settings: PosSettings) => saveSettings(db, settings))
-  ipcMain.handle(IPC.print, (_e, bytes: Uint8Array) => sendToPrinter(getSettings(db).printer, bytes))
+  ipcMain.handle(IPC.print, async (_e, bytes: Uint8Array, saleId?: string) => {
+    const { printer } = getSettings(db)
+    const onPrinted = () => saleId && recordPrinted(db, saleId)
+    // while developing, the preview stands in for a printer; on a counter it means no paper came out
+    if (printer.transport === "preview" && !app.isPackaged) onPrinted()
+    const job = sendToPrinter(printer, bytes, onPrinted)
+    printing.add(job)
+    return job.finally(() => printing.delete(job))
+  })
+  ipcMain.handle(IPC.listBills, (_e, search: string) => listBills(db, search))
+  ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
+  ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))
   ipcMain.handle(IPC.listProducts, () => listProducts(db))
   ipcMain.handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))
   ipcMain.handle(IPC.pendingThumbnails, () => pendingThumbnails(db))
@@ -58,7 +86,8 @@ app.whenReady().then(() => {
   serveThumbnails(thumbDir)
   registerIpc(db, thumbDir)
   createWindow()
-  app.on("window-all-closed", () => {
+  app.on("window-all-closed", async () => {
+    await Promise.race([Promise.allSettled(printing), sleep(CLOSE_WAIT_MS)])
     db.close()
     app.quit()
   })

@@ -7,57 +7,74 @@ import type { Notice } from "./useBilling"
 /** One printout, with its own drawer pulse so a fault on one bill never opens the drawer for another */
 export interface PrintJob {
   name: string
-  bytes: Uint8Array
+  /** The bill this is the receipt of; a test page has none */
+  saleId?: string
   drawer: boolean
+  /** Printing again after a fault: what F10 repeats stays the latest bill, not this older one */
+  retry?: boolean
+  /** Called when its turn comes */
+  build: () => Uint8Array | Promise<Uint8Array>
+}
+
+/** The last thing printed: shown by the preview printer, and what F10 prints again */
+export interface Printout {
+  name: string
+  saleId?: string
+  bytes: Uint8Array
 }
 
 /**
  * Prints jobs in order, so a bill saved while the printer is slow waits its turn. A fault becomes a notice
- * (the bill is already saved by then) and the job is kept: F10 prints what failed, or else the last bill again.
+ * (the bill is already saved by then) and the job is kept, so F10 can print what failed.
  */
 export function usePrinter(setNotice: (notice: Notice) => void) {
-  const [receipt, setReceipt] = useState<Uint8Array | null>(null)
-  const queue = useRef(Promise.resolve())
+  const [last, setLast] = useState<Printout | null>(null)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const waiting = useRef(0)
   const failed = useRef<PrintJob[]>([])
 
-  const send = useCallback(async (job: PrintJob) => {
+  const send = useCallback(async (job: PrintJob, bytes: Uint8Array): Promise<boolean> => {
+    // the same bill may have failed before: this print replaces that one, including a drawer it still owes
+    const earlier = failed.current.find((j) => j.saleId !== undefined && j.saleId === job.saleId)
+    const drawer = job.drawer || earlier?.drawer === true
+    failed.current = failed.current.filter((j) => j !== earlier)
     try {
-      const result = await pos.print(job.drawer ? withDrawerKick(job.bytes) : job.bytes)
+      const result = await pos.print(drawer ? withDrawerKick(bytes) : bytes, job.saleId)
       if (result === "pending") setNotice({ tone: "error", text: `Check the printer's paper and cable: ${job.name} will print by itself once it's ready` })
+      return result === "sent"
     } catch (err) {
-      failed.current.push(job)
+      failed.current.push({ ...job, drawer, retry: true, build: () => bytes })
       const names = failed.current.map((j) => j.name).join(", ")
-      setNotice({ tone: "error", text: `Not printed: ${names}. ${ipcErrorMessage(err)}. Press F10 when it's ready.` })
-    } finally {
-      waiting.current--
+      setNotice({ tone: "error", text: `Not printed: ${names}. ${ipcErrorMessage(err)}. When it's ready, press F10 on the billing screen.` })
+      return false
     }
   }, [setNotice])
 
-  const print = useCallback((job: PrintJob): Promise<void> => {
-    waiting.current++
-    queue.current = queue.current.then(() => send(job))
-    return queue.current
-  }, [send])
-
-  /** Makes and prints the receipt of a bill that is already saved, so nothing here may fail the sale. */
-  const printBill = useCallback((name: string, build: () => Uint8Array, drawer: boolean) => {
-    setReceipt(null)
+  const run = useCallback(async (job: PrintJob): Promise<boolean> => {
+    let bytes: Uint8Array
     try {
-      const bytes = build()
-      setReceipt(bytes)
-      void print({ name, bytes, drawer })
+      bytes = await job.build()
     } catch (err) {
-      setNotice({ tone: "error", text: `${name} is saved, but its receipt couldn't be made: ${ipcErrorMessage(err)}` })
+      setNotice({ tone: "error", text: `${job.name}: the receipt couldn't be made. ${ipcErrorMessage(err)}` })
+      return false
     }
-  }, [print, setNotice])
+    if (!job.retry) setLast({ name: job.name, saleId: job.saleId, bytes })
+    return send(job, bytes)
+  }, [send, setNotice])
 
-  const reprint = () => {
-    if (waiting.current > 0) return setNotice({ tone: "info", text: "Still printing…" })
-    const unprinted = failed.current.splice(0)
-    if (unprinted.length > 0) unprinted.forEach((job) => void print(job))
-    else if (receipt) void print({ name: "Last bill", bytes: receipt, drawer: false })
+  /** Resolves to true once the printer has taken it. Never throws: a bill is saved before it prints. */
+  const print = useCallback((job: PrintJob): Promise<boolean> => {
+    waiting.current++
+    const printed = queue.current.then(() => run(job)).finally(() => waiting.current--)
+    queue.current = printed
+    return printed
+  }, [run])
+
+  /** Prints everything that failed; false when there was nothing. */
+  const retryFailed = (): boolean => {
+    const jobs = failed.current.splice(0)
+    jobs.forEach((job) => void print(job))
+    return jobs.length > 0
   }
-
-  return { receipt, setReceipt, print, printBill, reprint }
+  return { last, setLast, print, retryFailed, isPrinting: () => waiting.current > 0 }
 }

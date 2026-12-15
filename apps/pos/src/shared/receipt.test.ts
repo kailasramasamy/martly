@@ -81,3 +81,12 @@ test("large quantities and amounts never run into each other or cut the GST rate
   assert.ok(texts.includes("   HSN 22029921 18%"))
   assert.ok(texts.some((t) => /^ +5000 +333\.00 1665000\.00$/.test(t) && t.length === 42), texts.join("\n"))
 })
+
+test("only a copy is marked DUPLICATE", () => {
+  const lines = [{ product, qty: 1 }]
+  const data = { invoiceNo: "C1/2627/000011", createdAt: new Date(), lines, totals: billTotals(lines), payments: [] }
+  const has = (duplicate: boolean) =>
+    decodeEscPos(buildReceipt({ ...data, duplicate }, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null)).some((op) => op.type === "text" && op.text.includes("DUPLICATE"))
+  assert.equal(has(true), true)
+  assert.equal(has(false), false)
+})

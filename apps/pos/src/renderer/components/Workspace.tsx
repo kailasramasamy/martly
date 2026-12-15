@@ -36,8 +36,8 @@ export function Workspace({ billing, printer, scanRef, setDialog, onPay, blocked
       <aside className="flex w-[420px] flex-col gap-4 overflow-y-auto">
         <TotalsPanel totals={billing.totals} onPay={onPay} onClear={() => setDialog({ kind: "clear" })} />
         {/* the previous bill goes away as soon as the next one starts, so it can't be mistaken for it */}
-        {(billing.receipt || billing.lastSale) && billing.lines.length === 0 && (
-          <LastBill sale={billing.lastSale} receipt={billing.receipt} printer={printer} onReprint={billing.reprint} />
+        {(billing.lastPrintout || billing.lastSale) && billing.lines.length === 0 && (
+          <LastBill sale={billing.lastSale} receipt={billing.lastPrintout?.bytes ?? null} printer={printer} onReprint={billing.reprint} />
         )}
       </aside>
     </main>

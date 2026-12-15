@@ -1,0 +1,111 @@
+# Counter POS: to-do
+
+Tick an item only when it is built, reviewed, tested by hand and committed.
+**NEW** = found missing while making this list.
+
+## 1. Before the one-counter pilot at PSB
+
+### Build, in this order
+- [x] 1.1 Past bills (F8): find, view, reprint marked DUPLICATE; print bills whose first print failed, even after a restart
+- [ ] 1.2 Hold a bill and bring it back
+- [ ] 1.3 Recover the unfinished bill after a power cut or crash
+- [ ] 1.4 Returns against the original bill, with refund and credit note
+- [ ] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
+- [ ] 1.6 End of day: cash, UPI and card totals, expected against counted cash
+- [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
+- [ ] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
+- [ ] 1.8 Error sound when a scan fails or is refused; cashiers look at the goods, not the screen (**NEW**)
+- [ ] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
+- [ ] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg (quantities are whole numbers today)
+- [ ] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
+- [ ] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)
+- [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN
+- [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
+- [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
+
+### Keep the counter safe
+- [ ] 1.16 Ask before closing the window with a bill open (**NEW**)
+- [ ] 1.17 Allow only one copy of the POS to run per counter (**NEW**)
+- [ ] 1.18 Warn when the computer's date looks wrong; bill dates and numbers depend on it (**NEW**)
+- [ ] 1.19 Keep an error log we can read when PSB reports a problem (**NEW**)
+
+### Receipt and GST (confirm with PSB's accountant)
+- [ ] 1.20 GST summary by rate, or HSN on every line
+- [ ] 1.21 CGST and SGST can differ by 1 paisa on a line: acceptable? (**NEW**)
+- [ ] 1.22 FSSAI number, phone and return policy on the receipt (**NEW**)
+- [ ] 1.23 Is e-invoicing needed for PSB's business customers? (**NEW**)
+
+### Checks
+- [ ] 1.24 Scan the UPI QR with a real phone and check name and amount
+- [ ] 1.25 Save a UPI bill and a card bill by hand in the POS
+- [x] 1.26 Review the last printing fixes and the Mac delete key
+- [ ] 1.27 Restore the `expo` lines in `pnpm-lock.yaml`
+- [ ] 1.28 Printer simulator: test page, printer off, F10 afterwards
+
+### At the shop
+- [ ] 1.29 Build the Linux installer; start the POS when the computer starts
+- [ ] 1.30 TVS scanner: speed, Enter at the end, scans refused during payment
+- [ ] 1.31 TVS printer: Tamil, paper width, cutter, cash drawer, paper running out
+- [ ] 1.32 F-keys, including F11, work on the counter's Linux
+- [ ] 1.33 How the customer sees the UPI QR: second screen, turned screen or printed (**NEW**)
+- [ ] 1.34 Cashier training and a one-page key guide
+- [ ] 1.35 Pilot plan: run beside the old POS, and how to go back (**NEW**)
+
+## 2. Before all four counters
+
+- [ ] 2.1 Martly sync down: products, prices, store barcodes, photos
+- [ ] 2.2 Martly sync up: sales, returns and stock, safe to resend
+- [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
+- [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
+- [ ] 2.5 Cashier login: who billed what, with shift handover
+- [ ] 2.6 Manager approval for discounts, price changes, returns and cancelled bills
+- [ ] 2.7 Discounts on an item or the whole bill
+- [ ] 2.8 Record of removed items, cleared bills and drawer openings, to spot theft (**NEW**)
+- [ ] 2.9 Open the drawer without a sale, with a reason (**NEW**)
+- [ ] 2.10 Business bills with the customer's name and GSTIN, including IGST (**NEW**)
+- [ ] 2.11 Sales data for the whole shop in Martly admin: today, yesterday, this week and so on, by counter, item and payment type, online and counter together (asked 15 Dec)
+- [ ] 2.12 GST report for the accountant (GSTR-1 data) (**NEW**)
+- [ ] 2.13 Update the POS on all counters without visiting (**NEW**)
+- [ ] 2.15 Stock position: counter sales reduce the stock shown in Martly admin, and cashiers can look up an item's stock on the counter (asked 15 Dec; needs 2.1 and 2.2)
+- [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec)
+- [ ] 2.17 Analytics: best and slow sellers, busy hours, category sales, profit margin, comparison with earlier periods (asked 15 Dec)
+- [ ] 2.14 Return an item at a different counter from the one that sold it (**NEW**)
+
+## 3. Later
+
+- [ ] 3.1 Customers by phone number
+- [ ] 3.2 Loyalty points: earn and redeem; bring over old balances
+- [ ] 3.3 Customer credit (khata) and payments against it (**NEW**)
+- [ ] 3.4 Offers: buy 2 get 1, combo, price by quantity (**NEW**)
+- [ ] 3.5 Weighing-scale labels with the weight or price in the barcode
+- [ ] 3.6 Quick buttons for items without a barcode: vegetables, carry bags (**NEW**)
+- [ ] 3.7 Save without printing; bill by WhatsApp or SMS
+- [ ] 3.8 Automatic UPI confirmation through a payment gateway
+- [ ] 3.9 Expiry dates and batches (**NEW**)
+- [ ] 3.10 Print shelf and barcode labels (**NEW**)
+- [ ] 3.11 Receive supplier stock: Martly admin has a stock-receive page; check it covers what PSB needs (**NEW**)
+- [ ] 3.12 Home delivery bills, and online orders collected at the counter (**NEW**)
+- [ ] 3.13 Tamil screens for cashiers (**NEW**)
+- [ ] 3.14 Keys to match PSB's old POS
+
+## 4. Decisions and things needed
+
+- [ ] 4.1 Price and scope agreed with PSB in writing
+- [ ] 4.2 PSB's old `.sql` product file
+- [ ] 4.3 PSB's UPI ID, soundbox (yes/no) and card machine model
+- [ ] 4.4 Tamil names on the receipt: both languages, English only, or a setting
+- [ ] 4.5 May counter stock go below zero? (recommended: yes, never block a sale)
+- [ ] 4.6 May items switched off online still sell at the counter?
+- [ ] 4.7 Separate counter-sale record in Martly, or reuse orders? (recommended: separate)
+- [ ] 4.8 Photo of the old POS's key chart
+
+## Done
+
+- [x] Offline billing saved on the counter, with bill numbers per counter and financial year
+- [x] Store barcodes in Martly (`5ba8330b`)
+- [x] Search by name, Tamil name or last digits (`80ef149e`)
+- [x] Product photos, tap to enlarge (`09c395f7`)
+- [x] Keyboard billing, `6*` quantities, clearer receipt (`ad2e6d22`)
+- [x] Last bill card with change to give back (`f74008c7`)
+- [x] Cash, UPI QR, card and split payments (`e1caa243`; real-phone check is 1.24)
+- [x] Code review fixes: scans during payment, print queue, saved bill details, counter code (`dada8d65`)

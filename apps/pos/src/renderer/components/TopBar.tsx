@@ -5,6 +5,7 @@ interface Props {
   store: StoreInfo
   printer: PrinterConfig
   notice: Notice | null
+  onBills: () => void
   onSettings: () => void
   onHelp: () => void
 }
@@ -16,7 +17,7 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, onBills, onSettings, onHelp }: Props) {
   return (
     <header className="flex items-center gap-4 bg-slate-900 px-5 py-3 text-white">
       <div className="text-lg font-bold">{store.name}</div>
@@ -29,6 +30,9 @@ export function TopBar({ store, printer, notice, onSettings, onHelp }: Props) {
         )}
       </div>
       <span className="text-sm text-slate-300">{PRINTER_LABEL[printer.transport]}</span>
+      <button onClick={onBills} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
+        Bills (F8)
+      </button>
       <button onClick={onHelp} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
         Keys (F1)
       </button>

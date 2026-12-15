@@ -1,4 +1,4 @@
-import type { Payment } from "./payments"
+import type { Payment, PaymentMethod } from "./payments"
 
 /** Money is always integer paise; selling prices are GST-inclusive (MRP-style). */
 export interface Product {
@@ -47,6 +47,25 @@ export interface SavedSale {
   totals: BillTotals
 }
 
+/** A saved bill in the Past bills list */
+export interface BillSummary {
+  id: string
+  invoiceNo: string
+  createdAt: string
+  payablePaise: number
+  itemCount: number
+  methods: PaymentMethod[]
+  /** False until its receipt has gone to the printer once; every later copy is a duplicate */
+  printed: boolean
+}
+
+/** A saved bill in full, with each product as it was when sold */
+export interface SavedBill extends BillSummary {
+  lines: CartLine[]
+  totals: BillTotals
+  payments: Payment[]
+}
+
 /** bad: this photo will never work (missing, not an image); offline: try again on a later start */
 export type ImageDownload = { status: "ok"; bytes: Uint8Array } | { status: "bad" } | { status: "offline" }
 
@@ -86,7 +105,13 @@ export interface PosApi {
   saveSale(input: SaleInput): Promise<SavedSale>
   getSettings(): Promise<PosSettings>
   saveSettings(settings: PosSettings): Promise<void>
-  print(bytes: Uint8Array): Promise<PrintResult>
+  /** saleId: the bill this is the receipt of, so it's remembered as printed */
+  print(bytes: Uint8Array, saleId?: string): Promise<PrintResult>
+  /** Latest bills, or those matching a bill number, amount or date */
+  listBills(search: string): Promise<BillSummary[]>
+  getBill(id: string): Promise<SavedBill | null>
+  /** Numbers of recent bills whose receipt never printed */
+  unprintedBills(): Promise<string[]>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>
   /** Thumbnails: the renderer resizes photos (Chromium decodes WebP everywhere), the main process stores them */
