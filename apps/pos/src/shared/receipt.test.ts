@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { billTotals } from "./billing"
 import { DEFAULT_SETTINGS } from "./defaults"
 import { decodeEscPos } from "./escpos/decoder"
-import { buildReceipt, twoColumns } from "./receipt"
+import { buildReceipt, dottedDivider, itemRow, twoColumns, wrapWords } from "./receipt"
 
 const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: "துவரம் பருப்பு", hsn: "0713", gstRate: 5, pricePaise: 16500 }
 
@@ -21,4 +21,41 @@ test("receipt decodes and no text line exceeds the paper width", () => {
   assert.ok(texts.some((op) => op.text.includes("C1/2627/000001")))
   assert.ok(texts.every((op) => op.text.length <= printer.charsPerLine))
   assert.deepEqual(ops.slice(-2), [{ type: "cut" }, { type: "drawer" }])
+})
+
+test("names wrap at spaces, and a word longer than the line is broken", () => {
+  assert.deepEqual(wrapWords("Apsara Exercise Notebook Double Line 92 pages", 20), ["Apsara Exercise", "Notebook Double Line", "92 pages"])
+  assert.deepEqual(wrapWords("ABCDEFGHIJ", 4), ["ABCD", "EFGH", "IJ"])
+})
+
+test("qty, rate and amount line up under the header", () => {
+  const header = itemRow("#  Item", "Qty", "Rate", "Amount", 42)
+  const row = itemRow("   HSN 22029921 18%", "12", "1234.00", "14808.00", 42)
+  assert.equal(header.length, 42)
+  assert.equal(row.length, 42)
+  assert.equal(row.indexOf("14808.00") + "14808.00".length, header.indexOf("Amount") + "Amount".length)
+  assert.equal(row.indexOf("12") + 2, header.indexOf("Qty") + 3)
+})
+
+test("long names are printed in full over several lines, numbered, with HSN spaces removed", () => {
+  const long = { ...product, id: "p2", name: "Apsara Exercise Notebook Double Line 92 pages Extra Long", hsn: "2202 99 21" }
+  const lines = [{ product, qty: 1 }, { product: long, qty: 3 }]
+  const data = { invoiceNo: "C1/2627/000002", createdAt: new Date(), lines, totals: billTotals(lines), tenderedPaise: 100000 }
+  const { printer, store } = DEFAULT_SETTINGS
+  const texts = decodeEscPos(buildReceipt(data, store, printer, null)).flatMap((op) => (op.type === "text" ? [op.text] : []))
+  assert.ok(texts.every((t) => t.length <= printer.charsPerLine))
+  assert.ok(texts.some((t) => t.startsWith(" 2 Apsara")))
+  assert.ok(texts.some((t) => t.startsWith("   ") && t.includes("Extra Long")), "continuation line is indented")
+  assert.ok(texts.some((t) => t.includes("HSN 22029921 0%") || t.includes("HSN 22029921 5%")))
+})
+
+test("a dotted divider separates items, but not before the first or after the last", () => {
+  const lines = [1, 2, 3].map((n) => ({ product: { ...product, id: `p${n}` }, qty: 1 }))
+  const data = { invoiceNo: "C1/2627/000003", createdAt: new Date(), lines, totals: billTotals(lines), tenderedPaise: 100000 }
+  const { printer, store } = DEFAULT_SETTINGS
+  const rasters = decodeEscPos(buildReceipt(data, store, printer, null)).filter((op) => op.type === "image")
+  assert.equal(rasters.length, 2)
+  const divider = dottedDivider(512)
+  assert.equal(divider.height, 12)
+  assert.equal(divider.data.filter((b) => b !== 0).length, 64, "a single dotted row across 512 dots")
 })

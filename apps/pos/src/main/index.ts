@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { app, BrowserWindow, ipcMain } from "electron"
+import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
 import type { PosSettings, SaleInput } from "../shared/types"
 import { openDatabase, type Db } from "./db"
@@ -48,6 +48,8 @@ function createWindow(): void {
 registerThumbnailScheme()
 
 app.whenReady().then(() => {
+  // the default menu's shortcuts (Ctrl+R reload, Ctrl+W close, F11 full screen) would lose a bill in progress
+  if (app.isPackaged) Menu.setApplicationMenu(null)
   const db = openDatabase(join(app.getPath("userData"), "pos.db"))
   const thumbDir = join(app.getPath("userData"), "thumbnails")
   mkdirSync(thumbDir, { recursive: true })

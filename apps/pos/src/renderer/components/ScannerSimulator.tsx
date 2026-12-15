@@ -3,6 +3,8 @@ import type { Product } from "../../shared/types"
 import { pos } from "../lib/api"
 
 const SPEEDS = { scanner: 5, typing: 120 } as const
+/** Like a real scanner, the buttons don't take focus from wherever the cashier is typing */
+const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 type Speed = keyof typeof SPEEDS
 
 /** Development-only panel that fires simulated scans at whatever currently has focus. */
@@ -39,13 +41,13 @@ export function ScannerSimulator() {
       </div>
       <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
         {products.map((p) => (
-          <button key={p.id} onClick={() => scan(p.barcode)} title={p.name} className={`${chip} flex w-full gap-2`}>
+          <button key={p.id} onMouseDown={keepFocus} onClick={() => scan(p.barcode)} title={p.name} className={`${chip} flex w-full gap-2`}>
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
             <span className="font-mono text-slate-400">{p.barcode}</span>
           </button>
         ))}
       </div>
-      <button onClick={() => scan("2999999999991")} className={`${chip} w-full text-red-300`}>Unknown product 2999999999991</button>
+      <button onMouseDown={keepFocus} onClick={() => scan("2999999999991")} className={`${chip} w-full text-red-300`}>Unknown product 2999999999991</button>
       <div className="flex gap-2">
         <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Any barcode" className="flex-1 rounded-lg bg-white/10 px-3 py-1.5 text-sm outline-none" />
         <button disabled={!custom} onClick={() => scan(custom)} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-semibold disabled:opacity-40">Scan</button>

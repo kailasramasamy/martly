@@ -1,66 +1,49 @@
-import { forwardRef, useState, type KeyboardEvent } from "react"
-import { defaultSelection, moveSelection } from "../../shared/searchSelection"
-import type { Product } from "../../shared/types"
-import { useProductSearch } from "../hooks/useProductSearch"
+import { forwardRef } from "react"
+import type { useScanBox } from "../hooks/useScanBox"
 import { SearchResults } from "./SearchResults"
-
-interface Props {
-  onBarcode: (barcode: string) => void
-  onPick: (product: Product) => void
-}
 
 /**
  * Barcode box: the scanner types here like a keyboard and ends with Enter (exact barcode lookup).
  * Typing a name or the last digits of a barcode shows matches: ↑/↓ to choose, Enter to add, Esc to clear.
+ * "6*" + scan adds 6; "6*" + Enter sets the highlighted (just scanned) item to 6, previewed in its row.
  */
-export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput({ onBarcode, onPick }, ref) {
-  const [value, setValue] = useState("")
-  const results = useProductSearch(value)
-  // An arrow-key choice belongs to the list it was made on; a new list starts from the default
-  const [choice, setChoice] = useState<{ list: Product[]; index: number } | null>(null)
-  const selected = choice?.list === results ? choice.index : defaultSelection(value, results.length)
+interface Props {
+  box: ReturnType<typeof useScanBox>
+  /** "6*" + Enter goes to the highlighted cart row; with no row there's nothing to set */
+  hasHighlight: boolean
+}
 
-  const submit = () => {
-    const picked = results[selected]
-    if (picked) onPick(picked)
-    else if (value.trim()) onBarcode(value)
-    setValue("")
-  }
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault()
-      setChoice({ list: results, index: moveSelection(selected, e.key === "ArrowDown" ? 1 : -1, results.length) })
-    } else if (e.key === "Escape") {
-      setValue("")
-    }
-  }
-
+export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput({ box, hasHighlight }, ref) {
   return (
     <form
       className="relative flex gap-3 border-b border-slate-200 bg-white p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        submit()
+        box.submit()
       }}
     >
+      {box.qty && <span className="self-center rounded-lg bg-amber-100 px-3 py-2 text-xl font-bold text-amber-800">{box.qty} ×</span>}
       <input
         ref={ref}
         autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={onKeyDown}
+        value={box.value}
+        onChange={(e) => box.setValue(e.target.value)}
+        onKeyDown={box.onKeyDown}
         placeholder="Scan barcode, or type a name or last digits  (F2)"
         className="flex-1 rounded-xl border-2 border-slate-200 px-4 py-3 text-xl tracking-wide outline-none focus:border-brand"
       />
       <button className="rounded-xl bg-slate-800 px-6 text-lg font-semibold text-white hover:bg-slate-700">Add</button>
-      <SearchResults
-        results={value.trim() ? results : []}
-        selected={selected}
-        onPick={(product) => {
-          onPick(product)
-          setValue("")
-        }}
-      />
+      <SearchResults results={box.results} selected={box.selected} onPick={box.pick} />
+      {box.pendingQty && !hasHighlight && <NothingToCount />}
     </form>
   )
 })
+
+/** A count typed before anything is scanned has no line to go to. */
+function NothingToCount() {
+  return (
+    <div className="absolute left-4 right-4 top-full z-10 -mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-lg shadow-lg">
+      Scan an item first, then type its quantity
+    </div>
+  )
+}

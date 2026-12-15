@@ -1,0 +1,45 @@
+import type { RefObject } from "react"
+import type { CartKeyAction } from "../../shared/cartKeys"
+import type { Dialog } from "../lib/dialog"
+import type { useBilling } from "./useBilling"
+import { useCartKeys } from "./useCartKeys"
+import { useHotkeys } from "./useHotkeys"
+import { useScanner } from "./useScanner"
+import { useTypeToFocus } from "./useTypeToFocus"
+
+interface Options {
+  billing: ReturnType<typeof useBilling>
+  dialog: Dialog
+  setDialog: (dialog: Dialog) => void
+  scanRef: RefObject<HTMLInputElement | null>
+}
+
+/** Every keyboard path on the billing screen: scanner, F-keys and cart keys. */
+export function useCounterKeys({ billing, dialog, setDialog, scanRef }: Options): void {
+  const idle = dialog.kind === "none"
+  useScanner(billing.scan, idle)
+  useTypeToFocus(scanRef, idle)
+  useHotkeys({
+    F1: () => idle && setDialog({ kind: "help" }),
+    F2: () => idle && scanRef.current?.focus(),
+    F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
+    F10: () => idle && billing.receipt && billing.print(billing.receipt),
+    F11: () => idle && setDialog({ kind: "settings" }),
+    F12: () => idle && billing.totals.itemCount > 0 && setDialog({ kind: "pay" }),
+  })
+  useCartKeys(scanRef, {
+    enabled: idle,
+    highlighted: billing.highlighted,
+    count: billing.lines.length,
+    onAction: (action: CartKeyAction) => {
+      const line = billing.highlightedLine
+      if (action.type === "move") billing.highlight(action.index)
+      else if (action.type === "resetHighlight") billing.resetHighlight()
+      else if (!line) return
+      // taking the last one off is a removal, so it asks first like Delete does
+      else if (action.type === "remove" || (action.type === "qty" && action.delta < 0 && line.qty === 1)) setDialog({ kind: "remove", line })
+      else if (action.type === "qty") billing.changeQty(line.product.id, action.delta)
+      else setDialog({ kind: "zoom", product: line.product })
+    },
+  })
+}

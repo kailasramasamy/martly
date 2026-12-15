@@ -40,7 +40,7 @@ export function TotalsPanel({ totals, onPay, onClear }: Props) {
         onClick={onClear}
         className="rounded-xl border border-slate-200 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
       >
-        Clear bill
+        Clear bill (F9)
       </button>
     </div>
   )

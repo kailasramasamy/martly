@@ -29,7 +29,11 @@ export function PaymentDialog({ payablePaise, onConfirm, onCancel }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onKeyDown={(e) => {
+        if (e.key !== "Escape") return
+        e.preventDefault() // handled here; the cart must not act on it too
+        onCancel()
+      }}>
       <form
         className="w-[440px] space-y-5 rounded-2xl bg-white p-6 shadow-xl"
         onSubmit={(e) => {

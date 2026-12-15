@@ -27,10 +27,15 @@ export function billTotals(lines: CartLine[]): BillTotals {
 }
 
 /** Adds one unit of a product, merging with an existing line. */
-export function addToCart(lines: CartLine[], product: CartLine["product"]): CartLine[] {
+export function addToCart(lines: CartLine[], product: CartLine["product"], qty = 1): CartLine[] {
   const existing = lines.find((l) => l.product.id === product.id)
-  if (!existing) return [...lines, { product, qty: 1 }]
-  return lines.map((l) => (l === existing ? { ...l, qty: l.qty + 1 } : l))
+  if (!existing) return [...lines, { product, qty }]
+  return lines.map((l) => (l === existing ? { ...l, qty: l.qty + qty } : l))
+}
+
+/** Sets a line's quantity; zero or less removes the line. */
+export function setLineQty(lines: CartLine[], productId: string, qty: number): CartLine[] {
+  return lines.map((l) => (l.product.id === productId ? { ...l, qty } : l)).filter((l) => l.qty > 0)
 }
 
 export function formatRupees(paise: number): string {

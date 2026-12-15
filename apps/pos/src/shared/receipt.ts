@@ -14,6 +14,8 @@ export interface RasterOptions {
   widthDots: number
   fontPx: number
   align?: "left" | "center"
+  /** Wrap onto more lines at full size instead of shrinking to fit one line; text starts this many dots in */
+  wrapIndentDots?: number
 }
 
 /** Draws text the printer has no font for (Tamil) as a bitmap; null when unavailable. */
@@ -31,9 +33,50 @@ export function twoColumns(left: string, right: string, width: number): string {
   return `${left.slice(0, room).padEnd(width - right.length)}${right}`
 }
 
-function rasterLine(layout: Layout, text: string | null, fontPx: number, align: RasterOptions["align"] = "center"): void {
+/** Splits text into lines of at most `width` characters at spaces; a single over-long word is broken. */
+export function wrapWords(text: string, width: number): string[] {
+  const lines: string[] = []
+  let current = ""
+  for (const word of text.trim().split(/\s+/)) {
+    if (current && current.length + 1 + word.length <= width) current += ` ${word}`
+    else {
+      if (current) lines.push(current)
+      current = word
+      while (current.length > width) {
+        lines.push(current.slice(0, width))
+        current = current.slice(width)
+      }
+    }
+  }
+  if (current) lines.push(current)
+  return lines
+}
+
+/** Item columns: number cell widths, so qty, rate and amount line up under the header on every line. */
+const QTY_COL = 4
+const RATE_COL = 9
+const AMOUNT_COL = 10
+const INDENT = "   "
+
+export function itemRow(left: string, qty: string, rate: string, amount: string, width: number): string {
+  const numbers = qty.padStart(QTY_COL) + rate.padStart(RATE_COL) + amount.padStart(AMOUNT_COL)
+  return left.slice(0, Math.max(width - numbers.length, 0)).padEnd(width - numbers.length) + numbers
+}
+
+const DIVIDER_DOTS = 12
+
+/** A dotted rule, 12 dots tall (half a text line), so items stand apart without wasting paper. */
+export function dottedDivider(widthDots: number): MonoBitmap {
+  const bytesPerRow = Math.ceil(widthDots / 8)
+  const data = new Uint8Array(bytesPerRow * DIVIDER_DOTS)
+  // one row in the middle: 4 dots on, 4 off
+  data.fill(0xf0, bytesPerRow * (DIVIDER_DOTS / 2), bytesPerRow * (DIVIDER_DOTS / 2 + 1))
+  return { width: bytesPerRow * 8, height: DIVIDER_DOTS, data }
+}
+
+function rasterLine(layout: Layout, text: string | null, fontPx: number, opts: Partial<RasterOptions> = {}): void {
   if (!text || !layout.rasterize) return
-  const image = layout.rasterize(text, { widthDots: layout.printer.paperDots, fontPx, align })
+  const image = layout.rasterize(text, { widthDots: layout.printer.paperDots, fontPx, align: "center", ...opts })
   if (image) layout.esc.raster(image)
 }
 
@@ -46,17 +89,27 @@ function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   esc.bold(true).line("TAX INVOICE").bold(false).align("left")
   esc.line(twoColumns(`Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"), width))
   esc.line(twoColumns("", data.createdAt.toLocaleTimeString("en-IN"), width))
-  esc.line("-".repeat(width)).line(twoColumns("Item  Qty x Rate", "Amount", width)).line("-".repeat(width))
+  esc.line("-".repeat(width)).line(itemRow("#  Item", "Qty", "Rate", "Amount", width)).line("-".repeat(width))
 }
 
+/**
+ * Each item: number and English name (wrapped, never cut off), the Tamil name wrapped at a readable size,
+ * then HSN, GST rate and the number columns. Continuation lines are indented so each item's start stands out.
+ */
 function items(layout: Layout, lines: CartLine[]): void {
-  const { esc, width } = layout
-  for (const line of lines) {
-    esc.line(line.product.name.slice(0, width))
-    rasterLine(layout, line.product.nameTa, 22, "left")
-    const qtyRate = `  ${line.qty} x ${formatRupees(line.product.pricePaise)}  HSN ${line.product.hsn} ${line.product.gstRate}%`
-    esc.line(twoColumns(qtyRate, formatRupees(lineTotals(line).amountPaise), width))
-  }
+  const { esc, width, printer } = layout
+  const divider = dottedDivider(printer.paperDots)
+  lines.forEach((line, i) => {
+    if (i > 0) esc.raster(divider)
+    const { product } = line
+    wrapWords(product.name, width - INDENT.length).forEach((text, row) => {
+      esc.line((row === 0 ? String(i + 1).padStart(2) + " " : INDENT) + text)
+    })
+    const indentDots = Math.round((printer.paperDots / width) * INDENT.length)
+    rasterLine(layout, product.nameTa, 22, { align: "left", wrapIndentDots: indentDots })
+    const taxCode = `${INDENT}HSN ${product.hsn.replace(/\s+/g, "")} ${product.gstRate}%`
+    esc.line(itemRow(taxCode, String(line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise), width))
+  })
   esc.line("-".repeat(width))
 }
 
