@@ -55,11 +55,12 @@ export function usePrinter(setNotice: (notice: Notice) => void) {
     try {
       bytes = await job.build()
     } catch (err) {
-      if (!failed.current.some((j) => j.saleId === job.saleId)) failed.current.push(job)
+      if (!failed.current.some((j) => j.saleId === job.saleId)) failed.current.push({ ...job, retry: true })
       setNotice({ tone: "error", text: `${job.name}: the receipt couldn't be made. ${ipcErrorMessage(err)}` })
       return false
     }
-    if (!job.retry) setLast({ name: job.name, saleId: job.saleId, bytes })
+    const printout = { name: job.name, saleId: job.saleId, bytes }
+    setLast((latest) => (job.retry && latest ? latest : printout))
     return send(job, bytes)
   }, [send, setNotice])
 

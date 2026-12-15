@@ -22,13 +22,15 @@ interface Options {
 export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHeld, scanRef }: Options): void {
   const idle = dialog.kind === "none"
   useScanner(billing.scan, idle)
-  useScanGuard(!idle, () => billing.setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" }))
+  // the item explorer looks scans up itself
+  useScanGuard(!idle && dialog.kind !== "items", () => billing.setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" }))
   useTypeToFocus(scanRef, idle)
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
     F2: () => idle && scanRef.current?.focus(),
     F3: () => idle && billing.lines.length > 0 && onHold(),
     F4: () => idle && onHeld(),
+    F5: () => idle && setDialog({ kind: "items" }),
     F8: () => idle && setDialog({ kind: "bills" }),
     F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
     F10: () => idle && billing.reprint(),

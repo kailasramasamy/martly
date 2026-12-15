@@ -27,7 +27,7 @@ export function SearchResults({ results, selected, onPick }: Props) {
             <div className="truncate font-medium">{p.name}</div>
             {p.nameTa && <div className="truncate text-sm text-slate-500">{p.nameTa}</div>}
           </div>
-          <span className="font-mono text-sm text-slate-400">{p.barcode}</span>
+          <span className="font-mono text-sm text-slate-400">{p.barcode ?? "No barcode"}</span>
           <span className="w-20 text-right font-semibold tabular-nums">₹{formatRupees(p.pricePaise)}</span>
         </li>
       ))}

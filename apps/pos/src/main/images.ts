@@ -18,10 +18,10 @@ export class InvalidThumbnailError extends Error {}
 export const thumbnailPath = (dir: string, productId: string, size: ImageSize = "thumb"): string | null =>
   SAFE_ID.test(productId) ? join(dir, size === "thumb" ? `${productId}.webp` : `${productId}.large.webp`) : null
 
-/** Products whose photo has no thumbnail yet, or changed since the thumbnail was made. */
+/** Products the shop stocks whose photo has no thumbnail yet, or changed since the thumbnail was made. */
 export function pendingThumbnails(db: Db): string[] {
   const rows = db
-    .prepare("SELECT id FROM products WHERE image_url IS NOT NULL AND (thumb_of IS NULL OR thumb_of <> image_url)")
+    .prepare("SELECT id FROM products WHERE stocked = 1 AND image_url IS NOT NULL AND (thumb_of IS NULL OR thumb_of <> image_url)")
     .all() as { id: string }[]
   return rows.map((r) => r.id)
 }

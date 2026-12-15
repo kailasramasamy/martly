@@ -4,11 +4,11 @@ import { IMAGE_CDN, SAMPLE_PRODUCTS } from "./samples"
 
 export interface ProductRow {
   id: string
-  barcode: string
+  barcode: string | null
   name: string
   name_ta: string | null
   hsn: string
-  gst_rate: number
+  gst_rate: number | null
   price_paise: number
 }
 
@@ -27,8 +27,9 @@ export function findByBarcode(db: Db, barcode: string): Product | null {
   return row ? toProduct(row) : null
 }
 
-export function listProducts(db: Db, limit = 200): Product[] {
-  const rows = db.prepare("SELECT * FROM products ORDER BY name LIMIT ?").all(limit) as ProductRow[]
+/** Products to try the scanner simulator with: the samples first, as they were loaded first. */
+export function listProducts(db: Db, limit = 60): Product[] {
+  const rows = db.prepare("SELECT * FROM products WHERE barcode IS NOT NULL ORDER BY rowid LIMIT ?").all(limit) as ProductRow[]
   return rows.map(toProduct)
 }
 

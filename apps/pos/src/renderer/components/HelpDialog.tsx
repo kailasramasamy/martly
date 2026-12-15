@@ -11,12 +11,13 @@ const KEYS: [string, string][] = [
   ["Esc", "Clear the box, then back to the last scanned item"],
   ["F2", "Go to the barcode box"],
   ["F3 / F4", "Hold this bill for later / bring a held bill back"],
+  ["F5", "All items: browse by category or brand, scan to see a price, Enter to add"],
   ["F8", "Past bills: find by number, amount or date, and print again"],
   ["F9", "Clear the whole bill"],
   ["F10", "Reprint the last bill"],
   ["F11", "Settings"],
   ["F12", "Pay: cash, UPI, card or a mix"],
-  ["F5 / F6 / F7", "In payment: switch to Cash / UPI / Card"],
+  ["F5 / F6 / F7 (in payment)", "Switch to Cash / UPI / Card"],
   ["Enter (in payment)", "Take the amount; a part leaves the rest due, the last part saves and prints"],
 ]
 

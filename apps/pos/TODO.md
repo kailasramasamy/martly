@@ -13,7 +13,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
 - [ ] 1.6 End of day: cash, UPI and card totals, expected against counted cash
 - [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
-- [ ] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
+- [x] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
 - [ ] 1.38 On a real counter PC with the packaged app: pull the plug mid-bill and check the bill comes back; close the POS and open it again straight away
 - [ ] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
 - [ ] 1.8 Error sound when a scan fails or is refused; cashiers look at the goods, not the screen (**NEW**)
@@ -22,12 +22,15 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
 - [ ] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)
 - [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN; match items to Martly products so they get a category and brand
+- [ ] 1.39 Barcodes for the 1,493 of PSB's 2,652 stocked items that have none (from the `.sql`, then by scanning packs in the shop)
+- [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
+- [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
 - [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
 - [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
 ### Keep the counter safe
 - [ ] 1.16 Ask before closing the window with a bill open (**NEW**)
-- [ ] 1.17 Allow only one copy of the POS to run per counter (**NEW**)
+- [x] 1.17 Allow only one copy of the POS to run per counter (**NEW**)
 - [ ] 1.18 Warn when the computer's date looks wrong; bill dates and numbers depend on it (**NEW**)
 - [ ] 1.19 Keep an error log we can read when PSB reports a problem (**NEW**)
 

@@ -45,6 +45,7 @@ export function App() {
         notice={billing.notice}
         heldCount={billing.openBills.held.length}
         onHeld={openHeld}
+        onItems={() => setDialog({ kind: "items" })}
         onBills={() => setDialog({ kind: "bills" })}
         onSettings={() => setDialog({ kind: "settings" })}
         onHelp={() => setDialog({ kind: "help" })}

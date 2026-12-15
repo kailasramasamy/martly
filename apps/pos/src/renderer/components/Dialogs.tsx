@@ -11,6 +11,7 @@ import { ChangesDialog } from "./hold/ChangesDialog"
 import { HeldDialog } from "./hold/HeldDialog"
 import { HoldDialog } from "./hold/HoldDialog"
 import { ImageViewer } from "./ImageViewer"
+import { ItemsDialog } from "./items/ItemsDialog"
 import { PaymentDialog } from "./payment/PaymentDialog"
 import { SettingsDialog } from "./SettingsDialog"
 
@@ -43,6 +44,8 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
       return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
     case "settings":
       return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); onClose() }} />
+    case "items":
+      return <ItemsDialog lines={billing.lines} notice={billing.notice} onAdd={billing.add} onClose={onClose} />
     case "bills":
       return <BillsDialog notice={billing.notice} onPrint={billing.printPastBill} onClose={onClose} />
     case "hold":

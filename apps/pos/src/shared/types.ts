@@ -1,13 +1,16 @@
+import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
 
 /** Money is always integer paise; selling prices are GST-inclusive (MRP-style). */
 export interface Product {
   id: string
-  barcode: string
+  /** Null for items the shop has no barcode for: found by name */
+  barcode: string | null
   name: string
   nameTa: string | null
   hsn: string
-  gstRate: number
+  /** Null when the shop hasn't set it; the bill then counts no GST and says so */
+  gstRate: number | null
   pricePaise: number
 }
 
@@ -146,6 +149,9 @@ export interface PosApi {
   getBill(id: string): Promise<SavedBill | null>
   /** Numbers of recent bills whose receipt never printed */
   unprintedBills(): Promise<string[]>
+  /** The item explorer (F5) */
+  exploreItems(query: ItemQuery): Promise<ItemResults>
+  itemSales(productId: string): Promise<ItemSales>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>
   /** Thumbnails: the renderer resizes photos (Chromium decodes WebP everywhere), the main process stores them */

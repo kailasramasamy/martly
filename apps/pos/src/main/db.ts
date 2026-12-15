@@ -92,6 +92,31 @@ export const MIGRATIONS: string[] = [
      lines TEXT NOT NULL,
      saved_at TEXT NOT NULL
    );`,
+  // the shop's real items: many have no barcode, some no GST rate yet, and each has a category and brand. SQLite can't drop NOT NULL,
+  // so the table is made again; the foreign key from sale_lines is checked once, at the end
+  `PRAGMA defer_foreign_keys = ON;
+   CREATE TABLE products_old AS SELECT * FROM products ORDER BY rowid;
+   DROP TABLE products;
+   CREATE TABLE products (
+     id TEXT PRIMARY KEY,
+     barcode TEXT UNIQUE,
+     name TEXT NOT NULL,
+     name_ta TEXT,
+     hsn TEXT NOT NULL,
+     gst_rate REAL,
+     price_paise INTEGER NOT NULL,
+     image_url TEXT,
+     thumb_of TEXT,
+     category TEXT NOT NULL DEFAULT 'Uncategorised',
+     subcategory TEXT NOT NULL DEFAULT 'Other',
+     brand TEXT,
+     food TEXT,
+     stocked INTEGER NOT NULL DEFAULT 1
+   );
+   INSERT INTO products (id, barcode, name, name_ta, hsn, gst_rate, price_paise, image_url, thumb_of)
+     SELECT id, barcode, name, name_ta, hsn, gst_rate, price_paise, image_url, thumb_of FROM products_old ORDER BY rowid;
+   DROP TABLE products_old;
+   CREATE INDEX sale_lines_product ON sale_lines(product_id);`,
 ]
 
 function migrate(db: Db): void {

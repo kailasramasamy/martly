@@ -41,7 +41,7 @@ export function ScannerSimulator() {
       </div>
       <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
         {products.map((p) => (
-          <button key={p.id} onMouseDown={keepFocus} onClick={() => scan(p.barcode)} title={p.name} className={`${chip} flex w-full gap-2`}>
+          <button key={p.id} onMouseDown={keepFocus} onClick={() => p.barcode && scan(p.barcode)} title={p.name} className={`${chip} flex w-full gap-2`}>
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
             <span className="font-mono text-slate-400">{p.barcode}</span>
           </button>

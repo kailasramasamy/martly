@@ -1,4 +1,5 @@
 import { formatRupees, lineTotals } from "../../../shared/billing"
+import { taxLabel } from "../../../shared/items"
 import { METHOD_LABEL, settle } from "../../../shared/payments"
 import type { CartLine, SavedBill } from "../../../shared/types"
 
@@ -41,7 +42,7 @@ function LineRow({ line }: { line: CartLine }) {
     <tr className="border-b border-slate-100 align-top">
       <td className="py-2 pr-3">
         <div className="font-medium">{product.name}</div>
-        <div className="text-sm text-slate-400">HSN {product.hsn} · GST {product.gstRate}%</div>
+        <div className="text-sm text-slate-400">{taxLabel(product)}</div>
       </td>
       <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{qty} × {formatRupees(product.pricePaise)}</td>
       <td className="py-2 text-right font-medium tabular-nums">{formatRupees(lineTotals(line).amountPaise)}</td>

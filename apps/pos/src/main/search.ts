@@ -3,16 +3,18 @@ import type { Db } from "./db"
 import { toProduct, type ProductRow } from "./products"
 
 const MAX_TERMS = 5
-const escapeLike = (term: string) => term.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+export const escapeLike = (term: string) => term.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+
+export const searchTerms = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean).slice(0, MAX_TERMS)
 
 /**
  * Counter search for when there's no barcode to scan: every word must appear in the English or
  * Tamil name, and a single number also matches the end of a barcode (cashiers type the last digits
- * of a torn label). Best matches first: exact barcode, barcode ending, name starting with the text.
+ * of a torn label). Best matches first: exact barcode, barcode ending, a word starting with the text ("rice" before "licorice"), items the shop stocks.
  * A LIKE scan over one store's catalogue (~10k rows) takes a few milliseconds.
  */
 export function searchProducts(db: Db, query: string, limit = 8): Product[] {
-  const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, MAX_TERMS)
+  const terms = searchTerms(query)
   if (terms.length === 0) return []
   const params: Record<string, string | number> = { first: escapeLike(terms[0]), whole: query.trim(), limit }
   const nameClauses = terms.map((term, i) => {
@@ -27,8 +29,8 @@ export function searchProducts(db: Db, query: string, limit = 8): Product[] {
        ORDER BY CASE
          WHEN barcode = @whole THEN 0
          WHEN barcode LIKE '%' || @first ESCAPE '\\' THEN 1
-         WHEN name LIKE @first || '%' ESCAPE '\\' THEN 2
-         ELSE 3 END, name
+         ELSE 2 END, 
+         (' ' || name || ' ' || COALESCE(name_ta, '')) NOT LIKE '% ' || @first || '%' ESCAPE '\\', stocked DESC, name NOT LIKE @first || '%' ESCAPE '\\', name
        LIMIT @limit`,
     )
     .all(params) as ProductRow[]

@@ -8,6 +8,7 @@
   "scripts": {
     "dev:app": "electron-vite dev",
     "printer-sim": "tsx tools/printer-sim.ts",
+    "load-catalogue": "tsx tools/load-catalogue.ts",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/ tools/",

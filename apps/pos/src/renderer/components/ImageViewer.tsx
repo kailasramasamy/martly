@@ -24,7 +24,7 @@ export function ImageViewer({ product, onClose }: { product: Product; onClose: (
           <div className="min-w-0 flex-1">
             <div className="text-lg font-semibold">{product.name}</div>
             {product.nameTa && <div className="text-slate-500">{product.nameTa}</div>}
-            <div className="mt-1 font-mono text-sm text-slate-400">{product.barcode}</div>
+            <div className="mt-1 font-mono text-sm text-slate-400">{product.barcode ?? "No barcode"}</div>
           </div>
           <div className="text-2xl font-bold tabular-nums">₹{formatRupees(product.pricePaise)}</div>
         </div>

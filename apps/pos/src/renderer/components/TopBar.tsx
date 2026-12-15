@@ -7,6 +7,7 @@ interface Props {
   notice: Notice | null
   heldCount: number
   onHeld: () => void
+  onItems: () => void
   onBills: () => void
   onSettings: () => void
   onHelp: () => void
@@ -19,7 +20,7 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, heldCount, onHeld, onBills, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, heldCount, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
   return (
     <header className="flex items-center gap-4 bg-slate-900 px-5 py-3 text-white">
       <div className="text-lg font-bold">{store.name}</div>
@@ -34,6 +35,9 @@ export function TopBar({ store, printer, notice, heldCount, onHeld, onBills, onS
       <span className="text-sm text-slate-300">{PRINTER_LABEL[printer.transport]}</span>
       <button onClick={onHeld} className={`rounded-lg px-3 py-1.5 text-sm ${heldCount > 0 ? "bg-amber-400 font-semibold text-slate-900 hover:bg-amber-300" : "bg-white/10 hover:bg-white/20"}`}>
         {heldCount} held (F4)
+      </button>
+      <button onClick={onItems} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
+        Items (F5)
       </button>
       <button onClick={onBills} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
         Bills (F8)

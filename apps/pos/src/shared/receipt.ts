@@ -117,7 +117,7 @@ function items(layout: Layout, lines: CartLine[]): void {
     })
     const indentDots = Math.round((printer.paperDots / width) * INDENT.length)
     rasterLine(layout, product.nameTa, 22, { align: "left", wrapIndentDots: indentDots })
-    const taxCode = `${INDENT}HSN ${product.hsn.replace(/\s+/g, "")} ${product.gstRate}%`
+    const taxCode = product.gstRate === null ? `${INDENT}GST not set` : `${INDENT}HSN ${product.hsn.replace(/\s+/g, "") || "-"} ${product.gstRate}%`
     const numbers = [String(line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise)] as const
     const fits = taxCode.length + numberCells(...numbers).length <= width
     if (!fits) esc.line(taxCode)

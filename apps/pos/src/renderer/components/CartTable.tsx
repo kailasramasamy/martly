@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { formatRupees, lineTotals } from "../../shared/billing"
+import { taxLabel } from "../../shared/items"
 import type { CartLine, Product } from "../../shared/types"
 import { ZoomableThumb } from "./ZoomableThumb"
 
@@ -63,6 +64,7 @@ function CartRow({ index, line, highlighted, pendingQty, onChangeQty, onZoom }: 
           <div className="min-w-0">
             <div className="font-medium">{product.name}</div>
             {product.nameTa && <div className="text-sm text-slate-500">{product.nameTa}</div>}
+            {product.gstRate === null && <div className="text-sm font-medium text-red-600">{taxLabel(product)}</div>}
           </div>
         </div>
       </td>

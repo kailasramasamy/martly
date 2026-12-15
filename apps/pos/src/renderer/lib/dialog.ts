@@ -6,6 +6,7 @@ export type Dialog =
   | { kind: "pay" }
   | { kind: "settings" }
   | { kind: "help" }
+  | { kind: "items" }
   | { kind: "bills" }
   | { kind: "hold" }
   | { kind: "held" }

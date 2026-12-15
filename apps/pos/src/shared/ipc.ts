@@ -12,6 +12,8 @@ export const IPC = {
   getSettings: "pos:get-settings",
   saveSettings: "pos:save-settings",
   print: "pos:print",
+  exploreItems: "pos:explore-items",
+  itemSales: "pos:item-sales",
   listProducts: "pos:list-products",
   searchProducts: "pos:search-products",
   pendingThumbnails: "pos:pending-thumbnails",

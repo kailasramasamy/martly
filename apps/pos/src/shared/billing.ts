@@ -3,7 +3,7 @@ import type { BillTotals, CartLine, LineTotals } from "./types"
 /** Splits a GST-inclusive line amount into taxable value and equal CGST/SGST halves. */
 export function lineTotals(line: CartLine): LineTotals {
   const amountPaise = line.product.pricePaise * line.qty
-  const taxablePaise = Math.round((amountPaise * 100) / (100 + line.product.gstRate))
+  const taxablePaise = Math.round((amountPaise * 100) / (100 + (line.product.gstRate ?? 0)))
   const taxPaise = amountPaise - taxablePaise
   const cgstPaise = Math.floor(taxPaise / 2)
   return { amountPaise, taxablePaise, cgstPaise, sgstPaise: taxPaise - cgstPaise }

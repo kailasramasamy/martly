@@ -3,10 +3,12 @@ import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
+import type { ItemQuery } from "../shared/items"
 import type { OpenBillLine, PosSettings, SaleInput } from "../shared/types"
 import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
+import { exploreItems, itemSales } from "./items"
 import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
@@ -53,6 +55,8 @@ function registerIpc(db: Db, thumbDir: string): void {
   ipcMain.handle(IPC.listBills, (_e, search: string) => listBills(db, search))
   ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
   ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))
+  ipcMain.handle(IPC.exploreItems, (_e, query: ItemQuery) => exploreItems(db, query))
+  ipcMain.handle(IPC.itemSales, (_e, productId: string) => itemSales(db, productId))
   ipcMain.handle(IPC.listProducts, () => listProducts(db))
   ipcMain.handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))
   ipcMain.handle(IPC.pendingThumbnails, () => pendingThumbnails(db))

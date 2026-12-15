@@ -1,0 +1,53 @@
+import { memo, useEffect, useRef } from "react"
+import { formatRupees } from "../../../shared/billing"
+import { taxLabel, type Item } from "../../../shared/items"
+import type { ItemExplorer } from "../../hooks/useItemExplorer"
+import { Thumb } from "../Thumb"
+
+export function ItemList({ explorer }: { explorer: ItemExplorer }) {
+  const { results, items, index, pane, chooseItem, scanned, text } = explorer
+  if (!results) return <div className="flex-1" />
+  if (items.length === 0) return <p className="flex-1 p-10 text-center text-slate-400">{scanned ? `No item has the barcode "${text}"` : "No items match. Esc clears the search, then the filters."}</p>
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <p className="border-b border-slate-200 px-4 py-2 text-sm text-slate-500">
+        {results.total.toLocaleString("en-IN")} {results.total === 1 ? "item" : "items"}
+        {results.total > items.length && `, showing the first ${items.length}. Search or choose a category to see the rest.`}
+      </p>
+      <ul className="min-h-0 flex-1 overflow-y-auto">
+        {items.map((item, i) => (
+          <ItemRow key={item.id} item={item} look={i !== index ? "other" : pane === "items" ? "active" : "chosen"} onClick={() => chooseItem(i)} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+interface RowProps {
+  item: Item
+  look: "other" | "chosen" | "active"
+  onClick: () => void
+}
+
+const LOOKS = { other: "hover:bg-slate-50", chosen: "bg-slate-100", active: "bg-amber-50 shadow-[inset_4px_0_0_#f59e0b]" }
+
+// up to 200 rows with photos: only the two whose look changes are drawn again as the highlight moves
+const ItemRow = memo(function ItemRow({ item, look, onClick }: RowProps) {
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (look !== "other") row.current?.scrollIntoView({ block: "nearest" })
+  }, [look])
+  return (
+    <li ref={row} onClick={onClick} className={`flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-2 ${LOOKS[look]}`}>
+      <Thumb productId={item.id} size={40} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{item.name}</div>
+        <div className="flex gap-3 text-sm text-slate-400">
+          <span className="font-mono">{item.barcode ?? "No barcode"}</span>
+          {item.gstRate === null && <span className="text-red-600">{taxLabel(item)}</span>}
+        </div>
+      </div>
+      <span className="font-semibold tabular-nums">₹{formatRupees(item.pricePaise)}</span>
+    </li>
+  )
+}, (before, after) => before.item === after.item && before.look === after.look)

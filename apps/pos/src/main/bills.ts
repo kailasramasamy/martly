@@ -75,7 +75,7 @@ interface LineRow {
   name: string
   name_ta: string | null
   hsn: string
-  gst_rate: number
+  gst_rate: number | null
 }
 
 /** A bill as it was sold: names, GST rates and prices come from the bill, not from today's product list. */
