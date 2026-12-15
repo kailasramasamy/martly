@@ -13,7 +13,7 @@ export function useProductSearch(query: string): Product[] {
   useEffect(() => {
     const text = query.trim()
     if (text.length < MIN_CHARS) {
-      setResults([])
+      setResults((current) => (current.length === 0 ? current : []))
       return
     }
     let current = true

@@ -1,5 +1,6 @@
 import { formatRupees, lineTotals } from "../../shared/billing"
 import type { CartLine } from "../../shared/types"
+import { ZoomableThumb } from "./ZoomableThumb"
 
 interface Props {
   lines: CartLine[]
@@ -44,8 +45,13 @@ function CartRow({ index, line, onChangeQty }: { index: number; line: CartLine }
     <tr className="border-b border-slate-100">
       <td className="px-4 py-3 text-slate-400">{index}</td>
       <td className="px-4 py-3">
-        <div className="font-medium">{product.name}</div>
-        {product.nameTa && <div className="text-sm text-slate-500">{product.nameTa}</div>}
+        <div className="flex items-center gap-3">
+          <ZoomableThumb product={product} size={40} />
+          <div className="min-w-0">
+            <div className="font-medium">{product.name}</div>
+            {product.nameTa && <div className="text-sm text-slate-500">{product.nameTa}</div>}
+          </div>
+        </div>
       </td>
       <td className="px-4 py-3 text-right tabular-nums">{formatRupees(product.pricePaise)}</td>
       <td className="px-4 py-3">

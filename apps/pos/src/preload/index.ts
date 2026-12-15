@@ -10,6 +10,9 @@ const api: PosApi = {
   print: (bytes) => ipcRenderer.invoke(IPC.print, bytes),
   listProducts: () => ipcRenderer.invoke(IPC.listProducts),
   searchProducts: (query) => ipcRenderer.invoke(IPC.searchProducts, query),
+  pendingThumbnails: () => ipcRenderer.invoke(IPC.pendingThumbnails),
+  downloadProductImage: (productId) => ipcRenderer.invoke(IPC.downloadProductImage, productId),
+  saveThumbnail: (productId, images) => ipcRenderer.invoke(IPC.saveThumbnail, productId, images),
   devScan: (barcode, gapMs) => ipcRenderer.invoke(IPC.devScan, barcode, gapMs),
 }
 

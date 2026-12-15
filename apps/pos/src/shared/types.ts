@@ -78,6 +78,10 @@ export interface PosApi {
   print(bytes: Uint8Array): Promise<void>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>
+  /** Thumbnails: the renderer resizes photos (Chromium decodes WebP everywhere), the main process stores them */
+  pendingThumbnails(): Promise<string[]>
+  downloadProductImage(productId: string): Promise<Uint8Array | null>
+  saveThumbnail(productId: string, images: { thumb: Uint8Array; large: Uint8Array }): Promise<void>
   /** Development only: simulate a keyboard-wedge barcode scan */
   devScan(barcode: string, gapMs: number): Promise<void>
 }

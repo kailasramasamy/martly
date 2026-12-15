@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { buildTestPage } from "../shared/testPage"
 import type { PosSettings } from "../shared/types"
 import { PaymentDialog } from "./components/PaymentDialog"
@@ -11,6 +11,7 @@ import { useHotkeys } from "./hooks/useHotkeys"
 import { useScanner } from "./hooks/useScanner"
 import { useSettings } from "./hooks/useSettings"
 import { rasterizeText } from "./lib/raster"
+import { cacheThumbnails } from "./lib/thumbnails"
 
 type Dialog = "none" | "pay" | "settings"
 
@@ -19,6 +20,7 @@ export function App() {
   const [dialog, setDialog] = useState<Dialog>("none")
   const billing = useBilling(settings)
   const scanRef = useRef<HTMLInputElement>(null)
+  useEffect(() => void cacheThumbnails(), [])
 
   useScanner(billing.scan, dialog === "none")
   useHotkeys({

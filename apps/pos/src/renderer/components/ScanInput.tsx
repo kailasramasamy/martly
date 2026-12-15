@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useState, type KeyboardEvent } from "react"
+import { forwardRef, useState, type KeyboardEvent } from "react"
 import { defaultSelection, moveSelection } from "../../shared/searchSelection"
 import type { Product } from "../../shared/types"
 import { useProductSearch } from "../hooks/useProductSearch"
@@ -16,8 +16,9 @@ interface Props {
 export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput({ onBarcode, onPick }, ref) {
   const [value, setValue] = useState("")
   const results = useProductSearch(value)
-  const [selected, setSelected] = useState(-1)
-  useEffect(() => setSelected(defaultSelection(value, results.length)), [value, results])
+  // An arrow-key choice belongs to the list it was made on; a new list starts from the default
+  const [choice, setChoice] = useState<{ list: Product[]; index: number } | null>(null)
+  const selected = choice?.list === results ? choice.index : defaultSelection(value, results.length)
 
   const submit = () => {
     const picked = results[selected]
@@ -28,7 +29,7 @@ export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput(
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault()
-      setSelected((s) => moveSelection(s, e.key === "ArrowDown" ? 1 : -1, results.length))
+      setChoice({ list: results, index: moveSelection(selected, e.key === "ArrowDown" ? 1 : -1, results.length) })
     } else if (e.key === "Escape") {
       setValue("")
     }

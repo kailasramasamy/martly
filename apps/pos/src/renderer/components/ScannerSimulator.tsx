@@ -17,7 +17,7 @@ export function ScannerSimulator() {
   }, [open])
 
   const scan = (barcode: string) => void pos.devScan(barcode, SPEEDS[speed])
-  const chip = "rounded-lg bg-white/10 px-2.5 py-1.5 text-left text-xs hover:bg-white/20"
+  const chip = "rounded-lg bg-white/10 px-2.5 py-1 text-left text-xs hover:bg-white/20"
 
   if (!open) {
     return (
@@ -27,7 +27,7 @@ export function ScannerSimulator() {
     )
   }
   return (
-    <div className="fixed bottom-4 left-4 z-10 w-[520px] space-y-3 rounded-2xl bg-slate-800 p-4 text-white shadow-2xl">
+    <div className="fixed bottom-4 left-4 z-10 w-[420px] space-y-2 rounded-2xl bg-slate-800 p-3 text-white shadow-2xl">
       <div className="flex items-center gap-3">
         <span className="font-semibold">Scanner simulator</span>
         <select value={speed} onChange={(e) => setSpeed(e.target.value as Speed)} className="rounded bg-white/10 px-2 py-1 text-sm">
@@ -37,14 +37,15 @@ export function ScannerSimulator() {
         <span className="flex-1" />
         <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white">✕</button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
         {products.map((p) => (
-          <button key={p.id} onClick={() => scan(p.barcode)} className={chip}>
-            {p.name} <span className="text-slate-400">{p.barcode}</span>
+          <button key={p.id} onClick={() => scan(p.barcode)} title={p.name} className={`${chip} flex w-full gap-2`}>
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            <span className="font-mono text-slate-400">{p.barcode}</span>
           </button>
         ))}
-        <button onClick={() => scan("2999999999991")} className={`${chip} text-red-300`}>Unknown product 2999999999991</button>
       </div>
+      <button onClick={() => scan("2999999999991")} className={`${chip} w-full text-red-300`}>Unknown product 2999999999991</button>
       <div className="flex gap-2">
         <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Any barcode" className="flex-1 rounded-lg bg-white/10 px-3 py-1.5 text-sm outline-none" />
         <button disabled={!custom} onClick={() => scan(custom)} className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-semibold disabled:opacity-40">Scan</button>

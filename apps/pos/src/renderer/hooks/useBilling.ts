@@ -15,10 +15,13 @@ export function useBilling(settings: PosSettings | null) {
   const [lines, setLines] = useState<CartLine[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [receipt, setReceipt] = useState<Uint8Array | null>(null)
+  const [lastAddedId, setLastAddedId] = useState<string | null>(null)
   const totals = useMemo(() => billTotals(lines), [lines])
+  const print = usePrint(setNotice)
 
   const add = useCallback((product: Product) => {
     setNotice(null)
+    setLastAddedId(product.id)
     setLines((current) => addToCart(current, product))
   }, [])
 
@@ -37,14 +40,6 @@ export function useBilling(settings: PosSettings | null) {
     )
   }, [])
 
-  const print = useCallback(async (bytes: Uint8Array) => {
-    try {
-      await pos.print(bytes)
-    } catch (err) {
-      setNotice({ tone: "error", text: `Not printed: ${ipcErrorMessage(err)}. Bill is saved; use Reprint when the printer is back.` })
-    }
-  }, [])
-
   /** Saves first, then prints: a printer fault never loses a bill. */
   const checkout = useCallback(
     async (tenderedPaise: number) => {
@@ -61,5 +56,21 @@ export function useBilling(settings: PosSettings | null) {
     [lines, settings, print],
   )
 
-  return { lines, totals, notice, receipt, scan, add, changeQty, checkout, print, setReceipt, clear: () => setLines([]) }
+  const lastAdded = lines.find((l) => l.product.id === lastAddedId)
+
+  return { lines, lastAdded, totals, notice, receipt, scan, add, changeQty, checkout, print, setReceipt, clear: () => setLines([]) }
+}
+
+/** Prints, turning a printer fault into a notice: the bill is already saved by then. */
+function usePrint(setNotice: (notice: Notice) => void) {
+  return useCallback(
+    async (bytes: Uint8Array) => {
+      try {
+        await pos.print(bytes)
+      } catch (err) {
+        setNotice({ tone: "error", text: `Not printed: ${ipcErrorMessage(err)}. Bill is saved; use Reprint when the printer is back.` })
+      }
+    },
+    [setNotice],
+  )
 }

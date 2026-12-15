@@ -1,5 +1,6 @@
 import { formatRupees } from "../../shared/billing"
 import type { Product } from "../../shared/types"
+import { Thumb } from "./Thumb"
 
 interface Props {
   results: Product[]
@@ -21,6 +22,7 @@ export function SearchResults({ results, selected, onPick }: Props) {
           }}
           className={`flex cursor-pointer items-center gap-4 px-4 py-2.5 ${i === selected ? "bg-brand/10" : "hover:bg-slate-50"}`}
         >
+          <Thumb productId={p.id} size={40} />
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{p.name}</div>
             {p.nameTa && <div className="truncate text-sm text-slate-500">{p.nameTa}</div>}

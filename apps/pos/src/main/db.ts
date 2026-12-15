@@ -56,6 +56,11 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      synced_at TEXT
    );`,
+  // image_url: product photo on Martly's CDN; thumb_of: the image_url the cached thumbnail was made from
+  `ALTER TABLE products ADD COLUMN image_url TEXT;
+   ALTER TABLE products ADD COLUMN thumb_of TEXT;`,
+  // photos cached before the large size existed are made again with both sizes
+  `UPDATE products SET thumb_of = NULL;`,
 ]
 
 function migrate(db: Db): void {
