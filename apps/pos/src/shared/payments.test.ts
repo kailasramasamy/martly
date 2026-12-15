@@ -19,6 +19,12 @@ test("UPI and card are charged exactly: never more than what's due", () => {
   assert.equal(paymentProblem(20800, cash(50000)), null, "cash beyond due becomes change")
 })
 
+test("a barcode in the cash box is never a payment, and a free bill needs none", () => {
+  assert.match(paymentProblem(50800, cash(890126225260700)) ?? "", /check the amount/)
+  assert.equal(paymentProblem(50800, cash(50800 + 1_000_000)), null)
+  assert.equal(settlementProblem(0, []), null)
+})
+
 test("an amount must be whole paise above zero; references are short", () => {
   assert.equal(paymentProblem(100, cash(0)), "Enter an amount")
   assert.equal(paymentProblem(100, cash(10.5)), "Enter an amount")

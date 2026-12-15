@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import type { ImageDownload } from "../shared/types"
 import type { Db } from "./db"
 
 const DOWNLOAD_TIMEOUT_MS = 15_000
@@ -26,20 +27,21 @@ export function pendingThumbnails(db: Db): string[] {
 }
 
 /**
- * Downloads a product's photo from Martly's CDN. Returns null when it can't be fetched right now
- * (offline, timeout, missing or not an image), so the caller can try again on a later start.
+ * Downloads a product's photo from Martly's CDN, telling a photo that can't work (skip it) apart from
+ * no internet or a CDN fault (stop, and try the rest on a later start).
  */
-export async function downloadProductImage(db: Db, productId: string): Promise<Uint8Array | null> {
+export async function downloadProductImage(db: Db, productId: string): Promise<ImageDownload> {
   const row = db.prepare("SELECT image_url FROM products WHERE id = ?").get(productId) as { image_url: string | null } | undefined
-  if (!row?.image_url?.startsWith("https://")) return null
+  if (!row?.image_url?.startsWith("https://")) return { status: "bad" }
   try {
     const res = await fetch(row.image_url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
+    if (res.status >= 500 || res.status === 429) return { status: "offline" }
     const length = Number(res.headers.get("content-length") ?? 0)
-    if (!res.ok || !res.headers.get("content-type")?.startsWith("image/") || length > MAX_DOWNLOAD_BYTES) return null
-    return new Uint8Array(await res.arrayBuffer())
+    if (!res.ok || !res.headers.get("content-type")?.startsWith("image/") || length > MAX_DOWNLOAD_BYTES) return { status: "bad" }
+    return { status: "ok", bytes: new Uint8Array(await res.arrayBuffer()) }
   } catch (err) {
     // fetch reports network failures as TypeError and timeouts as a TimeoutError DOMException
-    if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) return null
+    if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) return { status: "offline" }
     throw err
   }
 }

@@ -10,7 +10,8 @@ export function useHotkeys(bindings: Record<string, () => unknown>): void {
       const action = current.current[e.key]
       if (!action) return
       e.preventDefault()
-      action()
+      // a held key acts once: F10 must not print a pile of receipts
+      if (!e.repeat) action()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)

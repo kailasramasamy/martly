@@ -47,6 +47,12 @@ export interface SavedSale {
   totals: BillTotals
 }
 
+/** bad: this photo will never work (missing, not an image); offline: try again on a later start */
+export type ImageDownload = { status: "ok"; bytes: Uint8Array } | { status: "bad" } | { status: "offline" }
+
+/** pending: the printer holds the data but is blocked (no paper); it prints by itself once ready */
+export type PrintResult = "sent" | "pending"
+
 export type PrinterTransport = "preview" | "tcp" | "device" | "cups"
 
 export interface PrinterConfig {
@@ -80,12 +86,12 @@ export interface PosApi {
   saveSale(input: SaleInput): Promise<SavedSale>
   getSettings(): Promise<PosSettings>
   saveSettings(settings: PosSettings): Promise<void>
-  print(bytes: Uint8Array): Promise<void>
+  print(bytes: Uint8Array): Promise<PrintResult>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>
   /** Thumbnails: the renderer resizes photos (Chromium decodes WebP everywhere), the main process stores them */
   pendingThumbnails(): Promise<string[]>
-  downloadProductImage(productId: string): Promise<Uint8Array | null>
+  downloadProductImage(productId: string): Promise<ImageDownload>
   saveThumbnail(productId: string, images: { thumb: Uint8Array; large: Uint8Array }): Promise<void>
   /** Development only: simulate a keyboard-wedge barcode scan */
   devScan(barcode: string, gapMs: number): Promise<void>

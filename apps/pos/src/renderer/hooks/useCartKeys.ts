@@ -1,6 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react"
 import { cartKeyAction, type CartKeyAction } from "../../shared/cartKeys"
 
+const IS_MAC = navigator.platform.startsWith("Mac")
+
+/** The key marked "delete" on a Mac sends Backspace. Held down it is clearing text, so only a fresh press counts. */
+const cartKey = (e: KeyboardEvent) => (IS_MAC && e.key === "Backspace" && !e.repeat ? "Delete" : e.key)
+
 interface CartKeyState {
   enabled: boolean
   highlighted: number
@@ -23,7 +28,7 @@ export function useCartKeys(scanRef: RefObject<HTMLInputElement | null>, state: 
       const box = scanRef.current
       // another text field (e.g. the simulator's) has the keys to itself
       if (e.target instanceof HTMLInputElement && e.target !== box) return
-      const action = cartKeyAction(e.key, !box?.value, highlighted, count)
+      const action = cartKeyAction(cartKey(e), !box?.value, highlighted, count)
       if (!action) return
       e.preventDefault()
       onAction(action)

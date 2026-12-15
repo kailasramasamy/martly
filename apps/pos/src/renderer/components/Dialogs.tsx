@@ -22,8 +22,7 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
   const testPrint = async (next: PosSettings) => {
     await saveSettings(next)
     const bytes = buildTestPage(next.printer, rasterizeText)
-    billing.showPrintout(bytes)
-    await billing.print(bytes)
+    await billing.printPage(bytes)
   }
   const confirmAndClose = (action: () => void) => () => {
     action()

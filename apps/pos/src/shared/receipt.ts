@@ -36,6 +36,7 @@ export function twoColumns(left: string, right: string, width: number): string {
 
 /** Splits text into lines of at most `width` characters at spaces; a single over-long word is broken. */
 export function wrapWords(text: string, width: number): string[] {
+  if (width < 1) throw new RangeError("Receipt is too narrow for item names")
   const lines: string[] = []
   let current = ""
   for (const word of text.trim().split(/\s+/)) {
@@ -59,8 +60,12 @@ const RATE_COL = 9
 const AMOUNT_COL = 10
 const INDENT = "   "
 
+/** Right-aligned in its column; a number that fills it still gets a space in front, so figures never run together. */
+const cell = (text: string, col: number) => (text.length < col ? text.padStart(col) : ` ${text}`)
+const numberCells = (qty: string, rate: string, amount: string) => cell(qty, QTY_COL) + cell(rate, RATE_COL) + cell(amount, AMOUNT_COL)
+
 export function itemRow(left: string, qty: string, rate: string, amount: string, width: number): string {
-  const numbers = qty.padStart(QTY_COL) + rate.padStart(RATE_COL) + amount.padStart(AMOUNT_COL)
+  const numbers = numberCells(qty, rate, amount)
   return left.slice(0, Math.max(width - numbers.length, 0)).padEnd(width - numbers.length) + numbers
 }
 
@@ -109,7 +114,10 @@ function items(layout: Layout, lines: CartLine[]): void {
     const indentDots = Math.round((printer.paperDots / width) * INDENT.length)
     rasterLine(layout, product.nameTa, 22, { align: "left", wrapIndentDots: indentDots })
     const taxCode = `${INDENT}HSN ${product.hsn.replace(/\s+/g, "")} ${product.gstRate}%`
-    esc.line(itemRow(taxCode, String(line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise), width))
+    const numbers = [String(line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise)] as const
+    const fits = taxCode.length + numberCells(...numbers).length <= width
+    if (!fits) esc.line(taxCode)
+    esc.line(itemRow(fits ? taxCode : "", ...numbers, width))
   })
   esc.line("-".repeat(width))
 }

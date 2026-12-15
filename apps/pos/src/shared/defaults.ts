@@ -19,7 +19,8 @@ export const DEFAULT_SETTINGS: PosSettings = {
     nameTa: "பி.எஸ்.பி சூப்பர் மார்க்கெட்",
     address: "Dharmapuri",
     gstin: "",
-    counterCode: "C1",
+    // set on each counter before its first bill: two counters sharing a code would repeat bill numbers
+    counterCode: "",
     upiId: "",
   },
 }

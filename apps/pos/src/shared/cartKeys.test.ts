@@ -10,9 +10,9 @@ test("quantity prefix before a scan, a search, or on its own", () => {
   assert.deepEqual(parseQtyPrefix("8901262252607"), { qty: null, rest: "8901262252607" })
 })
 
-test("zero, over 999 or a missing number is not a quantity", () => {
+test("zero, over 9999 or a missing number is not a quantity", () => {
   assert.deepEqual(parseQtyPrefix("0*"), { qty: null, rest: "0*" })
-  assert.deepEqual(parseQtyPrefix("1000*5"), { qty: null, rest: "1000*5" })
+  assert.deepEqual(parseQtyPrefix("10000*5"), { qty: null, rest: "10000*5" })
   assert.deepEqual(parseQtyPrefix("*5"), { qty: null, rest: "*5" })
 })
 
@@ -22,6 +22,7 @@ test("arrows and page keys move the highlight and stop at the ends", () => {
   assert.deepEqual(cartKeyAction("PageUp", true, 3, 10), { type: "move", index: 0 })
   assert.deepEqual(cartKeyAction("PageDown", true, 3, 20), { type: "move", index: 11 })
   assert.deepEqual(cartKeyAction("End", true, 0, 10), { type: "move", index: 9 })
+  assert.deepEqual(cartKeyAction("ArrowUp", true, -1, 10), { type: "move", index: 9 }, "nothing chosen: start at the last line")
 })
 
 test("editing keys act on the cart only while the barcode box is empty", () => {

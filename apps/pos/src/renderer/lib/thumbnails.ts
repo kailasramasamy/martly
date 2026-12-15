@@ -29,7 +29,7 @@ let running: Promise<number> | null = null
 
 /**
  * Fills in missing thumbnails in the background, one at a time so billing is never slowed.
- * Stops at the first failed download (usually no internet); the rest are tried on the next start.
+ * Skips photos that can't work; stops when offline, and the rest are tried on the next start.
  * A second call while one is running joins it instead of downloading everything twice.
  */
 export function cacheThumbnails(): Promise<number> {
@@ -41,8 +41,9 @@ async function fillThumbnails(): Promise<number> {
   let saved = 0
   for (const productId of await pos.pendingThumbnails()) {
     const photo = await pos.downloadProductImage(productId)
-    if (!photo) break
-    const images = await makeImages(photo)
+    if (photo.status === "offline") break
+    if (photo.status === "bad") continue
+    const images = await makeImages(photo.bytes)
     if (!images) continue
     await pos.saveThumbnail(productId, images)
     saved++

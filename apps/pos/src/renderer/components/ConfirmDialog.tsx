@@ -1,3 +1,5 @@
+import { keepFocus } from "../lib/focus"
+
 interface Props {
   title: string
   detail?: string
@@ -9,7 +11,7 @@ interface Props {
 /** Yes/no question answered from the keyboard: Enter confirms, Esc cancels. */
 export function ConfirmDialog({ title, detail, confirmLabel, onConfirm, onCancel }: Props) {
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onKeyDown={(e) => {
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onMouseDown={keepFocus} onKeyDown={(e) => {
         if (e.key !== "Escape") return
         e.preventDefault() // handled here; the cart must not act on it too
         onCancel()

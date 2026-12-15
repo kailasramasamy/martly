@@ -72,3 +72,12 @@ test("a dotted divider separates items, but not before the first or after the la
   assert.equal(divider.height, 12)
   assert.equal(divider.data.filter((b) => b !== 0).length, 64, "a single dotted row across 512 dots")
 })
+
+test("large quantities and amounts never run into each other or cut the GST rate", () => {
+  const lines = [{ product: { ...product, hsn: "22029921", gstRate: 18, pricePaise: 33300 }, qty: 5000 }]
+  const data = { invoiceNo: "C1/2627/000010", createdAt: new Date(), lines, totals: billTotals(lines), payments: [] }
+  const ops = decodeEscPos(buildReceipt(data, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null))
+  const texts = ops.flatMap((op) => (op.type === "text" ? [op.text] : []))
+  assert.ok(texts.includes("   HSN 22029921 18%"))
+  assert.ok(texts.some((t) => /^ +5000 +333\.00 1665000\.00$/.test(t) && t.length === 42), texts.join("\n"))
+})

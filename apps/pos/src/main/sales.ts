@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { billTotals, financialYearCode, invoiceNumber } from "../shared/billing"
+import { billTotals, financialYearCode, invoiceNumber, lineTotals } from "../shared/billing"
 import { settle, settlementProblem, type Payment } from "../shared/payments"
+import { isCounterCode } from "../shared/settings"
 import type { CartLine, SaleInput, SavedSale } from "../shared/types"
 import type { Db } from "./db"
 import { findByIds } from "./products"
@@ -38,6 +39,7 @@ function nextInvoiceNo(db: Db, counterCode: string, now: Date): string {
 
 /** Saves the bill, its lines and a sync event in one transaction, before anything is printed. */
 export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSale {
+  if (!isCounterCode(counterCode)) throw new InvalidSaleError("This counter has no code yet: set it in Settings (F11)")
   const lines = resolveLines(db, input)
   const totals = billTotals(lines)
   const problem = settlementProblem(totals.payablePaise, input.payments)
@@ -54,16 +56,28 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
          round_off_paise, payable_paise, tendered_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, invoiceNo, createdAt, totals.grossPaise, totals.taxablePaise, totals.cgstPaise,
       totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, tenderedPaise)
-    const insertLine = db.prepare(
-      "INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise) VALUES (?, ?, ?, ?, ?)",
-    )
-    lines.forEach((l, i) => insertLine.run(id, i + 1, l.product.id, l.qty, l.product.pricePaise))
+    insertLines(db, id, lines)
     insertPayments(db, id, input.payments)
-    const payload = { id, invoiceNo, createdAt, totals, lines: input.lines, payments: input.payments }
+    const payload = { id, invoiceNo, createdAt, totals, lines: lines.map(soldLine), payments: input.payments }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)
     return { id, invoiceNo, createdAt, totals }
   })()
+}
+
+/** A line as sold, with everything Martly needs even if the product has changed by the time it syncs. */
+function soldLine(line: CartLine) {
+  const { id, barcode, name, hsn, gstRate, pricePaise } = line.product
+  return { productId: id, barcode, name, hsn, gstRate, pricePaise, qty: line.qty, ...lineTotals(line) }
+}
+
+function insertLines(db: Db, saleId: string, lines: CartLine[]): void {
+  const insert = db.prepare(
+    `INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise, barcode, name, name_ta, hsn, gst_rate)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  lines.forEach(({ product: p, qty }, i) =>
+    insert.run(saleId, i + 1, p.id, qty, p.pricePaise, p.barcode, p.name, p.nameTa, p.hsn, p.gstRate))
 }
 
 function insertPayments(db: Db, saleId: string, payments: Payment[]): void {

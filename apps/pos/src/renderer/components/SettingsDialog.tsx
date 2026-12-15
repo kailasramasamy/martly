@@ -1,5 +1,6 @@
-import { isUpiId } from "../../shared/payments"
 import { useState, type ReactNode } from "react"
+import { isUpiId } from "../../shared/payments"
+import { settingsProblem } from "../../shared/settings"
 import type { PosSettings, PrinterConfig, PrinterTransport, StoreInfo } from "../../shared/types"
 
 interface Props {
@@ -30,6 +31,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props) {
   const [settings, setSettings] = useState(initial)
   const { printer, store } = settings
+  const problem = settingsProblem(settings)
   const setPrinter = (patch: Partial<PrinterConfig>) => setSettings((s) => ({ ...s, printer: { ...s.printer, ...patch } }))
   const setStore = (patch: Partial<StoreInfo>) => setSettings((s) => ({ ...s, store: { ...s.store, ...patch } }))
   const text = (value: string, onChange: (v: string) => void) => (
@@ -58,17 +60,18 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
           <Field label="Store name">{text(store.name, (name) => setStore({ name }))}</Field>
           <Field label="Store name (Tamil)">{text(store.nameTa, (nameTa) => setStore({ nameTa }))}</Field>
           <Field label="GSTIN">{text(store.gstin, (gstin) => setStore({ gstin }))}</Field>
-          <Field label="Counter code">{text(store.counterCode, (counterCode) => setStore({ counterCode }))}</Field>
+          <Field label="Counter code (different on every counter)">{text(store.counterCode, (counterCode) => setStore({ counterCode: counterCode.trim().toUpperCase() }))}</Field>
           <Field label="UPI ID for the payment QR (e.g. psbstores@okaxis)">
             {text(store.upiId, (upiId) => setStore({ upiId: upiId.trim() }))}
             {store.upiId && !isUpiId(store.upiId) && <span className="text-xs text-red-600">Doesn't look like a UPI ID (name@bank)</span>}
           </Field>
         </div>
+        {problem && <p className="text-sm text-red-600">{problem}</p>}
         <div className="flex gap-3 pt-2">
-          <button onClick={() => void onTestPrint(settings)} className="rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Test print</button>
+          <button disabled={!!problem} onClick={() => void onTestPrint(settings)} className="disabled:text-slate-300 rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Test print</button>
           <span className="flex-1" />
           <button onClick={onClose} className="rounded-xl px-4 py-2 text-slate-600 hover:bg-slate-50">Cancel</button>
-          <button onClick={() => void onSave(settings)} className="rounded-xl bg-brand px-5 py-2 font-semibold text-white hover:bg-brand-dark">Save</button>
+          <button disabled={!!problem} onClick={() => void onSave(settings)} className="disabled:bg-slate-300 rounded-xl bg-brand px-5 py-2 font-semibold text-white hover:bg-brand-dark">Save</button>
         </div>
       </div>
     </div>

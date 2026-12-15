@@ -2,7 +2,7 @@ import { useEffect } from "react"
 
 const KEYS: [string, string][] = [
   ["Scan / type + Enter", "Add item (type a name or last digits of a barcode to search)"],
-  ["Scan, then 6 * Enter", "Set the scanned (highlighted) item's quantity to 6 (1–999)"],
+  ["Scan, then 6 * Enter", "Set the scanned (highlighted) item's quantity to 6 (1–9999)"],
   ["6 * then scan", "Add 6 of the scanned item"],
   ["↑ ↓  PgUp PgDn  Home End", "Move the highlight (↑ ↓ choose in the search list when it's open)"],
   ["+ / −", "One more / one less of the highlighted line"],

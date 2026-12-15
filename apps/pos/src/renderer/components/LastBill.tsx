@@ -6,9 +6,10 @@ import { ReceiptPreview } from "./ReceiptPreview"
 
 interface Props {
   sale: LastSale | null
-  receipt: Uint8Array
+  /** Null when the receipt could not be made */
+  receipt: Uint8Array | null
   printer: PrinterConfig
-  onReprint: (bytes: Uint8Array) => Promise<void>
+  onReprint: () => void
 }
 
 /**
@@ -31,10 +32,10 @@ export function LastBill({ sale, receipt, printer, onReprint }: Props) {
           )}
         </div>
       )}
-      <button onClick={() => void onReprint(receipt)} className="rounded-xl border border-slate-300 bg-white py-2 font-medium hover:bg-slate-50">
+      {receipt && <button onClick={onReprint} className="rounded-xl border border-slate-300 bg-white py-2 font-medium hover:bg-slate-50">
         {sale ? "Reprint last bill (F10)" : "Print again (F10)"}
-      </button>
-      {printer.transport === "preview" && <ReceiptPreview bytes={receipt} printer={printer} />}
+      </button>}
+      {receipt && printer.transport === "preview" && <ReceiptPreview bytes={receipt} printer={printer} />}
     </>
   )
 }

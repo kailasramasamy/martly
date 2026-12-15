@@ -53,7 +53,8 @@ app.whenReady().then(() => {
   const db = openDatabase(join(app.getPath("userData"), "pos.db"))
   const thumbDir = join(app.getPath("userData"), "thumbnails")
   mkdirSync(thumbDir, { recursive: true })
-  seedSampleProducts(db)
+  // never on a real counter: sample prices must not be sold. The variable is for hardware tests of a packaged build
+  if (!app.isPackaged || process.env.MARTLY_POS_SAMPLES === "1") seedSampleProducts(db)
   serveThumbnails(thumbDir)
   registerIpc(db, thumbDir)
   createWindow()

@@ -2,6 +2,8 @@ import { useEffect, useRef, type KeyboardEvent } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type Payment, type PaymentMethod } from "../../../shared/payments"
 import type { StoreInfo } from "../../../shared/types"
+import { useScanGuard } from "../../hooks/useScanGuard"
+import { keepFocus } from "../../lib/focus"
 import { MethodPanel } from "./MethodPanel"
 import { PaidParts } from "./PaidParts"
 import { usePaymentDraft, type PaymentDraft } from "./usePaymentDraft"
@@ -16,33 +18,41 @@ interface Props {
 const METHOD_KEYS: Record<string, PaymentMethod> = { F5: "cash", F6: "upi", F7: "card" }
 const AMOUNT_LABEL: Record<PaymentMethod, string> = { cash: "Cash received", upi: "UPI amount", card: "Card amount" }
 
-export function PaymentDialog({ payablePaise, store, onConfirm, onCancel }: Props) {
-  const draft = usePaymentDraft(payablePaise, onConfirm)
+export function PaymentDialog({ payablePaise: billPaise, store, onConfirm, onCancel }: Props) {
+  const draft = usePaymentDraft(billPaise, onConfirm)
+  useScanGuard(true, draft.rejectScan)
   const amountRef = useRef<HTMLInputElement>(null)
   // a new method or part starts with the amount selected, ready to type over
-  useEffect(() => amountRef.current?.select(), [draft.method, draft.parts])
+  useEffect(() => {
+    amountRef.current?.focus()
+    amountRef.current?.select()
+  }, [draft.round])
 
+  // once saving has started the bill can't be called back, so cancelling would only mislead
+  const cancel = () => {
+    if (!draft.busy) onCancel()
+  }
   const onKeyDown = (e: KeyboardEvent) => {
     const method = METHOD_KEYS[e.key]
     if (method) draft.choose(method)
-    else if (e.key === "Escape") onCancel()
-    else return
+    else if (e.key === "Escape") cancel()
+    else if (e.key !== "Enter" || !e.repeat) return
     e.preventDefault() // handled here; the cart must not act on it too
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onKeyDown={onKeyDown}>
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onMouseDown={keepFocus} onKeyDown={onKeyDown}>
       <form className="w-[560px] space-y-4 rounded-2xl bg-white p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); void draft.accept() }}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-xl font-semibold">Payment</h2>
-          <span className="text-3xl font-bold tabular-nums">₹{formatRupees(payablePaise)}</span>
+          <span className="text-3xl font-bold tabular-nums">₹{formatRupees(draft.payablePaise)}</span>
         </div>
         <MethodTabs active={draft.method} onPick={draft.choose} />
         <PaidParts parts={draft.parts} duePaise={draft.duePaise} onRemove={draft.removePart} />
         <AmountFields draft={draft} amountRef={amountRef} />
         <MethodPanel draft={draft} store={store} />
         {(draft.error ?? (draft.amount && draft.problem)) && <p className="text-sm text-red-600">{draft.error ?? draft.problem}</p>}
-        <Actions draft={draft} onCancel={onCancel} />
+        <Actions draft={draft} onCancel={cancel} />
       </form>
     </div>
   )
@@ -66,7 +76,7 @@ function AmountFields({ draft, amountRef }: { draft: PaymentDraft; amountRef: Re
     <div className="flex gap-3">
       <label className="block flex-1">
         <span className="text-sm text-slate-500">{AMOUNT_LABEL[draft.method]}</span>
-        <input ref={amountRef} autoFocus inputMode="decimal" value={draft.amount} onChange={(e) => draft.setAmount(e.target.value)}
+        <input ref={amountRef} autoFocus inputMode="decimal" placeholder={formatRupees(draft.duePaise)} value={draft.amount} onChange={(e) => draft.setAmount(e.target.value)}
           className="mt-1 w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-3xl font-semibold tabular-nums outline-none focus:border-brand" />
       </label>
       {draft.method !== "cash" && (
@@ -81,10 +91,10 @@ function AmountFields({ draft, amountRef }: { draft: PaymentDraft; amountRef: Re
 }
 
 function Actions({ draft, onCancel }: { draft: PaymentDraft; onCancel: () => void }) {
-  const label = draft.busy ? "Saving…" : draft.settles ? "Save & print (Enter)" : `Take part, ₹${formatRupees(draft.duePaise - draft.current.amountPaise)} left (Enter)`
+  const label = draft.busy ? "Saving…" : draft.settles ? "Save & print (Enter)" : draft.problem ? "Enter an amount, or F5 / F6 / F7" : `Take part, ₹${formatRupees(draft.duePaise - draft.current.amountPaise)} left (Enter)`
   return (
     <div className="flex gap-3">
-      <button type="button" onClick={onCancel} className="flex-1 rounded-xl border border-slate-200 py-3 hover:bg-slate-50">
+      <button type="button" disabled={draft.busy} onClick={onCancel} className="disabled:text-slate-300 flex-1 rounded-xl border border-slate-200 py-3 hover:bg-slate-50">
         Cancel (Esc)
       </button>
       <button disabled={!!draft.problem || draft.busy} className="flex-[2] rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark disabled:bg-slate-300">

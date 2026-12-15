@@ -5,7 +5,7 @@ import { createScanDetector } from "../../shared/scanner"
  * Catches barcode scans anywhere on screen (scanner acts as a USB keyboard).
  * Ignored while typing in an input: the scan box handles its own Enter.
  */
-export function useScanner(onScan: (barcode: string) => void, enabled: boolean): void {
+export function useScanner(onScan: (barcode: string) => unknown, enabled: boolean): void {
   const handler = useRef(onScan)
   handler.current = onScan
 

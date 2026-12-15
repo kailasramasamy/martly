@@ -12,6 +12,8 @@ export interface Payment {
 }
 
 export const MAX_REFERENCE = 40
+/** More change than this is a typing mistake or a barcode, not notes in hand */
+export const MAX_CHANGE_PAISE = 10_000_00
 
 export interface Settlement {
   paidPaise: number
@@ -38,6 +40,7 @@ export function paymentProblem(duePaise: number, payment: Payment): string | nul
   const { method, amountPaise, reference = "" } = payment
   if (!Number.isInteger(amountPaise) || amountPaise <= 0) return "Enter an amount"
   if (method !== "cash" && amountPaise > duePaise) return `${METHOD_LABEL[method]} can't be more than ₹${formatRupees(duePaise)} due`
+  if (amountPaise - duePaise > MAX_CHANGE_PAISE) return `Cash is over ₹${formatRupees(MAX_CHANGE_PAISE)} more than the bill: check the amount`
   if (reference.length > MAX_REFERENCE) return "Reference is too long"
   return null
 }

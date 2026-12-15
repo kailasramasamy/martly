@@ -24,3 +24,10 @@ test("human typing speed is not a scan", () => {
 test("too short a burst is not a scan", () => {
   assert.equal(feed("12", 5), null)
 })
+
+test("Shift for a capital letter doesn't break a scan", () => {
+  const d = createScanDetector()
+  const keys = ["Shift", "P", "Shift", "S", "B", "1", "2"]
+  keys.forEach((k, i) => d.push(k, 1000 + i * 5))
+  assert.equal(d.push("Enter", 1035), "PSB12")
+})

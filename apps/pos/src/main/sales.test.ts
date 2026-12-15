@@ -37,3 +37,20 @@ test("a bill that isn't fully paid, or a UPI overpayment, is refused and uses no
   const next = saveSale(db, { lines, payments: [{ method: "card", amountPaise: bill }] }, "C1")
   assert.match(next.invoiceNo, /\/000002$/)
 })
+
+test("a bill keeps the name, HSN, GST rate and price it was sold with", () => {
+  const sale = saveSale(db, { lines, payments: [{ method: "cash", amountPaise: bill }] }, "C1")
+  const event = db.prepare("SELECT payload FROM outbox ORDER BY id DESC LIMIT 1").get() as { payload: string }
+  db.prepare("UPDATE products SET name = 'Renamed', gst_rate = 28, hsn = '9999' WHERE id = ?").run(product.id)
+  const row = db.prepare("SELECT name, hsn, gst_rate, price_paise FROM sale_lines WHERE sale_id = ?").get(sale.id)
+  assert.deepEqual(row, { name: product.name, hsn: product.hsn, gst_rate: product.gstRate, price_paise: product.pricePaise })
+  const [line] = JSON.parse(event.payload).lines
+  assert.equal(line.pricePaise, product.pricePaise)
+  assert.equal(line.amountPaise, bill)
+})
+
+test("a counter without a code can't bill, and a free bill needs no payment", () => {
+  assert.throws(() => saveSale(db, { lines, payments: [{ method: "cash", amountPaise: bill }] }, ""), /no code yet/)
+  db.prepare("UPDATE products SET price_paise = 0 WHERE id = ?").run(product.id)
+  assert.equal(saveSale(db, { lines, payments: [] }, "C1").totals.payablePaise, 0)
+})

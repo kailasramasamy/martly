@@ -1,11 +1,12 @@
 import { useState, type KeyboardEvent } from "react"
 import { parseQtyPrefix } from "../../shared/cartKeys"
-import { defaultSelection, moveSelection } from "../../shared/searchSelection"
+import { defaultSelection, isFullBarcode, moveSelection } from "../../shared/searchSelection"
 import type { Product } from "../../shared/types"
 import { useProductSearch } from "./useProductSearch"
 
 export interface ScanBoxActions {
-  onBarcode: (barcode: string, qty: number) => void
+  /** Resolves to false when no item has that barcode */
+  onBarcode: (barcode: string, qty: number) => Promise<boolean>
   onPick: (product: Product, qty: number) => void
   /** "6*" on its own: set the highlighted cart line to 6 */
   onSetQty: (qty: number) => void
@@ -19,7 +20,7 @@ export interface ScanBoxActions {
 export function useScanBox({ onBarcode, onPick, onSetQty }: ScanBoxActions) {
   const [value, setValue] = useState("")
   const { qty, rest } = parseQtyPrefix(value)
-  const results = useProductSearch(rest)
+  const { results, fresh } = useProductSearch(rest)
   const listOpen = rest !== "" && results.length > 0
   // An arrow-key choice belongs to the list it was made on; a new list starts from the default
   const [choice, setChoice] = useState<{ list: Product[]; index: number } | null>(null)
@@ -29,12 +30,22 @@ export function useScanBox({ onBarcode, onPick, onSetQty }: ScanBoxActions) {
     onPick(product, qty ?? 1)
     setValue("")
   }
-  const submit = () => {
+  const submit = async () => {
     setValue("")
-    const picked = listOpen ? results[selected] : undefined
-    if (picked) onPick(picked, qty ?? 1)
-    else if (rest) onBarcode(rest, qty ?? 1)
-    else if (qty) onSetQty(qty)
+    // a row chosen with the arrows is meant as seen; the pre-selected one only counts if it's for this text
+    const picked = listOpen && (fresh || choice?.list === results) ? results[selected] : undefined
+    if (picked) return onPick(picked, qty ?? 1)
+    if (!rest) return qty ? onSetQty(qty) : undefined
+    const found = await onBarcode(rest, qty ?? 1)
+    if (!found && !fresh && !isFullBarcode(rest)) bringBack(value)
+  }
+  /** Enter came before the search ran: show the matches after all, selected so a new scan replaces the text. */
+  const bringBack = (text: string) => {
+    setValue((now) => (now === "" ? text : now))
+    requestAnimationFrame(() => {
+      const box = document.activeElement
+      if (box instanceof HTMLInputElement && box.value === text) box.select()
+    })
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {

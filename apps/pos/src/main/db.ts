@@ -15,7 +15,7 @@ export function openDatabase(file: string): Db {
   return db
 }
 
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `CREATE TABLE products (
      id TEXT PRIMARY KEY,
      barcode TEXT NOT NULL UNIQUE,
@@ -71,7 +71,15 @@ const MIGRATIONS: string[] = [
      PRIMARY KEY (sale_id, part_no)
    );
    INSERT INTO sale_payments (sale_id, part_no, method, amount_paise)
-     SELECT id, 1, 'cash', tendered_paise FROM sales;`,
+     SELECT id, 1, 'cash', tendered_paise FROM sales WHERE tendered_paise > 0;`,
+  // a bill keeps what was printed on it, whatever happens to the product later
+  `ALTER TABLE sale_lines ADD COLUMN barcode TEXT;
+   ALTER TABLE sale_lines ADD COLUMN name TEXT;
+   ALTER TABLE sale_lines ADD COLUMN name_ta TEXT;
+   ALTER TABLE sale_lines ADD COLUMN hsn TEXT;
+   ALTER TABLE sale_lines ADD COLUMN gst_rate REAL;
+   UPDATE sale_lines SET (barcode, name, name_ta, hsn, gst_rate) =
+     (SELECT barcode, name, name_ta, hsn, gst_rate FROM products WHERE id = product_id);`,
 ]
 
 function migrate(db: Db): void {

@@ -4,6 +4,7 @@ import type { Dialog } from "../lib/dialog"
 import type { useBilling } from "./useBilling"
 import { useCartKeys } from "./useCartKeys"
 import { useHotkeys } from "./useHotkeys"
+import { useScanGuard } from "./useScanGuard"
 import { useScanner } from "./useScanner"
 import { useTypeToFocus } from "./useTypeToFocus"
 
@@ -11,21 +12,23 @@ interface Options {
   billing: ReturnType<typeof useBilling>
   dialog: Dialog
   setDialog: (dialog: Dialog) => void
+  onPay: () => void
   scanRef: RefObject<HTMLInputElement | null>
 }
 
 /** Every keyboard path on the billing screen: scanner, F-keys and cart keys. */
-export function useCounterKeys({ billing, dialog, setDialog, scanRef }: Options): void {
+export function useCounterKeys({ billing, dialog, setDialog, onPay, scanRef }: Options): void {
   const idle = dialog.kind === "none"
   useScanner(billing.scan, idle)
+  useScanGuard(!idle, () => billing.setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" }))
   useTypeToFocus(scanRef, idle)
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
     F2: () => idle && scanRef.current?.focus(),
     F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
-    F10: () => idle && billing.receipt && billing.print(billing.receipt),
+    F10: () => idle && billing.reprint(),
     F11: () => idle && setDialog({ kind: "settings" }),
-    F12: () => idle && billing.totals.itemCount > 0 && setDialog({ kind: "pay" }),
+    F12: () => idle && billing.totals.itemCount > 0 && onPay(),
   })
   useCartKeys(scanRef, {
     enabled: idle,

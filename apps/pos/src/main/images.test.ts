@@ -48,12 +48,12 @@ await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 after(() => server.close())
 
-test("downloads are https only and give null when the photo can't be fetched", async () => {
+test("downloads are https only and a photo that can never work is told apart from being offline", async () => {
   const setUrl = (url: string) => db.prepare("UPDATE products SET image_url = ? WHERE id = 'with-photo'").run(url)
   setUrl(`${base}/ok.webp`)
-  assert.equal(await downloadProductImage(db, "with-photo"), null, "plain http is refused")
-  assert.equal(await downloadProductImage(db, "no-photo"), null)
-  assert.equal(await downloadProductImage(db, "unknown"), null)
+  assert.deepEqual(await downloadProductImage(db, "with-photo"), { status: "bad" }, "plain http is refused")
+  assert.deepEqual(await downloadProductImage(db, "no-photo"), { status: "bad" })
+  assert.deepEqual(await downloadProductImage(db, "unknown"), { status: "bad" })
   setUrl("https://127.0.0.1:1/offline.webp")
-  assert.equal(await downloadProductImage(db, "with-photo"), null, "connection refused")
+  assert.deepEqual(await downloadProductImage(db, "with-photo"), { status: "offline" }, "connection refused")
 })

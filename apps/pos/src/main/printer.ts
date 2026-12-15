@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { connect } from "node:net"
-import type { PrinterConfig } from "../shared/types"
+import type { PrinterConfig, PrintResult } from "../shared/types"
 
 const TCP_TIMEOUT_MS = 5000
+const DEVICE_TIMEOUT_MS = 15_000
+const CUPS_TIMEOUT_MS = 15_000
 
 /**
  * Sends raw ESC/POS bytes to the printer. "preview" prints nothing: the screen shows it.
@@ -11,17 +13,36 @@ const TCP_TIMEOUT_MS = 5000
  * device → Linux USB printer at /dev/usb/lp0 (user must be in the "lp" group)
  * cups   → a raw CUPS queue (macOS USB testing, or Linux), via `lp -o raw`
  */
-export async function sendToPrinter(config: PrinterConfig, bytes: Uint8Array): Promise<void> {
+export async function sendToPrinter(config: PrinterConfig, bytes: Uint8Array): Promise<PrintResult> {
   switch (config.transport) {
     case "preview":
-      return
+      return "sent"
     case "tcp":
-      return sendTcp(config.host, config.port, bytes)
+      await sendTcp(config.host, config.port, bytes)
+      return "sent"
     case "device":
-      return writeFile(config.devicePath, bytes)
+      return sendDevice(config.devicePath, bytes)
     case "cups":
-      return sendCups(config.cupsQueue, bytes)
+      await sendCups(config.cupsQueue, bytes)
+      return "sent"
   }
+}
+
+let deviceWrite: Promise<void> | null = null
+
+/**
+ * A USB printer with no paper blocks the write for as long as it stays that way, and the write can't be
+ * cancelled: it prints once paper is in. So after a while the POS stops waiting and reports it as pending
+ * (not failed, or the receipt would be printed twice), and refuses more until that write is through.
+ */
+export async function sendDevice(path: string, bytes: Uint8Array, timeoutMs = DEVICE_TIMEOUT_MS): Promise<PrintResult> {
+  if (deviceWrite) throw new Error("USB printer is still holding the previous receipt: check paper and cable")
+  deviceWrite = writeFile(path, bytes).finally(() => (deviceWrite = null))
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<PrintResult>((resolve) => {
+    timer = setTimeout(() => resolve("pending"), timeoutMs)
+  })
+  return Promise.race([deviceWrite.then((): PrintResult => "sent"), timeout]).finally(() => clearTimeout(timer))
 }
 
 function sendTcp(host: string, port: number, bytes: Uint8Array): Promise<void> {
@@ -50,12 +71,12 @@ function describeTcpError(err: NodeJS.ErrnoException, host: string, port: number
 
 function sendCups(queue: string, bytes: Uint8Array): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn("lp", ["-d", queue, "-o", "raw"])
+    const child = spawn("lp", ["-d", queue, "-o", "raw"], { timeout: CUPS_TIMEOUT_MS })
     let stderr = ""
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()))
     child.once("error", reject)
     child.once("close", (code) =>
-      code === 0 ? resolve() : reject(new Error(`lp exited with ${code}: ${stderr.trim()}`)),
+      code === 0 ? resolve() : reject(new Error(code === null ? "Print queue did not respond" : `lp exited with ${code}: ${stderr.trim()}`)),
     )
     child.stdin.end(bytes)
   })

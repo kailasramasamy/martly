@@ -19,7 +19,7 @@ export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput(
       className="relative flex gap-3 border-b border-slate-200 bg-white p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        box.submit()
+        void box.submit()
       }}
     >
       {box.qty && <span className="self-center rounded-lg bg-amber-100 px-3 py-2 text-xl font-bold text-amber-800">{box.qty} ×</span>}

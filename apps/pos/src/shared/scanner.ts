@@ -20,6 +20,8 @@ export function createScanDetector(options = DEFAULT_SCAN_OPTIONS): ScanDetector
 
   return {
     push(key, timeMs) {
+      // scanners hold Shift for capital letters; that isn't a break in the burst
+      if (key === "Shift") return null
       const gap = timeMs - lastTime
       lastTime = timeMs
       if (key === "Enter") {
