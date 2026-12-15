@@ -7,6 +7,7 @@ import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { findByBarcode, listProducts, seedSampleProducts } from "./products"
 import { saveSale } from "./sales"
+import { searchProducts } from "./search"
 import { getSettings, saveSettings } from "./settings"
 
 function registerIpc(db: Db): void {
@@ -16,6 +17,7 @@ function registerIpc(db: Db): void {
   ipcMain.handle(IPC.saveSettings, (_e, settings: PosSettings) => saveSettings(db, settings))
   ipcMain.handle(IPC.print, (_e, bytes: Uint8Array) => sendToPrinter(getSettings(db).printer, bytes))
   ipcMain.handle(IPC.listProducts, () => listProducts(db))
+  ipcMain.handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))
   if (!app.isPackaged) registerDevScanner()
 }
 

@@ -11,7 +11,7 @@ export function CartTable({ lines, onChangeQty }: Props) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center text-slate-400">
         <p className="text-2xl font-medium">Scan an item to start the bill</p>
-        <p className="mt-2 text-sm">Sample barcodes: 2000000000015 … 2000000000084</p>
+        <p className="mt-2 text-sm">Or type a name, Tamil name, or the last digits of a barcode</p>
       </div>
     )
   }

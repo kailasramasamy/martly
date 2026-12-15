@@ -2,7 +2,7 @@ import { ean13 } from "@martly/shared/barcodes"
 import type { Product } from "../shared/types"
 import type { Db } from "./db"
 
-interface ProductRow {
+export interface ProductRow {
   id: string
   barcode: string
   name: string
@@ -12,7 +12,7 @@ interface ProductRow {
   price_paise: number
 }
 
-const toProduct = (r: ProductRow): Product => ({
+export const toProduct = (r: ProductRow): Product => ({
   id: r.id,
   barcode: r.barcode,
   name: r.name,

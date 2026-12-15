@@ -9,6 +9,7 @@ const api: PosApi = {
   saveSettings: (settings) => ipcRenderer.invoke(IPC.saveSettings, settings),
   print: (bytes) => ipcRenderer.invoke(IPC.print, bytes),
   listProducts: () => ipcRenderer.invoke(IPC.listProducts),
+  searchProducts: (query) => ipcRenderer.invoke(IPC.searchProducts, query),
   devScan: (barcode, gapMs) => ipcRenderer.invoke(IPC.devScan, barcode, gapMs),
 }
 

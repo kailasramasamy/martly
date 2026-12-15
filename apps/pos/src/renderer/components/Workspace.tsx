@@ -18,7 +18,7 @@ export function Workspace({ billing, printer, scanRef, onPay }: Props) {
   return (
     <main className="flex min-h-0 flex-1 gap-4 p-4">
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-white shadow-sm">
-        <ScanInput ref={scanRef} onSubmit={billing.scan} />
+        <ScanInput ref={scanRef} onBarcode={billing.scan} onPick={billing.add} />
         <CartTable lines={billing.lines} onChangeQty={billing.changeQty} />
       </section>
       <aside className="flex w-[420px] flex-col gap-4 overflow-y-auto">

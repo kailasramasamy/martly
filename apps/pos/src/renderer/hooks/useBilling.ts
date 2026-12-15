@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { addToCart, billTotals } from "../../shared/billing"
 import { buildReceipt } from "../../shared/receipt"
-import type { CartLine, PosSettings } from "../../shared/types"
+import type { CartLine, PosSettings, Product } from "../../shared/types"
 import { ipcErrorMessage } from "../../shared/errors"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
@@ -17,15 +17,17 @@ export function useBilling(settings: PosSettings | null) {
   const [receipt, setReceipt] = useState<Uint8Array | null>(null)
   const totals = useMemo(() => billTotals(lines), [lines])
 
-  const scan = useCallback(async (barcode: string) => {
-    const product = await pos.findByBarcode(barcode.trim())
-    if (!product) {
-      setNotice({ tone: "error", text: `No product with barcode ${barcode}` })
-      return
-    }
+  const add = useCallback((product: Product) => {
     setNotice(null)
     setLines((current) => addToCart(current, product))
   }, [])
+
+  const scan = useCallback(async (barcode: string) => {
+    const code = barcode.trim()
+    const product = await pos.findByBarcode(code)
+    if (product) add(product)
+    else setNotice({ tone: "error", text: `Nothing found for "${code}"` })
+  }, [add])
 
   const changeQty = useCallback((productId: string, delta: number) => {
     setLines((current) =>
@@ -59,5 +61,5 @@ export function useBilling(settings: PosSettings | null) {
     [lines, settings, print],
   )
 
-  return { lines, totals, notice, receipt, scan, changeQty, checkout, print, setReceipt, clear: () => setLines([]) }
+  return { lines, totals, notice, receipt, scan, add, changeQty, checkout, print, setReceipt, clear: () => setLines([]) }
 }

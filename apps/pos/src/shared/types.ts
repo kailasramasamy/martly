@@ -77,6 +77,7 @@ export interface PosApi {
   saveSettings(settings: PosSettings): Promise<void>
   print(bytes: Uint8Array): Promise<void>
   listProducts(): Promise<Product[]>
+  searchProducts(query: string): Promise<Product[]>
   /** Development only: simulate a keyboard-wedge barcode scan */
   devScan(barcode: string, gapMs: number): Promise<void>
 }
