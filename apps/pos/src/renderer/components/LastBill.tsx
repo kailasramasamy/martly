@@ -1,0 +1,46 @@
+import { formatRupees } from "../../shared/billing"
+import type { PrinterConfig } from "../../shared/types"
+import type { LastSale } from "../hooks/useBilling"
+import { ReceiptPreview } from "./ReceiptPreview"
+
+interface Props {
+  sale: LastSale | null
+  receipt: Uint8Array
+  printer: PrinterConfig
+  onReprint: (bytes: Uint8Array) => Promise<void>
+}
+
+/**
+ * Shown only while the cart is empty, between sales: the bill just saved and the change to hand back.
+ * The receipt image appears only with the preview printer, which stands in for a real one.
+ */
+export function LastBill({ sale, receipt, printer, onReprint }: Props) {
+  return (
+    <>
+      {sale && (
+        <div className="space-y-1.5 rounded-2xl bg-white p-5 shadow-sm">
+          <div className="text-sm text-slate-500">Last bill · {sale.invoiceNo}</div>
+          <Row label="Total" paise={sale.payablePaise} />
+          <Row label="Cash" paise={sale.tenderedPaise} />
+          <div className="flex items-baseline justify-between rounded-xl bg-emerald-50 px-3 py-2 text-lg">
+            <span>Change</span>
+            <span className="text-2xl font-bold tabular-nums">₹{formatRupees(sale.tenderedPaise - sale.payablePaise)}</span>
+          </div>
+        </div>
+      )}
+      <button onClick={() => void onReprint(receipt)} className="rounded-xl border border-slate-300 bg-white py-2 font-medium hover:bg-slate-50">
+        {sale ? "Reprint last bill (F10)" : "Print again (F10)"}
+      </button>
+      {printer.transport === "preview" && <ReceiptPreview bytes={receipt} printer={printer} />}
+    </>
+  )
+}
+
+function Row({ label, paise }: { label: string; paise: number }) {
+  return (
+    <div className="flex justify-between text-slate-600">
+      <span>{label}</span>
+      <span className="tabular-nums">₹{formatRupees(paise)}</span>
+    </div>
+  )
+}

@@ -4,8 +4,8 @@ import type { useBilling } from "../hooks/useBilling"
 import { useScanBox } from "../hooks/useScanBox"
 import type { Dialog } from "../lib/dialog"
 import { CartTable } from "./CartTable"
+import { LastBill } from "./LastBill"
 import { LastScanned } from "./LastScanned"
-import { ReceiptPreview } from "./ReceiptPreview"
 import { ScanInput } from "./ScanInput"
 import { TotalsPanel } from "./TotalsPanel"
 
@@ -31,19 +31,11 @@ export function Workspace({ billing, printer, scanRef, setDialog }: Props) {
       </section>
       <aside className="flex w-[420px] flex-col gap-4 overflow-y-auto">
         <TotalsPanel totals={billing.totals} onPay={() => setDialog({ kind: "pay" })} onClear={() => setDialog({ kind: "clear" })} />
-        {billing.receipt && <LastReceipt bytes={billing.receipt} printer={printer} onReprint={billing.print} />}
+        {/* the previous bill goes away as soon as the next one starts, so it can't be mistaken for it */}
+        {billing.receipt && billing.lines.length === 0 && (
+          <LastBill sale={billing.lastSale} receipt={billing.receipt} printer={printer} onReprint={billing.print} />
+        )}
       </aside>
     </main>
-  )
-}
-
-function LastReceipt({ bytes, printer, onReprint }: { bytes: Uint8Array; printer: PrinterConfig; onReprint: (b: Uint8Array) => Promise<void> }) {
-  return (
-    <>
-      <button onClick={() => void onReprint(bytes)} className="rounded-xl border border-slate-300 bg-white py-2 font-medium hover:bg-slate-50">
-        Reprint last bill (F10)
-      </button>
-      <ReceiptPreview bytes={bytes} printer={printer} />
-    </>
   )
 }

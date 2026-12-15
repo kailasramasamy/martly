@@ -7,6 +7,13 @@ import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
 
+/** What the cashier needs right after a sale: which bill, and the change to hand back */
+export interface LastSale {
+  invoiceNo: string
+  payablePaise: number
+  tenderedPaise: number
+}
+
 export interface Notice {
   tone: "info" | "error"
   text: string
@@ -17,6 +24,7 @@ export function useBilling(settings: PosSettings | null) {
   const { lines, clear, add: addLine } = cart
   const [notice, setNotice] = useState<Notice | null>(null)
   const [receipt, setReceipt] = useState<Uint8Array | null>(null)
+  const [lastSale, setLastSale] = useState<LastSale | null>(null)
   const totals = useMemo(() => billTotals(lines), [lines])
   const print = usePrint(setNotice)
 
@@ -41,6 +49,7 @@ export function useBilling(settings: PosSettings | null) {
       const data = { invoiceNo: sale.invoiceNo, createdAt: new Date(sale.createdAt), lines, totals: sale.totals, tenderedPaise }
       const bytes = buildReceipt(data, settings.store, settings.printer, rasterizeText)
       setReceipt(bytes)
+      setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, tenderedPaise })
       clear()
       setNotice({ tone: "info", text: `Bill ${sale.invoiceNo} saved` })
       await print(bytes)
@@ -48,7 +57,13 @@ export function useBilling(settings: PosSettings | null) {
     [lines, settings, print, clear],
   )
 
-  return { ...cart, add, totals, notice, receipt, scan, checkout, print, setReceipt }
+  /** A printout that isn't a sale (the settings test page) */
+  const showPrintout = useCallback((bytes: Uint8Array) => {
+    setReceipt(bytes)
+    setLastSale(null)
+  }, [])
+
+  return { ...cart, add, totals, notice, receipt, lastSale, scan, checkout, print, showPrintout }
 }
 
 /** Prints, turning a printer fault into a notice: the bill is already saved by then. */
