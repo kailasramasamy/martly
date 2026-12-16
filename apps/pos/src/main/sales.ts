@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { billTotals, financialYearCode, invoiceNumber, lineTotals } from "../shared/billing"
 import { settle, settlementProblem, type Payment } from "../shared/payments"
 import { isCounterCode } from "../shared/settings"
+import type { Stamp } from "../shared/staff"
 import type { CartLine, SaleInput, SavedSale } from "../shared/types"
 import type { Db } from "./db"
 import { discardCurrentBill } from "./openBills"
@@ -38,7 +39,7 @@ export function nextInSeries(db: Db, series: string): number {
 }
 
 /** Saves the bill, its lines and a sync event in one transaction, before anything is printed. */
-export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSale {
+export function saveSale(db: Db, input: SaleInput, counterCode: string, by?: Stamp): SavedSale {
   if (!isCounterCode(counterCode)) throw new InvalidSaleError("This counter has no code yet: set it in Settings (F11)")
   const lines = resolveLines(db, input)
   const totals = billTotals(lines)
@@ -53,13 +54,13 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
     const invoiceNo = invoiceNumber(counterCode, now, nextInSeries(db, `${counterCode}/${financialYearCode(now)}`))
     db.prepare(
       `INSERT INTO sales (id, invoice_no, created_at, gross_paise, taxable_paise, cgst_paise, sgst_paise,
-         round_off_paise, payable_paise, tendered_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         round_off_paise, payable_paise, tendered_paise, staff_id, shift_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, invoiceNo, createdAt, totals.grossPaise, totals.taxablePaise, totals.cgstPaise,
-      totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, tenderedPaise)
+      totals.sgstPaise, totals.roundOffPaise, totals.payablePaise, tenderedPaise, by?.staffId ?? null, by?.shiftId ?? null)
     insertLines(db, id, lines)
     insertPayments(db, id, input.payments)
     discardCurrentBill(db)
-    const payload = { id, invoiceNo, createdAt, totals, lines: lines.map((l) => ({ ...soldLine(l), listingId: listingOf(db, l.product.id) })), payments: input.payments }
+    const payload = { id, invoiceNo, createdAt, totals, lines: lines.map((l) => ({ ...soldLine(l), listingId: listingOf(db, l.product.id) })), payments: input.payments, ...by }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)
     return { id, invoiceNo, createdAt, totals }

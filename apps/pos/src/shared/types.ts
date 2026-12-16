@@ -1,3 +1,5 @@
+import type { CashCount, CashMovement, CountResult, MovementInput, Session, ShiftReport } from "./cash"
+import type { Staff, StaffChange, StaffInput } from "./staff"
 import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
 import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
@@ -88,6 +90,8 @@ export interface BillSummary {
   methods: PaymentMethod[]
   /** False until its receipt has gone to the printer once; every later copy is a duplicate */
   printed: boolean
+  /** Null on bills from before there were logins */
+  cashier: string | null
   cancelled: boolean
   /** Given back on credit notes so far */
   returnedPaise: number
@@ -130,6 +134,8 @@ export interface StoreInfo {
   upiId: string
   /** Days after which a return is the manager's decision */
   returnDays: number
+  /** Rupees short or extra at the end of a shift that need no manager */
+  cashLimit: number
 }
 
 export interface PosSettings {
@@ -165,9 +171,29 @@ export interface PosApi {
   pendingMoney(): Promise<PendingMoney | null>
   /** A return or a cancelled bill, refunded in cash; needs the manager PIN */
   refund(input: RefundInput, pin: string): Promise<Refund>
-  hasPin(): Promise<boolean>
-  /** The current PIN is needed only to change it */
-  setPin(next: string, current: string): Promise<void>
+  session(): Promise<Session>
+  /** The very first person, when nobody has been added yet; logs them in */
+  addFirstManager(name: string, pin: string, oldPin: string): Promise<void>
+  logIn(staffId: string, pin: string): Promise<void>
+  logOut(): Promise<void>
+  /** The cashiers list, for managers only */
+  listStaff(): Promise<Staff[]>
+  addStaff(input: StaffInput, managerPin: string): Promise<Staff>
+  changeStaff(id: string, change: StaffChange, managerPin: string): Promise<void>
+  startShift(openingPaise: number): Promise<void>
+  /** The manager's PIN is needed once the cash has been counted */
+  moveCash(input: MovementInput, pin: string): Promise<CashMovement>
+  /** Enters a count; only then is the expected cash known */
+  countShift(count: CashCount): Promise<CountResult>
+  /** Closes the shift with its last count; the PIN is needed when the difference is over the limit */
+  closeShift(pin: string): Promise<ShiftReport>
+  /** Cash put in and taken out on the open shift */
+  cashMovements(): Promise<CashMovement[]>
+  cashMovement(id: string): Promise<CashMovement>
+  /** A closed shift */
+  shiftReport(id: string): Promise<ShiftReport>
+  /** Summaries that never printed, or else the latest one */
+  shiftsToPrint(): Promise<ShiftReport[]>
   /** Numbers of recent bills and refunds whose paper never printed */
   unprintedBills(): Promise<string[]>
   /** The item explorer (F5) */

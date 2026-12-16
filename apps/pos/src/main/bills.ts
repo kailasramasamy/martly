@@ -20,11 +20,13 @@ interface SaleRow {
   printed_at: string | null
   item_count: number
   methods: string | null
+  cashier: string | null
   cancelled: number
   returned_paise: number
 }
 
 const SELECT_SALES = `SELECT s.*,
+  (SELECT name FROM staff WHERE id = s.staff_id) AS cashier,
   (SELECT COALESCE(SUM(qty), 0) FROM sale_lines WHERE sale_id = s.id) AS item_count,
   (SELECT group_concat(method) FROM (SELECT DISTINCT method FROM sale_payments WHERE sale_id = s.id ORDER BY part_no)) AS methods,
   EXISTS (SELECT 1 FROM refunds WHERE sale_id = s.id AND kind = 'cancel') AS cancelled,
@@ -40,6 +42,7 @@ const toSummary = (r: SaleRow): BillSummary => ({
   itemCount: r.item_count,
   methods: (r.methods?.split(",") ?? []) as PaymentMethod[],
   printed: r.printed_at !== null,
+  cashier: r.cashier,
   cancelled: r.cancelled === 1,
   returnedPaise: r.returned_paise,
 })
@@ -135,17 +138,24 @@ interface RefundRow {
   undo_reason: string
   undo_method: PaymentMethod
   undo_printed_at: string | null
+  by: string | null
+  approved_by_name: string | null
+  undo_by: string | null
+  undo_approved_by: string | null
 }
 
 /** Returns and the cancellation of a bill in the order they were saved: the clock may have been set back in between. */
 function refundsOf(db: Db, saleId: string): Refund[] {
   const rows = db.prepare(
-    `SELECT r.*, u.id AS undo_id, u.created_at AS undo_at, u.reason AS undo_reason, u.method AS undo_method, u.printed_at AS undo_printed_at
+    `SELECT r.*, u.id AS undo_id, u.created_at AS undo_at, u.reason AS undo_reason, u.method AS undo_method, u.printed_at AS undo_printed_at,
+       (SELECT name FROM staff WHERE id = r.staff_id) AS by, (SELECT name FROM staff WHERE id = r.approved_by) AS approved_by_name,
+       (SELECT name FROM staff WHERE id = u.staff_id) AS undo_by, (SELECT name FROM staff WHERE id = u.approved_by) AS undo_approved_by
      FROM refunds r LEFT JOIN refund_undos u ON u.refund_id = r.id WHERE r.sale_id = ? ORDER BY r.rowid`,
   ).all(saleId) as RefundRow[]
   const lines = db.prepare("SELECT line_no AS lineNo, qty FROM refund_lines WHERE refund_id = ? ORDER BY line_no")
   return rows.map((r) => ({
     id: r.id, kind: r.kind, number: r.number, createdAt: r.created_at, reason: r.reason, method: r.method, printed: r.printed_at !== null,
+    by: r.by, approvedBy: r.approved_by_name,
     totals: {
       itemCount: r.item_count, grossPaise: r.gross_paise, taxablePaise: r.taxable_paise, cgstPaise: r.cgst_paise,
       sgstPaise: r.sgst_paise, roundOffPaise: r.round_off_paise, payablePaise: r.refund_paise,
@@ -153,17 +163,17 @@ function refundsOf(db: Db, saleId: string): Refund[] {
     lines: lines.all(r.id) as RefundLine[],
     undo: r.undo_id === null
       ? null
-      : { id: r.undo_id, createdAt: r.undo_at, reason: r.undo_reason, method: r.undo_method, printed: r.undo_printed_at !== null },
+      : { id: r.undo_id, createdAt: r.undo_at, reason: r.undo_reason, method: r.undo_method, printed: r.undo_printed_at !== null, by: r.undo_by, approvedBy: r.undo_approved_by },
   }))
 }
 
 /** Keeps the time of the first print of a bill or refund slip: every later copy is a duplicate. */
 export function markPrinted(db: Db, id: string): void {
   const now = new Date().toISOString()
-  for (const table of ["sales", "refunds", "refund_undos"]) db.prepare(`UPDATE ${table} SET printed_at = ? WHERE id = ? AND printed_at IS NULL`).run(now, id)
+  for (const table of ["sales", "refunds", "refund_undos", "shifts", "cash_movements"]) db.prepare(`UPDATE ${table} SET printed_at = ? WHERE id = ? AND printed_at IS NULL`).run(now, id)
 }
 
-/** Numbers of recent bills and refunds that never printed, e.g. because the POS was closed while the printer was off. */
+/** Recent bills, refunds and shift summaries that never printed, e.g. because the POS was closed while the printer was off. */
 export function unprintedBills(db: Db): string[] {
   const since = new Date(Date.now() - REMIND_DAYS * 86_400_000).toISOString()
   const rows = db
@@ -176,8 +186,11 @@ export function unprintedBills(db: Db): string[] {
        UNION ALL
        SELECT 'cancelled credit note ' || r.number, u.created_at FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
          WHERE u.printed_at IS NULL AND u.created_at >= ?
+       UNION ALL
+       SELECT st.name || '''s shift summary (F6)', sh.closed_at FROM shifts sh JOIN staff st ON st.id = sh.staff_id
+         WHERE sh.printed_at IS NULL AND sh.closed_at >= ?
        ORDER BY created_at`,
     )
-    .all(since, since, since) as { name: string }[]
+    .all(since, since, since, since) as { name: string }[]
   return rows.map((r) => r.name)
 }

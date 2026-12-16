@@ -29,13 +29,13 @@ export function RefundList({ bill, onPrint, onUndo }: Props) {
 }
 
 function RefundText({ refund }: { refund: Refund }) {
-  const { createdAt, reason, method, printed } = refund.undo ?? refund
+  const { createdAt, reason, method, printed, by, approvedBy } = refund.undo ?? refund
   const title = !refund.number ? "Bill cancelled" : refund.undo ? `Return undone · ${refund.number} cancelled` : `Returned · ${refund.number}`
   return (
     <div className="min-w-0 flex-1">
       <div className="font-semibold">{title}</div>
       <div className="text-sm">
-        {new Date(createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {reason} · {METHOD_LABEL[method]}
+        {new Date(createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {reason} · {METHOD_LABEL[method]}{by && ` · ${by}`}{approvedBy && `, approved by ${approvedBy}`}
         {!printed && <b> · Not printed</b>}
       </div>
     </div>

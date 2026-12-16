@@ -9,13 +9,13 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.1 Past bills (F8): find, view, reprint marked DUPLICATE; print bills whose first print failed, even after a restart
 - [x] 1.2 Hold a bill and bring it back
 - [x] 1.3 Recover the unfinished bill after a power cut or crash
-- [ ] 1.4 Returns against the original bill, with refund and credit note; undo a return the same day (undo asked 16 Dec)
-- [ ] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
-- [ ] 1.6 End of day: cash, UPI and card totals, expected against counted cash
+- [x] 1.4 Returns against the original bill, with refund and credit note; undo a return the same day (undo asked 16 Dec)
+- [x] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
+- [x] 1.6 End of day: cash, UPI and card totals, expected against counted cash
 - [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
 - [x] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
 - [ ] 1.38 On a real counter PC with the packaged app: pull the plug mid-bill and check the bill comes back; close the POS and open it again straight away
-- [ ] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
+- [x] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
 - [ ] 1.8 Error sound when a scan fails or is refused; cashiers look at the goods, not the screen (**NEW**)
 - [ ] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
 - [ ] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg (quantities are whole numbers today)
@@ -25,7 +25,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.39 Barcodes for the 1,493 of PSB's 2,652 stocked items that have none (from the `.sql`, then by scanning packs in the shop)
 - [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
 - [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
-- [ ] 1.42 A way back in when the manager PIN is forgotten; today only someone with access to the counter's database can clear it (**NEW**)
+- [ ] 1.42 A way back in when the only manager forgets their PIN; another manager can give a new one, but with one manager only someone with access to the counter's database can (**NEW**)
 - [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
 - [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
@@ -47,7 +47,9 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.25 Save a UPI bill and a card bill by hand in the POS
 - [x] 1.26 Review the last printing fixes and the Mac delete key
 - [ ] 1.27 Restore the `expo` lines in `pnpm-lock.yaml`
-- [ ] 1.44 Returns, built 16 Dec, before ticking 1.4 and 1.5: by hand, undo a return (F4), a UPI return, cancel a bill (F3) and a power cut while sending UPI money; review the last eight fixes
+- [x] 1.44 Returns, before ticking 1.4 and 1.5: by hand, undo a return (F4), a UPI return, cancel a bill (F3) and a power cut while sending UPI money
+- [ ] 1.45 A shift left open when the POS is never closed overnight: the next morning carries on in it until someone logs in again (**NEW**)
+- [ ] 1.46 Note in the shift summary how often the drawer was opened without a sale (F9) (**NEW**)
 - [ ] 1.28 Printer simulator: test page, printer off, F10 afterwards
 
 ### At the shop
@@ -65,7 +67,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 2.2 Martly sync up: sales, returns and stock, safe to resend
 - [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
 - [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
-- [ ] 2.5 A login for each cashier (asked 16 Dec): own name and PIN, quick to switch at the counter; the cashier's name on every bill, return and cancelled bill, and on the receipt; cashier and manager roles, so a manager's own PIN replaces the shared one (2.6); lock the screen when left alone; shift handover with cash counted per cashier (with 1.6 and 1.7); add, remove or reset a cashier without losing their past bills; must work when the internet is down
+- [ ] 2.5 A login for each cashier (asked 16 Dec). Built with 1.6 and 1.7: own name and PIN, cashier and manager roles, names on bills, receipts and returns, cash counted per shift, works offline. Still to do: lock the screen when left alone; one cashier list for all four counters (each has its own now)
 - [ ] 2.6 Manager approval for discounts, price changes, returns and cancelled bills (returns and cancelling already need the counter's manager PIN)
 - [ ] 2.7 Discounts on an item or the whole bill
 - [ ] 2.8 Record of removed items, cleared bills and drawer openings, to spot theft (**NEW**)

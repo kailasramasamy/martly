@@ -47,6 +47,8 @@ export interface RefundUndo {
   reason: string
   method: PaymentMethod
   printed: boolean
+  by: string | null
+  approvedBy: string | null
 }
 
 export interface Refund {
@@ -61,6 +63,9 @@ export interface Refund {
   totals: BillTotals
   lines: RefundLine[]
   printed: boolean
+  /** Who made it, and the manager who approved; null on those from before there were logins */
+  by: string | null
+  approvedBy: string | null
   /** Set when this return was a mistake: it no longer counts */
   undo: RefundUndo | null
 }

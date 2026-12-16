@@ -15,11 +15,13 @@ interface Options {
   onPay: () => void
   onHold: () => void
   onHeld: () => void
+  onSwitch: () => void
+  onSettings: () => void
   scanRef: RefObject<HTMLInputElement | null>
 }
 
 /** Every keyboard path on the billing screen: scanner, F-keys and cart keys. */
-export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHeld, scanRef }: Options): void {
+export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHeld, onSwitch, onSettings, scanRef }: Options): void {
   const idle = dialog.kind === "none"
   useScanner(billing.scan, idle)
   // the item explorer looks scans up itself, and Past bills uses them for returned items
@@ -31,10 +33,12 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
     F3: () => idle && billing.lines.length > 0 && onHold(),
     F4: () => idle && onHeld(),
     F5: () => idle && setDialog({ kind: "items" }),
+    F6: () => idle && setDialog({ kind: "cash" }),
+    F7: () => idle && onSwitch(),
     F8: () => idle && setDialog({ kind: "bills" }),
     F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
     F10: () => idle && billing.reprint(),
-    F11: () => idle && setDialog({ kind: "settings" }),
+    F11: () => idle && onSettings(),
     F12: () => idle && billing.totals.itemCount > 0 && onPay(),
   })
   useCartKeys(scanRef, {

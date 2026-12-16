@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { ipcErrorMessage } from "../../../shared/errors"
 import { METHOD_LABEL } from "../../../shared/payments"
 import type { PendingMoney } from "../../../shared/refunds"
+import { useLoneKeys } from "../../hooks/useLoneKeys"
 import { RefundFrame } from "./RefundFrame"
-
-const ALONE_MS = 100
 
 /**
  * At the start, when the POS stopped while money was being sent. It must be answered, and only with Y or N:
@@ -23,17 +22,7 @@ export function PendingDialog({ pending, onAnswer }: { pending: PendingMoney; on
     busy.current = true
     onAnswer(moved).catch((err: unknown) => setError(ipcErrorMessage(err))).finally(() => { busy.current = false })
   }
-  // a scan is a burst of keys and may have a Y or N in it: only a key pressed on its own counts
-  const keys = useRef({ last: -Infinity, timer: 0 })
-  const onKeyDown = (e: KeyboardEvent) => {
-    const alone = e.timeStamp - keys.current.last > ALONE_MS
-    keys.current.last = e.timeStamp
-    window.clearTimeout(keys.current.timer)
-    const key = e.key.toLowerCase()
-    if (key !== "y" && key !== "n") return
-    e.preventDefault()
-    if (alone && !e.repeat) keys.current.timer = window.setTimeout(() => answer(key === "y"), ALONE_MS)
-  }
+  const onKeyDown = useLoneKeys({ y: () => answer(true), n: () => answer(false) })
   const by = METHOD_LABEL[request.input.method]
   const question = request.action === "undo" ? `Did the customer give back this money (${by})?` : `Was this money sent to the customer (${by})?`
   const button = "flex-1 rounded-xl py-3 text-lg font-bold"

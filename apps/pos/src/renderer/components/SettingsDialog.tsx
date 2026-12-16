@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { isUpiId } from "../../shared/payments"
 import { settingsProblem } from "../../shared/settings"
-import { PinSettings } from "./PinSettings"
+import { StaffDialog } from "./staff/StaffDialog"
 import type { PosSettings, PrinterConfig, PrinterTransport, StoreInfo } from "../../shared/types"
 
 interface Props {
@@ -39,17 +39,26 @@ const num = (value: number, onChange: (v: number) => void) => (
 export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props) {
   const [settings, setSettings] = useState(initial)
   const { printer, store } = settings
-  const [pinUnsaved, setPinUnsaved] = useState(false)
-  const problem = settingsProblem(settings) ?? (pinUnsaved ? "The PIN isn't saved yet: press its own button, or empty the box" : null)
+  const [showStaff, setShowStaff] = useState(false)
+  const problem = settingsProblem(settings)
   const setPrinter = (patch: Partial<PrinterConfig>) => setSettings((s) => ({ ...s, printer: { ...s.printer, ...patch } }))
   const setStore = (patch: Partial<StoreInfo>) => setSettings((s) => ({ ...s, store: { ...s.store, ...patch } }))
 
+  if (showStaff) return <StaffDialog onClose={() => setShowStaff(false)} />
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onKeyDown={(e) => {
+        if (e.key === "F2") setShowStaff(true)
+        else if (e.key === "Escape") onClose()
+        else return
+        e.preventDefault()
+      }}>
       <div className="max-h-[94vh] w-[600px] space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="text-xl font-semibold">Counter settings</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold">Counter settings</h2>
+          <button onClick={() => setShowStaff(true)} className="rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Cashiers and managers (F2)</button>
+        </div>
         <Field label="Printer connection">
-          <select className={inputClass} value={printer.transport} onChange={(e) => setPrinter({ transport: e.target.value as PrinterTransport })}>
+          <select autoFocus className={inputClass} value={printer.transport} onChange={(e) => setPrinter({ transport: e.target.value as PrinterTransport })}>
             {TRANSPORTS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </Field>
@@ -60,25 +69,33 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
           {printer.transport === "cups" && <Field label="Queue name">{text(printer.cupsQueue, (cupsQueue) => setPrinter({ cupsQueue }))}</Field>}
           <Field label="Paper width (dots)">{num(printer.paperDots, (paperDots) => setPrinter({ paperDots }))}</Field>
           <Field label="Characters per line">{num(printer.charsPerLine, (charsPerLine) => setPrinter({ charsPerLine }))}</Field>
-          <Field label="Store name">{text(store.name, (name) => setStore({ name }))}</Field>
-          <Field label="Store name (Tamil)">{text(store.nameTa, (nameTa) => setStore({ nameTa }))}</Field>
-          <Field label="GSTIN">{text(store.gstin, (gstin) => setStore({ gstin }))}</Field>
-          <Field label="Counter code (different on every counter)">{text(store.counterCode, (counterCode) => setStore({ counterCode: counterCode.trim().toUpperCase() }))}</Field>
-          <Field label="UPI ID for the payment QR (e.g. psbstores@okaxis)">
-            {text(store.upiId, (upiId) => setStore({ upiId: upiId.trim() }))}
-            {store.upiId && !isUpiId(store.upiId) && <span className="text-xs text-red-600">Doesn't look like a UPI ID (name@bank)</span>}
-          </Field>
-          <Field label="Days for returns (after that, the manager decides)">{num(store.returnDays, (returnDays) => setStore({ returnDays }))}</Field>
+          <StoreFields store={store} setStore={setStore} />
         </div>
-        <PinSettings onUnsaved={setPinUnsaved} />
         {problem && <p className="text-sm text-red-600">{problem}</p>}
         <div className="flex gap-3 pt-2">
           <button disabled={!!problem} onClick={() => void onTestPrint(settings)} className="disabled:text-slate-300 rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Test print</button>
           <span className="flex-1" />
-          <button onClick={onClose} className="rounded-xl px-4 py-2 text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button onClick={onClose} className="rounded-xl px-4 py-2 text-slate-600 hover:bg-slate-50">Cancel (Esc)</button>
           <button disabled={!!problem} onClick={() => void onSave(settings)} className="disabled:bg-slate-300 rounded-xl bg-brand px-5 py-2 font-semibold text-white hover:bg-brand-dark">Save</button>
         </div>
       </div>
     </div>
+  )
+}
+
+function StoreFields({ store, setStore }: { store: StoreInfo; setStore: (patch: Partial<StoreInfo>) => void }) {
+  return (
+    <>
+      <Field label="Store name">{text(store.name, (name) => setStore({ name }))}</Field>
+      <Field label="Store name (Tamil)">{text(store.nameTa, (nameTa) => setStore({ nameTa }))}</Field>
+      <Field label="GSTIN">{text(store.gstin, (gstin) => setStore({ gstin }))}</Field>
+      <Field label="Counter code (different on every counter)">{text(store.counterCode, (counterCode) => setStore({ counterCode: counterCode.trim().toUpperCase() }))}</Field>
+      <Field label="UPI ID for the payment QR (e.g. psbstores@okaxis)">
+        {text(store.upiId, (upiId) => setStore({ upiId: upiId.trim() }))}
+        {store.upiId && !isUpiId(store.upiId) && <span className="text-xs text-red-600">Doesn't look like a UPI ID (name@bank)</span>}
+      </Field>
+      <Field label="Days for returns (after that, the manager decides)">{num(store.returnDays, (returnDays) => setStore({ returnDays }))}</Field>
+      <Field label="Cash short or extra without a manager (₹)">{num(store.cashLimit, (cashLimit) => setStore({ cashLimit }))}</Field>
+    </>
   )
 }

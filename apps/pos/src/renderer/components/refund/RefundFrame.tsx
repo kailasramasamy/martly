@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { formatRupees } from "../../../shared/billing"
+import { useConfirmKeys } from "../../hooks/useConfirmKeys"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { keepFocus } from "../../lib/focus"
 
@@ -21,14 +22,9 @@ export function RefundFrame({ title, wide = false, children }: { title: string; 
 export function MoneyDone({ label, paise, onClose }: { label: string; paise: number; onClose: () => void }) {
   const [scanned, setScanned] = useState(false)
   useScanGuard(true, () => setScanned(true))
+  const onKeyDown = useConfirmKeys(onClose)
   return (
-    <div className="space-y-6 p-8" onKeyDown={(e) => {
-        // the Enter that confirmed the refund may still be held down
-        if (e.key === "Enter" && e.repeat) e.preventDefault()
-        if (e.key !== "Escape") return
-        e.preventDefault()
-        onClose()
-      }}>
+    <div className="space-y-6 p-8" onKeyDown={onKeyDown}>
       <div className="rounded-xl bg-emerald-50 p-6 text-center">
         <div className="text-lg text-emerald-900">{label}</div>
         <div className="text-5xl font-bold tabular-nums text-emerald-900">₹{formatRupees(paise)}</div>

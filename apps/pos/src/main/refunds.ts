@@ -1,11 +1,17 @@
 import { randomUUID } from "node:crypto"
 import { creditNoteNumber, creditNoteSeries, REASONS, refundProblem, refundTotals, returnedQty, undoableReturn, type Refund, type RefundInput, type UndoInput } from "../shared/refunds"
 import { isCounterCode } from "../shared/settings"
+import type { Stamp } from "../shared/staff"
 import type { BillTotals, SavedBill } from "../shared/types"
 import { getBill } from "./bills"
 import type { Db } from "./db"
 import { listingOf } from "./products"
 import { InvalidSaleError, nextInSeries } from "./sales"
+
+/** Who made it, and the manager whose PIN allowed it */
+export interface Approved extends Stamp {
+  approvedBy: string
+}
 
 /** Units going back for each bill line, in the order of the bill. */
 function quantities(bill: SavedBill, input: RefundInput): number[] {
@@ -39,7 +45,7 @@ export function checkRefund(db: Db, input: RefundInput, counterCode: string, now
  * Saves a return (with its credit note number) or a cancelled bill, and a sync event, in one transaction.
  * approvedAt: when it was allowed, if the money had to be moved before it could be saved.
  */
-export function saveRefund(db: Db, input: RefundInput, counterCode: string, now = new Date(), approvedAt = now): Refund {
+export function saveRefund(db: Db, input: RefundInput, counterCode: string, now = new Date(), approvedAt = now, by?: Approved): Refund {
   return db.transaction(() => {
     const { bill, qty, totals } = checkRefund(db, input, counterCode, approvedAt)
     const series = creditNoteSeries(counterCode, now)
@@ -53,9 +59,11 @@ export function saveRefund(db: Db, input: RefundInput, counterCode: string, now 
       totals,
       lines: qty.map((q, i) => ({ lineNo: i + 1, qty: q })).filter((l) => l.qty > 0),
       printed: false,
+      by: staffName(db, by?.staffId),
+      approvedBy: staffName(db, by?.approvedBy),
       undo: null,
     }
-    insertRefund(db, bill, refund)
+    insertRefund(db, bill, refund, by)
     return refund
   })()
 }
@@ -70,31 +78,36 @@ export function checkUndo(db: Db, { saleId, refundId, reason }: UndoInput, now =
 }
 
 /** Undoes a return made by mistake: its items count as sold again and can be returned again. */
-export function undoReturn(db: Db, input: UndoInput, now = new Date(), approvedAt = now): Refund {
+export function undoReturn(db: Db, input: UndoInput, now = new Date(), approvedAt = now, by?: Approved): Refund {
   const { saleId, refundId, method, reason } = input
   return db.transaction(() => {
     const { refund } = checkUndo(db, input, approvedAt)
-    const undo = { id: randomUUID(), createdAt: now.toISOString(), reason, method, printed: false }
-    db.prepare("INSERT INTO refund_undos (id, refund_id, created_at, reason, method) VALUES (?, ?, ?, ?, ?)")
-      .run(undo.id, refundId, undo.createdAt, reason, method)
-    const payload = { id: undo.id, refundId, saleId, number: refund.number, createdAt: undo.createdAt, reason, method, amountPaise: refund.totals.payablePaise }
+    const undo = { id: randomUUID(), createdAt: now.toISOString(), reason, method, printed: false, by: staffName(db, by?.staffId), approvedBy: staffName(db, by?.approvedBy) }
+    db.prepare("INSERT INTO refund_undos (id, refund_id, created_at, reason, method, staff_id, shift_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(undo.id, refundId, undo.createdAt, reason, method, ...stampColumns(by))
+    const payload = { id: undo.id, refundId, saleId, number: refund.number, createdAt: undo.createdAt, reason, method, amountPaise: refund.totals.payablePaise, ...by }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, 'return.undone', ?, ?)")
       .run(randomUUID(), JSON.stringify(payload), undo.createdAt)
     return { ...refund, undo }
   })()
 }
 
-function insertRefund(db: Db, bill: SavedBill, refund: Refund): void {
+const staffName = (db: Db, id?: string): string | null =>
+  id === undefined ? null : (db.prepare("SELECT name FROM staff WHERE id = ?").pluck().get(id) as string)
+
+const stampColumns = (by?: Approved) => [by?.staffId ?? null, by?.shiftId ?? null, by?.approvedBy ?? null]
+
+function insertRefund(db: Db, bill: SavedBill, refund: Refund, by?: Approved): void {
   const { id, kind, number, createdAt, reason, method, totals: t, lines } = refund
   db.prepare(
     `INSERT INTO refunds (id, sale_id, kind, number, created_at, reason, method, item_count, gross_paise, taxable_paise,
-       cgst_paise, sgst_paise, round_off_paise, refund_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       cgst_paise, sgst_paise, round_off_paise, refund_paise, staff_id, shift_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, bill.id, kind, number, createdAt, reason, method, t.itemCount, t.grossPaise, t.taxablePaise,
-    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise)
+    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise, ...stampColumns(by))
   const insertLine = db.prepare("INSERT INTO refund_lines (refund_id, line_no, qty) VALUES (?, ?, ?)")
   lines.forEach((l) => insertLine.run(id, l.lineNo, l.qty))
   const payload = {
-    id, saleId: bill.id, invoiceNo: bill.invoiceNo, number, createdAt, reason, method, totals: t,
+    ...by, id, saleId: bill.id, invoiceNo: bill.invoiceNo, number, createdAt, reason, method, totals: t,
     lines: lines.map((l) => {
       const productId = bill.lines[l.lineNo - 1].product.id
       return { ...l, productId, listingId: listingOf(db, productId) }

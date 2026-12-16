@@ -9,7 +9,7 @@ export function buildRefundSlip(refund: Refund, bill: SavedBill, store: StoreInf
   return buildSlip({
     title: refund.kind === "return" ? "CREDIT NOTE" : "BILL CANCELLED",
     marks: [...(refund.undo ? ["CANCELLED"] : []), ...(refund.printed ? ["DUPLICATE"] : [])],
-    at: refund.createdAt, total: "REFUND", money: `Given back by ${METHOD_LABEL[refund.method]}`, reason: refund.reason,
+    at: refund.createdAt, total: "REFUND", money: `Given back by ${METHOD_LABEL[refund.method]}`, reason: refund.reason, by: refund.by, approvedBy: refund.approvedBy,
   }, refund, bill, { esc: new EscPosBuilder(), width: printer.charsPerLine, printer, rasterize }, store)
 }
 
@@ -17,7 +17,7 @@ export function buildRefundSlip(refund: Refund, bill: SavedBill, store: StoreInf
 export function buildUndoSlip(refund: Refund, undo: RefundUndo, bill: SavedBill, store: StoreInfo, printer: PrinterConfig, rasterize: Rasterize | null): Uint8Array {
   return buildSlip({
     title: "CREDIT NOTE CANCELLED", marks: undo.printed ? ["DUPLICATE"] : [],
-    at: undo.createdAt, total: "TAKEN BACK", money: `Taken back by ${METHOD_LABEL[undo.method]}`, reason: undo.reason,
+    at: undo.createdAt, total: "TAKEN BACK", money: `Taken back by ${METHOD_LABEL[undo.method]}`, reason: undo.reason, by: undo.by, approvedBy: undo.approvedBy,
   }, refund, bill, { esc: new EscPosBuilder(), width: printer.charsPerLine, printer, rasterize }, store)
 }
 
@@ -28,6 +28,8 @@ interface Wording {
   total: string
   money: string
   reason: string
+  by: string | null
+  approvedBy: string | null
 }
 
 function buildSlip(words: Wording, refund: Refund, bill: SavedBill, layout: Layout, store: StoreInfo): Uint8Array {
@@ -40,6 +42,8 @@ function buildSlip(words: Wording, refund: Refund, bill: SavedBill, layout: Layo
   items(layout, refund.lines.map((l) => ({ ...bill.lines[l.lineNo - 1], qty: l.qty })))
   totals(layout, refund.totals, words.total)
   esc.line(words.money).line(`Reason: ${words.reason}`)
+  if (words.by) esc.line(`Cashier: ${words.by}`)
+  if (words.approvedBy) esc.line(`Approved by: ${words.approvedBy}`)
   esc.feed(2).line("Customer's signature: ".padEnd(width, "_"))
   return esc.feed(3).cut().build()
 }

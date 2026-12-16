@@ -26,7 +26,7 @@ export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefu
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-baseline justify-between px-5 py-3">
         <h3 className="text-lg font-semibold">{bill.invoiceNo}</h3>
-        <span className="text-slate-500">{new Date(bill.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+        <span className="text-slate-500">{new Date(bill.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}{bill.cashier && ` · ${bill.cashier}`}</span>
       </div>
       <ItemsHeading count={bill.itemCount} active={panes.itemsActive} onClick={panes.toggle} />
       <div key={bill.id} ref={panes.itemsRef} className="min-h-0 flex-1 overflow-y-auto px-5">

@@ -1,3 +1,4 @@
+import type { Session } from "../../shared/cash"
 import type { PendingMoney } from "../../shared/refunds"
 import type { CartLine, Product } from "../../shared/types"
 
@@ -16,5 +17,28 @@ export type Dialog =
   | { kind: "clear" }
   | { kind: "remove"; line: CartLine }
   | { kind: "zoom"; product: Product }
+  | { kind: "login" }
+  | { kind: "opening" }
+  | { kind: "cash" }
+  | { kind: "close" }
 
 export const NO_DIALOG: Dialog = { kind: "none" }
+
+interface Waiting {
+  session: Session
+  pending: PendingMoney | null
+  /** Items changed on a bill that came back */
+  hasChanges: boolean
+  opened: Dialog
+}
+
+/** What must be dealt with first: who is here, money left halfway, then the drawer. Only then whatever was opened. */
+export function topDialog({ session, pending, hasChanges, opened }: Waiting): Dialog {
+  if (!session.staff) return { kind: "login" }
+  if (pending) return { kind: "pending", pending }
+  // a counter that isn't set up yet is set up before its first shift
+  if (opened.kind === "settings" || opened.kind === "close") return opened
+  if (session.mustClose) return { kind: "close" }
+  if (!session.shift) return { kind: "opening" }
+  return opened.kind === "none" && hasChanges ? { kind: "changes" } : opened
+}

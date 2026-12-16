@@ -5,21 +5,36 @@ import type { Db } from "./db"
 const isSample = (id: string) => id.startsWith("sample-")
 
 /**
- * Which row an item belongs to: the one that follows its listing, or the one its barcode has when that listing is
+ * Which row each item belongs to: the one that follows its listing, or the one its barcode has when that listing is
  * gone from the list (a sample product, or an item listed again under a new id). Bills refer to that row, so it keeps its id.
- * taken: rows already given to an item in this load.
+ * All items try one way before any tries the next, so the order of the list doesn't matter.
  */
-function targetId(db: Db, item: CatalogueItem, listed: Set<string>, taken: Set<string>): string {
-  const find = (column: "id" | "listing_id" | "barcode", value: string) =>
+function assignRows(db: Db, items: { id: string; barcode: string | null }[]): Map<string, string> {
+  const listed = new Set(items.map((i) => i.id))
+  const rows = new Map<string, string>()
+  const taken = new Set<string>()
+  const find = (column: "id" | "listing_id" | "barcode", value: string | null) =>
     db.prepare(`SELECT id, listing_id AS listing FROM products WHERE ${column} = ?`).get(value) as { id: string; listing: string | null } | undefined
   const isFree = (row: { id: string; listing: string | null }) => !taken.has(row.id) && (row.listing === null || !listed.has(row.listing))
-  const own = find("listing_id", item.id)
-  if (own) return own.id
-  const sameCode = item.barcode ? find("barcode", item.barcode) : undefined
-  if (sameCode && isFree(sameCode)) return sameCode.id
-  // an old listing that came back after its row moved on to a newer one
-  const sameId = find("id", item.id)
-  return (sameId && !isFree(sameId)) || taken.has(item.id) ? randomUUID() : item.id
+  const give = (itemId: string, rowId: string) => {
+    rows.set(itemId, rowId)
+    taken.add(rowId)
+  }
+  for (const { id } of items) {
+    const own = find("listing_id", id)
+    if (own) give(id, own.id)
+  }
+  for (const { id, barcode } of items) {
+    const sameCode = rows.has(id) ? undefined : find("barcode", barcode)
+    if (sameCode && isFree(sameCode)) give(id, sameCode.id)
+  }
+  for (const { id } of items) {
+    if (rows.has(id)) continue
+    // an old listing that came back after its row moved on to a newer one
+    const sameId = find("id", id)
+    give(id, (sameId && !isFree(sameId)) || taken.has(id) ? randomUUID() : id)
+  }
+  return rows
 }
 
 /**
@@ -37,19 +52,19 @@ export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
        gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, image_url = excluded.image_url, category = excluded.category,
        subcategory = excluded.subcategory, brand = excluded.brand, food = excluded.food, stocked = excluded.stocked, listing_id = excluded.listing_id`,
   )
-  const listed = new Set(items.map((i) => i.id))
   const seen = new Set<string>()
-  const taken = new Set<string>()
   const repeated: string[] = []
+  const coded = items.map((item) => {
+    const barcode = item.barcode && !seen.has(item.barcode) ? item.barcode : null
+    if (barcode) seen.add(barcode)
+    else if (item.barcode) repeated.push(item.barcode)
+    return { ...item, barcode }
+  })
   return db.transaction(() => {
-    const rows = items.map((item) => {
-      const barcode = item.barcode && !seen.has(item.barcode) ? item.barcode : null
-      if (barcode) seen.add(barcode)
-      else if (item.barcode) repeated.push(item.barcode)
-      const id = targetId(db, { ...item, barcode }, listed, taken)
-      taken.add(id)
+    const ids = assignRows(db, coded)
+    const rows = coded.map((item) => {
       const groups = { category: item.category ?? "Uncategorised", subcategory: item.subcategory ?? "Other" }
-      return { ...item, ...groups, listingId: item.id, barcode, hsn: item.hsn ?? "", stocked: item.stocked ? 1 : 0, id }
+      return { ...item, ...groups, listingId: item.id, hsn: item.hsn ?? "", stocked: item.stocked ? 1 : 0, id: ids.get(item.id) ?? item.id }
     })
     const [samples, real] = [rows.filter((r) => isSample(r.id)), rows.filter((r) => !isSample(r.id))]
     samples.forEach((row) => classify.run(row))

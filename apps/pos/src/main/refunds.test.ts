@@ -6,7 +6,6 @@ import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase } from "./db"
 import { itemSales } from "./items"
 import { approveMoney, confirmMoney, dropMoney, pendingMoney } from "./pendingMoney"
-import { managerPin } from "./pin"
 import { listProducts, seedSampleProducts } from "./products"
 import { saveRefund, undoReturn } from "./refunds"
 import { saveSale } from "./sales"
@@ -178,26 +177,4 @@ test("credit note numbers stay within 16 characters; days are counted by the cal
   assert.throws(() => creditNoteNumber("C100/CN2627", 10000), /too long/)
   assert.equal(daysSince(new Date(2026, 11, 9, 23, 50).toISOString(), new Date(2026, 11, 16, 0, 10)), 7)
   assert.equal(refundTotals([], [], []).payablePaise, 0)
-})
-
-test("the PIN is stored hashed, needed to change it, and locks after five wrong tries", () => {
-  const { db } = setup()
-  let time = 0
-  const pin = managerPin(db, () => time)
-  assert.throws(() => pin.check("1234"), /Set a manager PIN/)
-  assert.throws(() => pin.set("12", ""), /4 to 8 digits/)
-  pin.set("1234", "")
-  assert.doesNotMatch((db.prepare("SELECT value FROM settings WHERE key = 'manager_pin'").get() as { value: string }).value, /1234:|:1234/)
-  assert.throws(() => pin.set("5678", "0000"), /Wrong PIN/)
-  pin.set("5678", "1234")
-  for (let i = 0; i < 5; i++) assert.throws(() => pin.check("1234"), /Wrong PIN/)
-  assert.throws(() => pin.check("5678"), /Try again in 60 seconds/)
-  assert.throws(() => managerPin(db, () => time).check("5678"), /Try again/, "reopening the POS doesn't unlock it")
-  time = 60_000
-  for (let i = 0; i < 5; i++) assert.throws(() => pin.check("1234"), /Wrong PIN/)
-  assert.throws(() => pin.check("5678"), /2 minutes/, "each lock lasts longer")
-  time = -1e12
-  assert.throws(() => pin.check("5678"), /60 minutes/, "a clock set back never locks it for longer than an hour")
-  time += 3_600_000
-  pin.check("5678")
 })

@@ -15,5 +15,6 @@ export function settingsProblem({ printer, store }: PosSettings): string | null 
   if (printer.transport === "tcp" && !printer.host.trim()) return "Enter the printer's IP address"
   if (printer.transport === "tcp" && !between(printer.port, 1, 65535)) return "Printer port must be 1 to 65535"
   if (!between(store.returnDays, 0, 365)) return "Days for returns must be 0 to 365"
+  if (!between(store.cashLimit, 0, 10_000)) return "The cash difference limit must be 0 to 10000 rupees"
   return null
 }

@@ -23,5 +23,6 @@ export const DEFAULT_SETTINGS: PosSettings = {
     counterCode: "",
     upiId: "",
     returnDays: 7,
+    cashLimit: 100,
   },
 }

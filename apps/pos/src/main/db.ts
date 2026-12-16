@@ -158,6 +158,54 @@ export const MIGRATIONS: string[] = [
      method TEXT NOT NULL CHECK (method IN ('cash', 'upi', 'card')),
      printed_at TEXT
    );`,
+  // who is at the counter, and their cash: each manager has their own PIN now; the shared one is asked for once more, to set up the first of them
+  `CREATE TABLE staff (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+     role TEXT NOT NULL CHECK (role IN ('cashier', 'manager')),
+     pin TEXT NOT NULL,
+     active INTEGER NOT NULL DEFAULT 1,
+     created_at TEXT NOT NULL
+   );
+   CREATE TABLE shifts (
+     id TEXT PRIMARY KEY,
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     opened_at TEXT NOT NULL,
+     opening_paise INTEGER NOT NULL CHECK (opening_paise >= 0),
+     closed_at TEXT,
+     closed_by TEXT REFERENCES staff(id),
+     approved_by TEXT REFERENCES staff(id),
+     counted_paise INTEGER,
+     expected_paise INTEGER,
+     counts TEXT NOT NULL DEFAULT '[]',
+     printed_at TEXT
+   );
+   CREATE UNIQUE INDEX shifts_one_open ON shifts((1)) WHERE closed_at IS NULL;
+   CREATE TABLE cash_movements (
+     id TEXT PRIMARY KEY,
+     shift_id TEXT NOT NULL REFERENCES shifts(id),
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     kind TEXT NOT NULL CHECK (kind IN ('in', 'out')),
+     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+     reason TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX cash_movements_shift ON cash_movements(shift_id);
+   ALTER TABLE sales ADD COLUMN staff_id TEXT REFERENCES staff(id);
+   ALTER TABLE sales ADD COLUMN shift_id TEXT REFERENCES shifts(id);
+   ALTER TABLE refunds ADD COLUMN staff_id TEXT REFERENCES staff(id);
+   ALTER TABLE refunds ADD COLUMN shift_id TEXT REFERENCES shifts(id);
+   ALTER TABLE refunds ADD COLUMN approved_by TEXT REFERENCES staff(id);
+   ALTER TABLE refund_undos ADD COLUMN staff_id TEXT REFERENCES staff(id);
+   ALTER TABLE refund_undos ADD COLUMN shift_id TEXT REFERENCES shifts(id);
+   ALTER TABLE refund_undos ADD COLUMN approved_by TEXT REFERENCES staff(id);
+   CREATE INDEX sales_shift ON sales(shift_id);
+   CREATE INDEX refunds_shift ON refunds(shift_id);
+   CREATE INDEX refund_undos_shift ON refund_undos(shift_id);
+   DELETE FROM settings WHERE key = 'manager_pin_tries';`,
+  // cash moved after a count needs a manager; later copies of its slip are marked
+  `ALTER TABLE cash_movements ADD COLUMN approved_by TEXT REFERENCES staff(id);
+   ALTER TABLE cash_movements ADD COLUMN printed_at TEXT;`,
 ]
 
 function migrate(db: Db): void {

@@ -187,3 +187,16 @@ test("billing search puts whole words before letters inside a word", () => {
   const { db } = setup([item("a", { name: "Licorice Candy" }), item("b", { name: "Sona Rice 5kg" })])
   assert.deepEqual(searchProducts(db, "rice").map((p) => p.id), ["b", "a"])
 })
+
+test("which item keeps a row doesn't depend on the order of the list", () => {
+  for (const reverse of [false, true]) {
+    const db = openDatabase(":memory:")
+    const item = (id: string, barcode: string) => ({ id, barcode, name: id, nameTa: null, hsn: null, gstRate: 5, pricePaise: 100, imageUrl: null, category: null, subcategory: null, brand: null, food: null, stocked: true })
+    loadCatalogue(db, [item("old", "111")])
+    loadCatalogue(db, [item("new", "111")])
+    const next = [item("old", "333"), item("newer", "111")]
+    loadCatalogue(db, reverse ? next.reverse() : next)
+    assert.deepEqual(db.prepare("SELECT listing_id AS l, barcode AS b FROM products WHERE id = 'old'").get(), { l: "newer", b: "111" })
+    db.close()
+  }
+})

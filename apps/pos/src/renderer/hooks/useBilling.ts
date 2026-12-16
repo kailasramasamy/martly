@@ -10,6 +10,7 @@ import type { BillSummary, PosSettings, Product, SavedBill } from "../../shared/
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
+import { useCashPaper } from "./useCashPaper"
 import { useOpenBills } from "./useOpenBills"
 import { usePrinter, type PrintJob } from "./usePrinter"
 
@@ -33,6 +34,10 @@ export function useBilling(settings: PosSettings | null) {
   const openBills = useOpenBills({ lines, clear, restore, setNotice })
   const receipts = useReceipts(setNotice)
   const { print, clearLast } = receipts
+  const cashPaper = useCashPaper((job) => {
+    setLastSale(null) // F10 repeats this slip now, not the last bill
+    return receipts.printAndSay(job)
+  })
   const totals = useMemo(() => billTotals(lines), [lines])
 
   /** Returns once the bill is saved; printing carries on after, so a slow printer never holds up the counter. */
@@ -67,7 +72,7 @@ export function useBilling(settings: PosSettings | null) {
     const drawer = opensDrawer && method === "cash" && refund.totals.payablePaise > 0
     return receipts.printAndSay({ name: refundName(refund, bill), docId: id, drawer, build: () => refundSlip(bill.id, id) })
   }
-  return { ...cart, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
+  return { ...cart, ...cashPaper, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
 }
 
 /** Paper for a saved bill. The bill and the settings are read just before printing: it may have printed, or they may have changed, since. */

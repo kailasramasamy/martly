@@ -1,5 +1,6 @@
 import { formatRupees } from "../../../shared/billing"
 import type { Approval } from "../../hooks/useApproval"
+import { useConfirmKeys } from "../../hooks/useConfirmKeys"
 import { useScanGuard } from "../../hooks/useScanGuard"
 
 interface Props {
@@ -16,14 +17,9 @@ interface Props {
 /** The PIN and bill are fine, so now the money moves by hand, and then the cashier confirms. */
 export function MoveMoney({ approval: { busy, error }, instruction, paise, note, doneLabel, notDoneLabel, onDone, onNotDone }: Props) {
   useScanGuard(true, () => undefined)
+  const onKeyDown = useConfirmKeys(onNotDone)
   return (
-    <div className="space-y-6 p-8" onKeyDown={(e) => {
-        // the Enter that confirmed the PIN may still be held down
-        if (e.key === "Enter" && e.repeat) e.preventDefault()
-        if (e.key !== "Escape") return
-        e.preventDefault()
-        onNotDone()
-      }}>
+    <div className="space-y-6 p-8" onKeyDown={onKeyDown}>
       <div className="rounded-xl bg-amber-50 p-6 text-center text-amber-900">
         <div className="text-lg">{instruction}</div>
         <div className="text-5xl font-bold tabular-nums">₹{formatRupees(paise)}</div>

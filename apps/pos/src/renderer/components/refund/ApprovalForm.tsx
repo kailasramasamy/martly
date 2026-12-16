@@ -5,6 +5,7 @@ import { REASONS, type RefundLine } from "../../../shared/refunds"
 import type { SavedBill } from "../../../shared/types"
 import type { Approval } from "../../hooks/useApproval"
 import { useScanGuard } from "../../hooks/useScanGuard"
+import { PinBox } from "../PinBox"
 
 const METHOD_KEYS: Record<string, PaymentMethod> = { F5: "cash", F6: "upi", F7: "card" }
 
@@ -23,7 +24,7 @@ interface Props {
 
 /** Where the manager approves. The PIN box keeps focus: F5–F7 choose the method, ↑ ↓ the reason, Enter confirms. */
 export function ApprovalForm({ approval, bill, lines, amountLabel, paise, hint, submitLabel, onSubmit, onBack }: Props) {
-  const { pin, setPin, pinReady, busy, error } = approval
+  const { pin, setPin, busy, error } = approval
   useScanGuard(true, () => setPin(""))
   const back = () => {
     if (!busy) onBack() // once it is being saved it can't be called back
@@ -39,16 +40,11 @@ export function ApprovalForm({ approval, bill, lines, amountLabel, paise, hint, 
       </div>
       <div className="min-w-0 flex-1 space-y-5 overflow-y-auto p-8">
         <Choices approval={approval} hint={hint} />
-        <label className="block">
-          <span className="text-sm text-slate-500">Manager PIN</span>
-          <input autoFocus type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-            className="mt-1 w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-2xl tracking-[0.4em] outline-none focus:border-brand" />
-        </label>
-        {pinReady === false && <p className="text-red-600">No manager PIN yet. Close this and set one in Settings (F11).</p>}
+        <PinBox autoFocus label="Manager PIN" value={pin} onChange={setPin} />
         {error && <p className="text-red-600">{error}</p>}
         <div className="flex gap-3">
           <button type="button" tabIndex={-1} onClick={back} className="flex-1 rounded-xl border border-slate-300 py-3 hover:bg-slate-50">Back (Esc)</button>
-          <button tabIndex={-1} disabled={busy || !pin || !pinReady} className="flex-[2] rounded-xl bg-red-600 py-3 text-lg font-bold text-white hover:bg-red-700 disabled:bg-slate-300">
+          <button tabIndex={-1} disabled={busy || !pin} className="flex-[2] rounded-xl bg-red-600 py-3 text-lg font-bold text-white hover:bg-red-700 disabled:bg-slate-300">
             {busy ? "Checking…" : submitLabel}
           </button>
         </div>

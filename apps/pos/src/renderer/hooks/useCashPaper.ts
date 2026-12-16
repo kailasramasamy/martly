@@ -1,0 +1,32 @@
+import type { CashMovement, ShiftReport } from "../../shared/cash"
+import { withDrawerKick } from "../../shared/receipt"
+import { buildMovementSlip, buildShiftSlip } from "../../shared/shiftSlip"
+import { pos } from "../lib/api"
+import { rasterizeText } from "../lib/raster"
+import type { PrintJob } from "./usePrinter"
+
+/** Slips for the cash drawer, and opening it. */
+export function useCashPaper(printAndSay: (job: PrintJob) => Promise<void>) {
+  const printShift = (report: Pick<ShiftReport, "id" | "staffName">): Promise<void> =>
+    printAndSay({
+      name: `${report.staffName}'s shift summary`, docId: report.id, drawer: false,
+      build: async () => {
+        const [latest, { store, printer }] = await Promise.all([pos.shiftReport(report.id), pos.getSettings()])
+        return buildShiftSlip(latest, store, printer, rasterizeText)
+      },
+    })
+  const printMovement = (movement: CashMovement): Promise<void> =>
+    printAndSay({
+      name: "Cash slip", docId: movement.id, drawer: true,
+      build: async () => {
+        const [latest, { store, printer }] = await Promise.all([pos.cashMovement(movement.id), pos.getSettings()])
+        return buildMovementSlip(latest, store, printer, rasterizeText)
+      },
+    })
+  /** Not a print job: one that failed must not open the drawer later, when nobody is counting */
+  const openDrawer = async (): Promise<void> => {
+    const result = await pos.print(withDrawerKick(new Uint8Array()))
+    if (result === "pending") throw new Error("The printer isn't ready: check its paper and cable. The drawer opens by itself once it is")
+  }
+  return { printShift, printMovement, openDrawer }
+}

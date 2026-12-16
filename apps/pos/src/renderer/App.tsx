@@ -1,45 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
+import type { Session } from "../shared/cash"
+import type { PosSettings } from "../shared/types"
+import { CounterDialogs } from "./components/CounterDialogs"
 import { Dialogs } from "./components/Dialogs"
 import { ScannerSimulator } from "./components/ScannerSimulator"
 import { TopBar } from "./components/TopBar"
 import { Workspace } from "./components/Workspace"
 import { useBilling } from "./hooks/useBilling"
 import { useCounterKeys } from "./hooks/useCounterKeys"
-import { usePendingMoney } from "./hooks/usePendingMoney"
+import { useDialogs } from "./hooks/useDialogs"
+import { useSession } from "./hooks/useSession"
 import { useSettings } from "./hooks/useSettings"
-import { settingsProblem } from "../shared/settings"
-import { NO_DIALOG, type Dialog } from "./lib/dialog"
 import { cacheThumbnails } from "./lib/thumbnails"
 
 export function App() {
-  const { settings, save: saveSettings } = useSettings()
-  const [opened, setDialog] = useState<Dialog>(NO_DIALOG)
+  const { settings, save } = useSettings()
+  const { session, refresh, logOut } = useSession()
+  if (!settings || !session) return null
+  return <Counter settings={settings} saveSettings={save} session={session} refresh={refresh} logOut={logOut} />
+}
+
+interface CounterProps {
+  settings: PosSettings
+  saveSettings: (settings: PosSettings) => Promise<void>
+  session: Session
+  refresh: () => Promise<void>
+  logOut: () => Promise<void>
+}
+
+function Counter({ settings, saveSettings, session, refresh, logOut }: CounterProps) {
   const billing = useBilling(settings)
-  const money = usePendingMoney(billing)
-  // unfinished money comes before anything else; changes to a bill that came back wait behind any other dialog
-  const dialog: Dialog = money.pending ? { kind: "pending", pending: money.pending }
-    : opened.kind === "none" && billing.openBills.changes.length > 0 ? { kind: "changes" } : opened
+  const dialogs = useDialogs({ billing, settings, session, logOut })
+  const { dialog, setDialog, closeDialog, openPayment, openHold, openHeld, openSettings, switchCashier } = dialogs
   const scanRef = useRef<HTMLInputElement>(null)
   useEffect(() => void cacheThumbnails(), [])
-  // these act on the whole bill, so they wait for a scan that is still being looked up
-  const openAfterScans = (kind: "pay" | "hold" | "held") => () => void billing.scansDone().then(() => setDialog({ kind }))
-  const openPayment = openAfterScans("pay")
-  const openHold = openAfterScans("hold")
-  const openHeld = openAfterScans("held")
-  useCounterKeys({ billing, dialog, setDialog, onPay: openPayment, onHold: openHold, onHeld: openHeld, scanRef })
-
-  const closeDialog = useCallback(() => setDialog(NO_DIALOG), [])
+  useCounterKeys({ billing, dialog, setDialog, onPay: openPayment, onHold: openHold, onHeld: openHeld, onSwitch: switchCashier, onSettings: openSettings, scanRef })
   // focus always returns to the barcode box, so the scanner keeps working
   useEffect(() => {
     if (dialog.kind === "none") scanRef.current?.focus()
   }, [dialog.kind])
-  // a counter that can't bill yet (no counter code) starts in Settings
-  const needsSetup = settings !== null && settingsProblem(settings) !== null
-  useEffect(() => {
-    if (needsSetup) setDialog({ kind: "settings" })
-  }, [needsSetup])
 
-  if (!settings) return null
   return (
     <div className="flex h-full flex-col">
       <TopBar
@@ -51,12 +51,16 @@ export function App() {
         onHeld={openHeld}
         onItems={() => setDialog({ kind: "items" })}
         onBills={() => setDialog({ kind: "bills" })}
-        onSettings={() => setDialog({ kind: "settings" })}
+        cashier={session.staff?.name ?? ""}
+        onCash={() => setDialog({ kind: "cash" })}
+        onSwitch={switchCashier}
+        onSettings={openSettings}
         onHelp={() => setDialog({ kind: "help" })}
       />
       <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} onHold={openHold} blocked={dialog.kind !== "none"} />
       {import.meta.env.DEV && <ScannerSimulator />}
-      <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onPendingAnswer={money.answer} onClose={closeDialog} />
+      <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onPendingAnswer={dialogs.answerPending} onClose={closeDialog} />
+      <CounterDialogs dialog={dialog} session={session} billing={billing} refresh={refresh} onSwitch={switchCashier} onOpen={setDialog} onClose={closeDialog} />
     </div>
   )
 }

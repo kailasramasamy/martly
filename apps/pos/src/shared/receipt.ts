@@ -12,6 +12,7 @@ export interface ReceiptData {
   /** Any copy after the first print */
   duplicate?: boolean
   cancelled?: boolean
+  cashier?: string | null
 }
 
 export interface RasterOptions {
@@ -111,7 +112,7 @@ function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   const { esc, width } = layout
   shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])])
   pairLines(layout, `Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"))
-  esc.line(twoColumns("", data.createdAt.toLocaleTimeString("en-IN"), width))
+  esc.line(twoColumns(data.cashier ? `Cashier: ${data.cashier}` : "", data.createdAt.toLocaleTimeString("en-IN"), width))
 }
 
 /**
