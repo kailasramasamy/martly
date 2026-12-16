@@ -14,5 +14,6 @@ export function settingsProblem({ printer, store }: PosSettings): string | null 
   if (!between(printer.paperDots, 200, 1000)) return "Paper width must be 200 to 1000 dots"
   if (printer.transport === "tcp" && !printer.host.trim()) return "Enter the printer's IP address"
   if (printer.transport === "tcp" && !between(printer.port, 1, 65535)) return "Printer port must be 1 to 65535"
+  if (!between(store.returnDays, 0, 365)) return "Days for returns must be 0 to 365"
   return null
 }

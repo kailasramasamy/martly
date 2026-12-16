@@ -1,18 +1,22 @@
 import { formatRupees } from "../../../shared/billing"
 import type { BillTotals, HeldBill } from "../../../shared/types"
+import type { usePanes } from "../../hooks/usePanes"
+import { ItemsHeading } from "../ItemsHeading"
 
 interface Props {
   bill: HeldBill
   onScreen: BillTotals
+  panes: ReturnType<typeof usePanes>
   onResume: () => void
 }
 
 /** The chosen held bill's items, and the one thing to do with it. */
-export function HeldDetails({ bill, onScreen, onResume }: Props) {
+export function HeldDetails({ bill, onScreen, panes, onResume }: Props) {
   const swaps = onScreen.itemCount > 0
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
+      <ItemsHeading count={bill.itemCount} active={panes.itemsActive} onClick={panes.toggle} />
+      <div key={bill.id} ref={panes.itemsRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
         <table className="w-full text-left">
           <tbody>
             {bill.lines.map((line) => (

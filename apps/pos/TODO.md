@@ -9,7 +9,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.1 Past bills (F8): find, view, reprint marked DUPLICATE; print bills whose first print failed, even after a restart
 - [x] 1.2 Hold a bill and bring it back
 - [x] 1.3 Recover the unfinished bill after a power cut or crash
-- [ ] 1.4 Returns against the original bill, with refund and credit note
+- [ ] 1.4 Returns against the original bill, with refund and credit note; undo a return the same day (undo asked 16 Dec)
 - [ ] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
 - [ ] 1.6 End of day: cash, UPI and card totals, expected against counted cash
 - [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
@@ -25,6 +25,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.39 Barcodes for the 1,493 of PSB's 2,652 stocked items that have none (from the `.sql`, then by scanning packs in the shop)
 - [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
 - [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
+- [ ] 1.42 A way back in when the manager PIN is forgotten; today only someone with access to the counter's database can clear it (**NEW**)
 - [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
 - [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
@@ -36,6 +37,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 
 ### Receipt and GST (confirm with PSB's accountant)
 - [ ] 1.20 GST summary by rate, or HSN on every line
+- [ ] 1.43 Credit notes: confirm the layout and numbering (`C1/CN2627/0001`), and that one made by mistake may be cancelled the same day, keeping its number
 - [ ] 1.21 CGST and SGST can differ by 1 paisa on a line: acceptable? (**NEW**)
 - [ ] 1.22 FSSAI number, phone and return policy on the receipt (**NEW**)
 - [ ] 1.23 Is e-invoicing needed for PSB's business customers? (**NEW**)
@@ -45,6 +47,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.25 Save a UPI bill and a card bill by hand in the POS
 - [x] 1.26 Review the last printing fixes and the Mac delete key
 - [ ] 1.27 Restore the `expo` lines in `pnpm-lock.yaml`
+- [ ] 1.44 Returns, built 16 Dec, before ticking 1.4 and 1.5: by hand, undo a return (F4), a UPI return, cancel a bill (F3) and a power cut while sending UPI money; review the last eight fixes
 - [ ] 1.28 Printer simulator: test page, printer off, F10 afterwards
 
 ### At the shop
@@ -62,15 +65,15 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 2.2 Martly sync up: sales, returns and stock, safe to resend
 - [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
 - [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
-- [ ] 2.5 Cashier login: who billed what, with shift handover
-- [ ] 2.6 Manager approval for discounts, price changes, returns and cancelled bills
+- [ ] 2.5 A login for each cashier (asked 16 Dec): own name and PIN, quick to switch at the counter; the cashier's name on every bill, return and cancelled bill, and on the receipt; cashier and manager roles, so a manager's own PIN replaces the shared one (2.6); lock the screen when left alone; shift handover with cash counted per cashier (with 1.6 and 1.7); add, remove or reset a cashier without losing their past bills; must work when the internet is down
+- [ ] 2.6 Manager approval for discounts, price changes, returns and cancelled bills (returns and cancelling already need the counter's manager PIN)
 - [ ] 2.7 Discounts on an item or the whole bill
 - [ ] 2.8 Record of removed items, cleared bills and drawer openings, to spot theft (**NEW**)
 - [ ] 2.9 Open the drawer without a sale, with a reason (**NEW**)
 - [ ] 2.10 Business bills with the customer's name and GSTIN, including IGST (**NEW**)
 - [ ] 2.11 Sales data for the whole shop in Martly admin: today, yesterday, this week and so on, by counter, item and payment type, online and counter together (asked 15 Dec)
 - [ ] 2.12 GST report for the accountant (GSTR-1 data) (**NEW**)
-- [ ] 2.13 Update the POS on all counters without visiting (**NEW**)
+- [ ] 2.13 Over-the-air releases: publish a new POS version once and every counter gets it without a visit (asked 16 Dec; needs 1.29). Download in the background and install only when the POS is closed or restarted, never during a bill; signed updates; back up the counter's data before the update; try it on one counter first; go back to the old version if it fails; show the version on the counter and which version each counter runs
 - [ ] 2.15 Stock position: counter sales reduce the stock shown in Martly admin, and cashiers can look up an item's stock on the counter (asked 15 Dec; needs 2.1 and 2.2)
 - [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec)
 - [ ] 2.17 Analytics: best and slow sellers, busy hours, sales by category, subcategory and brand, profit margin, comparison with earlier periods (asked 15 Dec)

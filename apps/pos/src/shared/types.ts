@@ -1,3 +1,4 @@
+import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
 import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
 
@@ -87,6 +88,9 @@ export interface BillSummary {
   methods: PaymentMethod[]
   /** False until its receipt has gone to the printer once; every later copy is a duplicate */
   printed: boolean
+  cancelled: boolean
+  /** Given back on credit notes so far */
+  returnedPaise: number
 }
 
 /** A saved bill in full, with each product as it was when sold */
@@ -94,6 +98,8 @@ export interface SavedBill extends BillSummary {
   lines: CartLine[]
   totals: BillTotals
   payments: Payment[]
+  /** Returns, or the cancellation, oldest first */
+  refunds: Refund[]
 }
 
 /** bad: this photo will never work (missing, not an image); offline: try again on a later start */
@@ -122,6 +128,8 @@ export interface StoreInfo {
   counterCode: string
   /** The shop's UPI ID (e.g. psbstores@okaxis); the payment QR is made from it. Empty: no QR shown */
   upiId: string
+  /** Days after which a return is the manager's decision */
+  returnDays: number
 }
 
 export interface PosSettings {
@@ -135,8 +143,8 @@ export interface PosApi {
   saveSale(input: SaleInput): Promise<SavedSale>
   getSettings(): Promise<PosSettings>
   saveSettings(settings: PosSettings): Promise<void>
-  /** saleId: the bill this is the receipt of, so it's remembered as printed */
-  print(bytes: Uint8Array, saleId?: string): Promise<PrintResult>
+  /** docId: the bill, refund or undone return this is the paper of, so it's remembered as printed */
+  print(bytes: Uint8Array, docId?: string): Promise<PrintResult>
   /** The bill on screen, saved after every change so a power cut loses nothing */
   saveCurrentBill(lines: OpenBillLine[]): Promise<void>
   loadCurrentBill(): Promise<RestoredBill | null>
@@ -147,7 +155,20 @@ export interface PosApi {
   /** Latest bills, or those matching a bill number, amount or date */
   listBills(search: string): Promise<BillSummary[]>
   getBill(id: string): Promise<SavedBill | null>
-  /** Numbers of recent bills whose receipt never printed */
+  /** Before money moves by hand: rejects with the reason when the PIN or the request is refused */
+  approveMoney(request: MoneyRequest, pin: string): Promise<void>
+  /** The approved money has moved: saves the refund or undo */
+  confirmMoney(): Promise<Refund>
+  /** It hasn't: nothing is saved */
+  dropMoney(): Promise<void>
+  /** Approved, but the POS stopped before it was confirmed or dropped */
+  pendingMoney(): Promise<PendingMoney | null>
+  /** A return or a cancelled bill, refunded in cash; needs the manager PIN */
+  refund(input: RefundInput, pin: string): Promise<Refund>
+  hasPin(): Promise<boolean>
+  /** The current PIN is needed only to change it */
+  setPin(next: string, current: string): Promise<void>
+  /** Numbers of recent bills and refunds whose paper never printed */
   unprintedBills(): Promise<string[]>
   /** The item explorer (F5) */
   exploreItems(query: ItemQuery): Promise<ItemResults>

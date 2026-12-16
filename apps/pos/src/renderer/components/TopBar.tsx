@@ -5,6 +5,8 @@ interface Props {
   store: StoreInfo
   printer: PrinterConfig
   notice: Notice | null
+  /** A dialog is open: Tab must not reach these buttons behind it */
+  blocked: boolean
   heldCount: number
   onHeld: () => void
   onItems: () => void
@@ -20,9 +22,9 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, heldCount, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, blocked, heldCount, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
   return (
-    <header className="flex items-center gap-4 bg-slate-900 px-5 py-3 text-white">
+    <header inert={blocked} className="flex items-center gap-4 bg-slate-900 px-5 py-3 text-white">
       <div className="text-lg font-bold">{store.name}</div>
       <span className="rounded-md bg-white/10 px-2 py-0.5 text-sm">{store.counterCode ? `Counter ${store.counterCode}` : "Counter not set up"}</span>
       <div data-notice className="line-clamp-2 min-w-0 flex-1 text-center">

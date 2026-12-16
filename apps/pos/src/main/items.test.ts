@@ -150,6 +150,26 @@ test("an item listed again under a new id is updated in place", () => {
   assert.deepEqual([findByBarcode(db, "8901")?.id, findByBarcode(db, "8901")?.pricePaise], ["old", 6500])
 })
 
+test("a relisted item is still the same one after its barcode is corrected, and its old listing can come back", () => {
+  const { db, ids } = setup([item("old", { barcode: "111" })])
+  loadCatalogue(db, [item("new", { barcode: "111" })])
+  loadCatalogue(db, [item("new", { barcode: "222" })])
+  assert.deepEqual([ids(), findByBarcode(db, "222")?.id, findByBarcode(db, "111")], [["old"], "old", null])
+  for (let i = 0; i < 2; i++) loadCatalogue(db, [item("old", { barcode: "333" }), item("new", { barcode: "222" })])
+  assert.equal(findByBarcode(db, "222")?.id, "old")
+  assert.equal(ids().length, 2)
+  assert.ok(findByBarcode(db, "333"))
+})
+
+test("two listings never end up on the same item", () => {
+  const { db, ids } = setup([item("old", { barcode: "111" })])
+  loadCatalogue(db, [item("new", { barcode: "111" })])
+  loadCatalogue(db, [item("newer", { barcode: "111" }), item("old", { barcode: "333" })])
+  assert.equal(ids().length, 2)
+  assert.equal(findByBarcode(db, "111")?.id, "old")
+  assert.ok(findByBarcode(db, "333"))
+})
+
 test("a barcode on two items stays on the first and is reported", () => {
   const { db } = setup([])
   assert.deepEqual(loadCatalogue(db, [item("a", { barcode: "5" }), item("b", { barcode: "5" })]), ["5"])

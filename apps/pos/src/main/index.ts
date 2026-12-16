@@ -4,15 +4,19 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
 import type { ItemQuery } from "../shared/items"
+import type { MoneyRequest, RefundInput } from "../shared/refunds"
 import type { OpenBillLine, PosSettings, SaleInput } from "../shared/types"
 import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
 import { exploreItems, itemSales } from "./items"
 import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
+import { approveMoney, confirmMoney, dropMoney, pendingMoney } from "./pendingMoney"
+import { managerPin } from "./pin"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { findByBarcode, listProducts, seedSampleProducts } from "./products"
+import { saveRefund } from "./refunds"
 import { saveSale } from "./sales"
 import { searchProducts } from "./search"
 import { getSettings, saveSettings } from "./settings"
@@ -52,6 +56,20 @@ function registerIpc(db: Db, thumbDir: string): void {
   ipcMain.handle(IPC.holdBill, (_e, lines: OpenBillLine[], note: string) => holdBill(db, lines, note))
   ipcMain.handle(IPC.listHeldBills, () => listHeldBills(db))
   ipcMain.handle(IPC.resumeHeldBill, (_e, id: string, onScreen: OpenBillLine[]) => resumeHeldBill(db, id, onScreen))
+  const pin = managerPin(db)
+  ipcMain.handle(IPC.hasPin, () => pin.isSet())
+  ipcMain.handle(IPC.setPin, (_e, next: string, current: string) => pin.set(next, current))
+  ipcMain.handle(IPC.approveMoney, (_e, request: MoneyRequest, entered: string) => {
+    pin.check(entered)
+    approveMoney(db, request, getSettings(db).store.counterCode)
+  })
+  ipcMain.handle(IPC.confirmMoney, () => confirmMoney(db, getSettings(db).store.counterCode))
+  ipcMain.handle(IPC.dropMoney, () => dropMoney(db))
+  ipcMain.handle(IPC.pendingMoney, () => pendingMoney(db))
+  ipcMain.handle(IPC.refund, (_e, input: RefundInput, entered: string) => {
+    pin.check(entered)
+    return saveRefund(db, input, getSettings(db).store.counterCode)
+  })
   ipcMain.handle(IPC.listBills, (_e, search: string) => listBills(db, search))
   ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
   ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))

@@ -7,8 +7,8 @@ import type { Notice } from "./useBilling"
 /** One printout, with its own drawer pulse so a fault on one bill never opens the drawer for another */
 export interface PrintJob {
   name: string
-  /** The bill this is the receipt of; a test page has none */
-  saleId?: string
+  /** The bill or refund this is the paper of; a test page has none */
+  docId?: string
   drawer: boolean
   /** Printing again after a fault: what F10 repeats stays the latest bill, not this older one */
   retry?: boolean
@@ -19,8 +19,9 @@ export interface PrintJob {
 /** The last thing printed: shown by the preview printer, and what F10 prints again */
 export interface Printout {
   name: string
-  saleId?: string
+  docId?: string
   bytes: Uint8Array
+  build: PrintJob["build"]
 }
 
 /**
@@ -35,11 +36,11 @@ export function usePrinter(setNotice: (notice: Notice) => void) {
 
   const send = useCallback(async (job: PrintJob, bytes: Uint8Array): Promise<boolean> => {
     // the same bill may have failed before: this print replaces that one, including a drawer it still owes
-    const earlier = failed.current.find((j) => j.saleId !== undefined && j.saleId === job.saleId)
+    const earlier = failed.current.find((j) => j.docId !== undefined && j.docId === job.docId)
     const drawer = job.drawer || earlier?.drawer === true
     failed.current = failed.current.filter((j) => j !== earlier)
     try {
-      const result = await pos.print(drawer ? withDrawerKick(bytes) : bytes, job.saleId)
+      const result = await pos.print(drawer ? withDrawerKick(bytes) : bytes, job.docId)
       if (result === "pending") setNotice({ tone: "error", text: `Check the printer's paper and cable: ${job.name} will print by itself once it's ready` })
       return result === "sent"
     } catch (err) {
@@ -55,11 +56,11 @@ export function usePrinter(setNotice: (notice: Notice) => void) {
     try {
       bytes = await job.build()
     } catch (err) {
-      if (!failed.current.some((j) => j.saleId === job.saleId)) failed.current.push({ ...job, retry: true })
+      if (!failed.current.some((j) => j.docId === job.docId)) failed.current.push({ ...job, retry: true })
       setNotice({ tone: "error", text: `${job.name}: the receipt couldn't be made. ${ipcErrorMessage(err)}` })
       return false
     }
-    const printout = { name: job.name, saleId: job.saleId, bytes }
+    const printout = { name: job.name, docId: job.docId, bytes, build: job.build }
     setLast((latest) => (job.retry && latest ? latest : printout))
     return send(job, bytes)
   }, [send, setNotice])

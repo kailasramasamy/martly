@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { isUpiId } from "../../shared/payments"
 import { settingsProblem } from "../../shared/settings"
+import { PinSettings } from "./PinSettings"
 import type { PosSettings, PrinterConfig, PrinterTransport, StoreInfo } from "../../shared/types"
 
 interface Props {
@@ -28,22 +29,24 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+const text = (value: string, onChange: (v: string) => void) => (
+  <input className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} />
+)
+const num = (value: number, onChange: (v: number) => void) => (
+  <input className={inputClass} type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} />
+)
+
 export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props) {
   const [settings, setSettings] = useState(initial)
   const { printer, store } = settings
-  const problem = settingsProblem(settings)
+  const [pinUnsaved, setPinUnsaved] = useState(false)
+  const problem = settingsProblem(settings) ?? (pinUnsaved ? "The PIN isn't saved yet: press its own button, or empty the box" : null)
   const setPrinter = (patch: Partial<PrinterConfig>) => setSettings((s) => ({ ...s, printer: { ...s.printer, ...patch } }))
   const setStore = (patch: Partial<StoreInfo>) => setSettings((s) => ({ ...s, store: { ...s.store, ...patch } }))
-  const text = (value: string, onChange: (v: string) => void) => (
-    <input className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} />
-  )
-  const num = (value: number, onChange: (v: number) => void) => (
-    <input className={inputClass} type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} />
-  )
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50">
-      <div className="w-[560px] space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <div className="max-h-[94vh] w-[600px] space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <h2 className="text-xl font-semibold">Counter settings</h2>
         <Field label="Printer connection">
           <select className={inputClass} value={printer.transport} onChange={(e) => setPrinter({ transport: e.target.value as PrinterTransport })}>
@@ -65,7 +68,9 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
             {text(store.upiId, (upiId) => setStore({ upiId: upiId.trim() }))}
             {store.upiId && !isUpiId(store.upiId) && <span className="text-xs text-red-600">Doesn't look like a UPI ID (name@bank)</span>}
           </Field>
+          <Field label="Days for returns (after that, the manager decides)">{num(store.returnDays, (returnDays) => setStore({ returnDays }))}</Field>
         </div>
+        <PinSettings onUnsaved={setPinUnsaved} />
         {problem && <p className="text-sm text-red-600">{problem}</p>}
         <div className="flex gap-3 pt-2">
           <button disabled={!!problem} onClick={() => void onTestPrint(settings)} className="disabled:text-slate-300 rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-50">Test print</button>

@@ -117,6 +117,47 @@ export const MIGRATIONS: string[] = [
      SELECT id, barcode, name, name_ta, hsn, gst_rate, price_paise, image_url, thumb_of FROM products_old ORDER BY rowid;
    DROP TABLE products_old;
    CREATE INDEX sale_lines_product ON sale_lines(product_id);`,
+  // money given back: returns (each with a credit note number) and cancelled bills; the bill itself never changes
+  `CREATE TABLE refunds (
+     id TEXT PRIMARY KEY,
+     sale_id TEXT NOT NULL REFERENCES sales(id),
+     kind TEXT NOT NULL CHECK (kind IN ('return', 'cancel')),
+     number TEXT UNIQUE,
+     created_at TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     method TEXT NOT NULL CHECK (method IN ('cash', 'upi', 'card')),
+     item_count INTEGER NOT NULL,
+     gross_paise INTEGER NOT NULL,
+     taxable_paise INTEGER NOT NULL,
+     cgst_paise INTEGER NOT NULL,
+     sgst_paise INTEGER NOT NULL,
+     round_off_paise INTEGER NOT NULL,
+     refund_paise INTEGER NOT NULL CHECK (refund_paise >= 0),
+     printed_at TEXT,
+     CHECK ((kind = 'return') = (number IS NOT NULL))
+   );
+   CREATE TABLE refund_lines (
+     refund_id TEXT NOT NULL REFERENCES refunds(id),
+     line_no INTEGER NOT NULL,
+     qty INTEGER NOT NULL CHECK (qty > 0),
+     PRIMARY KEY (refund_id, line_no)
+   );
+   CREATE INDEX refunds_sale ON refunds(sale_id);
+   CREATE INDEX refunds_created_at ON refunds(created_at);
+   CREATE UNIQUE INDEX refunds_one_cancel ON refunds(sale_id) WHERE kind = 'cancel';`,
+  // the Martly listing a product follows: usually its own id, another when the item was listed again
+  `ALTER TABLE products ADD COLUMN listing_id TEXT;
+   UPDATE products SET listing_id = id WHERE id NOT LIKE 'sample-%';
+   CREATE INDEX products_listing ON products(listing_id);`,
+  // a return made by mistake and undone the same day: its credit note keeps its number but no longer counts
+  `CREATE TABLE refund_undos (
+     id TEXT PRIMARY KEY,
+     refund_id TEXT NOT NULL UNIQUE REFERENCES refunds(id),
+     created_at TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     method TEXT NOT NULL CHECK (method IN ('cash', 'upi', 'card')),
+     printed_at TEXT
+   );`,
 ]
 
 function migrate(db: Db): void {

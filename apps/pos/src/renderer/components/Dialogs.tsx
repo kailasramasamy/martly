@@ -13,6 +13,7 @@ import { HoldDialog } from "./hold/HoldDialog"
 import { ImageViewer } from "./ImageViewer"
 import { ItemsDialog } from "./items/ItemsDialog"
 import { PaymentDialog } from "./payment/PaymentDialog"
+import { PendingDialog } from "./refund/PendingDialog"
 import { SettingsDialog } from "./SettingsDialog"
 
 interface Props {
@@ -20,10 +21,11 @@ interface Props {
   billing: ReturnType<typeof useBilling>
   settings: PosSettings
   saveSettings: (settings: PosSettings) => Promise<void>
+  onPendingAnswer: (moved: boolean) => Promise<void>
   onClose: () => void
 }
 
-export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Props) {
+export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnswer, onClose }: Props) {
   const testPrint = async (next: PosSettings) => {
     await saveSettings(next)
     const bytes = buildTestPage(next.printer, rasterizeText)
@@ -47,13 +49,15 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onClose }: Pr
     case "items":
       return <ItemsDialog lines={billing.lines} notice={billing.notice} onAdd={billing.add} onClose={onClose} />
     case "bills":
-      return <BillsDialog notice={billing.notice} onPrint={billing.printPastBill} onClose={onClose} />
+      return <BillsDialog notice={billing.notice} returnDays={settings.store.returnDays} onPrint={billing.printPastBill} onPrintRefund={billing.printRefund} onScan={billing.refuseScan} onClose={onClose} />
     case "hold":
       return <HoldDialog totals={billing.totals} initialNote={billing.openBills.note} onHold={billing.openBills.hold} onClose={closeWhenSaved} />
     case "held":
       return <HeldDialog held={billing.openBills.held} onScreen={billing.totals} onResume={billing.openBills.resume} onClose={closeWhenSaved} />
     case "changes":
       return <ChangesDialog changes={billing.openBills.changes} onClose={billing.openBills.dismissChanges} />
+    case "pending":
+      return <PendingDialog pending={dialog.pending} onAnswer={onPendingAnswer} />
     case "help":
       return <HelpDialog onClose={onClose} />
     case "zoom":

@@ -78,11 +78,13 @@ function nest(groups: GroupCount[]): CategoryCount[] {
   return [...categories.values()]
 }
 
-/** Units of an item sold on this counter. */
+/** Units of an item sold on this counter, less those returned or on cancelled bills. */
 export function itemSales(db: Db, productId: string, now = new Date()): ItemSales {
   const since = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).toISOString()
   return db.prepare(
-    `SELECT COALESCE(SUM(l.qty), 0) AS week, COALESCE(SUM(CASE WHEN s.created_at >= @today THEN l.qty END), 0) AS today
-     FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE l.product_id = @productId AND s.created_at >= @week`,
+    `SELECT COALESCE(SUM(qty), 0) AS week, COALESCE(SUM(CASE WHEN created_at >= @today THEN qty END), 0) AS today FROM (
+       SELECT s.created_at, l.qty - (SELECT COALESCE(SUM(rl.qty), 0) FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id
+         WHERE r.sale_id = l.sale_id AND rl.line_no = l.line_no AND r.id NOT IN (SELECT refund_id FROM refund_undos)) AS qty
+       FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE l.product_id = @productId AND s.created_at >= @week)`,
   ).get({ productId, today: since(0), week: since(6) }) as ItemSales
 }

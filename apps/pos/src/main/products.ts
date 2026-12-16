@@ -54,3 +54,9 @@ export function seedSampleProducts(db: Db): void {
     }
   })()
 }
+
+/** Martly's id for a product, which isn't always the counter's own; null for a sample. Sync events carry it. */
+export function listingOf(db: Db, productId: string): string | null {
+  const row = db.prepare("SELECT listing_id FROM products WHERE id = ?").get(productId) as { listing_id: string | null } | undefined
+  return row?.listing_id ?? null
+}

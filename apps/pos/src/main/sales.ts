@@ -5,7 +5,7 @@ import { isCounterCode } from "../shared/settings"
 import type { CartLine, SaleInput, SavedSale } from "../shared/types"
 import type { Db } from "./db"
 import { discardCurrentBill } from "./openBills"
-import { findByIds } from "./products"
+import { findByIds, listingOf } from "./products"
 
 export class InvalidSaleError extends Error {
   constructor(message: string) {
@@ -25,9 +25,8 @@ function resolveLines(db: Db, input: SaleInput): CartLine[] {
   })
 }
 
-/** Next number in this counter's series for the financial year; runs inside the sale transaction so numbers never skip. */
-function nextInvoiceNo(db: Db, counterCode: string, now: Date): string {
-  const series = `${counterCode}/${financialYearCode(now)}`
+/** Next number in a series; runs inside the transaction that uses it, so numbers never skip. */
+export function nextInSeries(db: Db, series: string): number {
   const row = db
     .prepare(
       `INSERT INTO invoice_series (series, last_no) VALUES (?, 1)
@@ -35,7 +34,7 @@ function nextInvoiceNo(db: Db, counterCode: string, now: Date): string {
        RETURNING last_no`,
     )
     .get(series) as { last_no: number }
-  return invoiceNumber(counterCode, now, row.last_no)
+  return row.last_no
 }
 
 /** Saves the bill, its lines and a sync event in one transaction, before anything is printed. */
@@ -51,7 +50,7 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
   const createdAt = now.toISOString()
 
   return db.transaction(() => {
-    const invoiceNo = nextInvoiceNo(db, counterCode, now)
+    const invoiceNo = invoiceNumber(counterCode, now, nextInSeries(db, `${counterCode}/${financialYearCode(now)}`))
     db.prepare(
       `INSERT INTO sales (id, invoice_no, created_at, gross_paise, taxable_paise, cgst_paise, sgst_paise,
          round_off_paise, payable_paise, tendered_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -60,7 +59,7 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string): SavedSa
     insertLines(db, id, lines)
     insertPayments(db, id, input.payments)
     discardCurrentBill(db)
-    const payload = { id, invoiceNo, createdAt, totals, lines: lines.map(soldLine), payments: input.payments }
+    const payload = { id, invoiceNo, createdAt, totals, lines: lines.map((l) => ({ ...soldLine(l), listingId: listingOf(db, l.product.id) })), payments: input.payments }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")
       .run(randomUUID(), "sale.created", JSON.stringify(payload), createdAt)
     return { id, invoiceNo, createdAt, totals }

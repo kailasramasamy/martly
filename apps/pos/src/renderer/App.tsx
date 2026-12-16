@@ -5,6 +5,7 @@ import { TopBar } from "./components/TopBar"
 import { Workspace } from "./components/Workspace"
 import { useBilling } from "./hooks/useBilling"
 import { useCounterKeys } from "./hooks/useCounterKeys"
+import { usePendingMoney } from "./hooks/usePendingMoney"
 import { useSettings } from "./hooks/useSettings"
 import { settingsProblem } from "../shared/settings"
 import { NO_DIALOG, type Dialog } from "./lib/dialog"
@@ -14,8 +15,10 @@ export function App() {
   const { settings, save: saveSettings } = useSettings()
   const [opened, setDialog] = useState<Dialog>(NO_DIALOG)
   const billing = useBilling(settings)
-  // changes to a bill that came back wait their turn behind any other dialog
-  const dialog: Dialog = opened.kind === "none" && billing.openBills.changes.length > 0 ? { kind: "changes" } : opened
+  const money = usePendingMoney(billing)
+  // unfinished money comes before anything else; changes to a bill that came back wait behind any other dialog
+  const dialog: Dialog = money.pending ? { kind: "pending", pending: money.pending }
+    : opened.kind === "none" && billing.openBills.changes.length > 0 ? { kind: "changes" } : opened
   const scanRef = useRef<HTMLInputElement>(null)
   useEffect(() => void cacheThumbnails(), [])
   // these act on the whole bill, so they wait for a scan that is still being looked up
@@ -43,6 +46,7 @@ export function App() {
         store={settings.store}
         printer={settings.printer}
         notice={billing.notice}
+        blocked={dialog.kind !== "none"}
         heldCount={billing.openBills.held.length}
         onHeld={openHeld}
         onItems={() => setDialog({ kind: "items" })}
@@ -52,7 +56,7 @@ export function App() {
       />
       <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} onHold={openHold} blocked={dialog.kind !== "none"} />
       {import.meta.env.DEV && <ScannerSimulator />}
-      <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onClose={closeDialog} />
+      <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onPendingAnswer={money.answer} onClose={closeDialog} />
     </div>
   )
 }

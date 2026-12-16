@@ -11,6 +11,7 @@ export interface ReceiptData {
   payments: Payment[]
   /** Any copy after the first print */
   duplicate?: boolean
+  cancelled?: boolean
 }
 
 export interface RasterOptions {
@@ -24,7 +25,7 @@ export interface RasterOptions {
 /** Draws text the printer has no font for (Tamil) as a bitmap; null when unavailable. */
 export type Rasterize = (text: string, opts: RasterOptions) => MonoBitmap | null
 
-interface Layout {
+export interface Layout {
   esc: EscPosBuilder
   width: number
   printer: PrinterConfig
@@ -88,26 +89,38 @@ function rasterLine(layout: Layout, text: string | null, fontPx: number, opts: P
   if (image) layout.esc.raster(image)
 }
 
-function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
-  const { esc, width } = layout
+/** Left and right on one line, or on two when they don't both fit: a bill number must never lose a digit. */
+export function pairLines({ esc, width }: Layout, left: string, right: string): void {
+  if (left.length + right.length < width) esc.line(twoColumns(left, right, width))
+  else esc.line(left).line(right.padStart(width))
+}
+
+/** The shop, what this paper is, and marks such as DUPLICATE. */
+export function shopHeader(layout: Layout, store: StoreInfo, title: string, marks: string[]): void {
+  const { esc } = layout
   esc.init().align("center").bold(true).large(true).line(store.name).large(false).bold(false)
   rasterLine(layout, store.nameTa, 28)
   if (store.address) esc.line(store.address)
   if (store.gstin) esc.line(`GSTIN: ${store.gstin}`)
-  esc.bold(true).line("TAX INVOICE")
-  if (data.duplicate) esc.line("** DUPLICATE **")
+  esc.bold(true).line(title)
+  marks.forEach((mark) => esc.line(`** ${mark} **`))
   esc.bold(false).align("left")
-  esc.line(twoColumns(`Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"), width))
+}
+
+function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
+  const { esc, width } = layout
+  shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])])
+  pairLines(layout, `Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"))
   esc.line(twoColumns("", data.createdAt.toLocaleTimeString("en-IN"), width))
-  esc.line("-".repeat(width)).line(itemRow("#  Item", "Qty", "Rate", "Amount", width)).line("-".repeat(width))
 }
 
 /**
  * Each item: number and English name (wrapped, never cut off), the Tamil name wrapped at a readable size,
  * then HSN, GST rate and the number columns. Continuation lines are indented so each item's start stands out.
  */
-function items(layout: Layout, lines: CartLine[]): void {
+export function items(layout: Layout, lines: CartLine[]): void {
   const { esc, width, printer } = layout
+  esc.line("-".repeat(width)).line(itemRow("#  Item", "Qty", "Rate", "Amount", width)).line("-".repeat(width))
   const divider = dottedDivider(printer.paperDots)
   lines.forEach((line, i) => {
     if (i > 0) esc.raster(divider)
@@ -126,18 +139,16 @@ function items(layout: Layout, lines: CartLine[]): void {
   esc.line("-".repeat(width))
 }
 
-function totals(layout: Layout, data: ReceiptData): void {
+export function totals(layout: Layout, t: BillTotals, label: string): void {
   const { esc, width } = layout
-  const t = data.totals
-  const row = (label: string, paise: number) => esc.line(twoColumns(label, formatRupees(paise), width))
+  const row = (name: string, paise: number) => esc.line(twoColumns(name, formatRupees(paise), width))
   esc.line(twoColumns(`Items: ${t.itemCount}`, "", width))
   row("Taxable value", t.taxablePaise)
   row("CGST", t.cgstPaise)
   row("SGST", t.sgstPaise)
   if (t.roundOffPaise !== 0) row("Round off", t.roundOffPaise)
-  esc.bold(true).large(true).line(twoColumns("TOTAL", formatRupees(t.payablePaise), Math.floor(width / 2)))
+  esc.bold(true).large(true).line(twoColumns(label, formatRupees(t.payablePaise), Math.floor(width / 2)))
   esc.large(false).bold(false)
-  payments(layout, data)
 }
 
 /** Each part paid, e.g. "Cash 300.00" and "UPI 4821 208.00"; change only when cash was handed over. */
@@ -160,7 +171,8 @@ export function buildReceipt(
   const layout: Layout = { esc: new EscPosBuilder(), width: printer.charsPerLine, printer, rasterize }
   header(layout, store, data)
   items(layout, data.lines)
-  totals(layout, data)
+  totals(layout, data.totals, "TOTAL")
+  payments(layout, data)
   layout.esc.align("center").line("Thank you! Visit again")
   rasterLine(layout, "நன்றி! மீண்டும் வருக", 24)
   return layout.esc.feed(3).cut().build()

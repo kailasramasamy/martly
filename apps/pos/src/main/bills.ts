@@ -1,5 +1,6 @@
 import { MAX_BILLS, parseBillQuery, type BillQuery } from "../shared/billSearch"
 import type { Payment, PaymentMethod } from "../shared/payments"
+import type { Refund, RefundKind, RefundLine } from "../shared/refunds"
 import type { BillSummary, SavedBill } from "../shared/types"
 import type { Db } from "./db"
 
@@ -19,11 +20,16 @@ interface SaleRow {
   printed_at: string | null
   item_count: number
   methods: string | null
+  cancelled: number
+  returned_paise: number
 }
 
 const SELECT_SALES = `SELECT s.*,
   (SELECT COALESCE(SUM(qty), 0) FROM sale_lines WHERE sale_id = s.id) AS item_count,
-  (SELECT group_concat(method) FROM (SELECT DISTINCT method FROM sale_payments WHERE sale_id = s.id ORDER BY part_no)) AS methods
+  (SELECT group_concat(method) FROM (SELECT DISTINCT method FROM sale_payments WHERE sale_id = s.id ORDER BY part_no)) AS methods,
+  EXISTS (SELECT 1 FROM refunds WHERE sale_id = s.id AND kind = 'cancel') AS cancelled,
+  (SELECT COALESCE(SUM(refund_paise), 0) FROM refunds WHERE sale_id = s.id AND kind = 'return'
+    AND id NOT IN (SELECT refund_id FROM refund_undos)) AS returned_paise
   FROM sales s`
 
 const toSummary = (r: SaleRow): BillSummary => ({
@@ -34,6 +40,8 @@ const toSummary = (r: SaleRow): BillSummary => ({
   itemCount: r.item_count,
   methods: (r.methods?.split(",") ?? []) as PaymentMethod[],
   printed: r.printed_at !== null,
+  cancelled: r.cancelled === 1,
+  returnedPaise: r.returned_paise,
 })
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&")
@@ -49,7 +57,10 @@ function where(query: BillQuery): { sql: string; params: (string | number)[] } {
     case "digits":
       return { sql: "(s.invoice_no LIKE ? OR s.payable_paise = ?)", params: [`%${query.digits}`, query.paise] }
     case "billNo":
-      return { sql: "s.invoice_no LIKE ? ESCAPE '\\'", params: [`%${escapeLike(query.text)}%`] }
+      return {
+        sql: "(s.invoice_no LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM refunds WHERE sale_id = s.id AND number LIKE ? ESCAPE '\\'))",
+        params: [`%${escapeLike(query.text)}%`, `%${escapeLike(query.text)}%`],
+      }
   }
 }
 
@@ -100,19 +111,73 @@ export function getBill(db: Db, id: string): SavedBill | null {
       sgstPaise: row.sgst_paise, roundOffPaise: row.round_off_paise, payablePaise: row.payable_paise,
     },
     payments: payments.map((p) => ({ ...p, reference: p.reference ?? undefined })),
+    refunds: refundsOf(db, id),
   }
 }
 
-/** Keeps the time of the first print: every later copy is a duplicate. */
-export function markPrinted(db: Db, id: string): void {
-  db.prepare("UPDATE sales SET printed_at = ? WHERE id = ? AND printed_at IS NULL").run(new Date().toISOString(), id)
+interface RefundRow {
+  id: string
+  kind: RefundKind
+  number: string | null
+  created_at: string
+  reason: string
+  method: PaymentMethod
+  item_count: number
+  gross_paise: number
+  taxable_paise: number
+  cgst_paise: number
+  sgst_paise: number
+  round_off_paise: number
+  refund_paise: number
+  printed_at: string | null
+  undo_id: string | null
+  undo_at: string
+  undo_reason: string
+  undo_method: PaymentMethod
+  undo_printed_at: string | null
 }
 
-/** Numbers of recent bills that never printed, e.g. because the POS was closed while the printer was off. */
+/** Returns and the cancellation of a bill in the order they were saved: the clock may have been set back in between. */
+function refundsOf(db: Db, saleId: string): Refund[] {
+  const rows = db.prepare(
+    `SELECT r.*, u.id AS undo_id, u.created_at AS undo_at, u.reason AS undo_reason, u.method AS undo_method, u.printed_at AS undo_printed_at
+     FROM refunds r LEFT JOIN refund_undos u ON u.refund_id = r.id WHERE r.sale_id = ? ORDER BY r.rowid`,
+  ).all(saleId) as RefundRow[]
+  const lines = db.prepare("SELECT line_no AS lineNo, qty FROM refund_lines WHERE refund_id = ? ORDER BY line_no")
+  return rows.map((r) => ({
+    id: r.id, kind: r.kind, number: r.number, createdAt: r.created_at, reason: r.reason, method: r.method, printed: r.printed_at !== null,
+    totals: {
+      itemCount: r.item_count, grossPaise: r.gross_paise, taxablePaise: r.taxable_paise, cgstPaise: r.cgst_paise,
+      sgstPaise: r.sgst_paise, roundOffPaise: r.round_off_paise, payablePaise: r.refund_paise,
+    },
+    lines: lines.all(r.id) as RefundLine[],
+    undo: r.undo_id === null
+      ? null
+      : { id: r.undo_id, createdAt: r.undo_at, reason: r.undo_reason, method: r.undo_method, printed: r.undo_printed_at !== null },
+  }))
+}
+
+/** Keeps the time of the first print of a bill or refund slip: every later copy is a duplicate. */
+export function markPrinted(db: Db, id: string): void {
+  const now = new Date().toISOString()
+  for (const table of ["sales", "refunds", "refund_undos"]) db.prepare(`UPDATE ${table} SET printed_at = ? WHERE id = ? AND printed_at IS NULL`).run(now, id)
+}
+
+/** Numbers of recent bills and refunds that never printed, e.g. because the POS was closed while the printer was off. */
 export function unprintedBills(db: Db): string[] {
   const since = new Date(Date.now() - REMIND_DAYS * 86_400_000).toISOString()
   const rows = db
-    .prepare("SELECT invoice_no FROM sales WHERE printed_at IS NULL AND created_at >= ? ORDER BY created_at")
-    .all(since) as { invoice_no: string }[]
-  return rows.map((r) => r.invoice_no)
+    .prepare(
+      `SELECT invoice_no AS name, created_at FROM sales s WHERE printed_at IS NULL AND created_at >= ?
+         AND NOT EXISTS (SELECT 1 FROM refunds WHERE sale_id = s.id AND kind = 'cancel')
+       UNION ALL
+       SELECT COALESCE(r.number, 'cancellation of ' || s.invoice_no), r.created_at FROM refunds r JOIN sales s ON s.id = r.sale_id
+         WHERE r.printed_at IS NULL AND r.created_at >= ? AND r.id NOT IN (SELECT refund_id FROM refund_undos)
+       UNION ALL
+       SELECT 'cancelled credit note ' || r.number, u.created_at FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
+         WHERE u.printed_at IS NULL AND u.created_at >= ?
+       ORDER BY created_at`,
+    )
+    .all(since, since, since) as { name: string }[]
+  return rows.map((r) => r.name)
 }

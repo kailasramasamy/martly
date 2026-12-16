@@ -22,8 +22,8 @@ interface Options {
 export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHeld, scanRef }: Options): void {
   const idle = dialog.kind === "none"
   useScanner(billing.scan, idle)
-  // the item explorer looks scans up itself
-  useScanGuard(!idle && dialog.kind !== "items", () => billing.setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" }))
+  // the item explorer looks scans up itself, and Past bills uses them for returned items
+  useScanGuard(!idle && dialog.kind !== "items" && dialog.kind !== "bills", billing.refuseScan)
   useTypeToFocus(scanRef, idle)
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),

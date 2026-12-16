@@ -22,5 +22,6 @@ export const DEFAULT_SETTINGS: PosSettings = {
     // set on each counter before its first bill: two counters sharing a code would repeat bill numbers
     counterCode: "",
     upiId: "",
+    returnDays: 7,
   },
 }

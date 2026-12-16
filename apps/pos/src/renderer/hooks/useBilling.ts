@@ -3,13 +3,15 @@ import { billTotals } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
 import { ipcErrorMessage } from "../../shared/errors"
 import { buildReceipt } from "../../shared/receipt"
+import { buildRefundSlip, buildUndoSlip } from "../../shared/refundSlip"
+import { refundName, type Refund } from "../../shared/refunds"
 import type { Payment } from "../../shared/payments"
-import type { BillSummary, PosSettings, Product } from "../../shared/types"
+import type { BillSummary, PosSettings, Product, SavedBill } from "../../shared/types"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
 import { useOpenBills } from "./useOpenBills"
-import { usePrinter } from "./usePrinter"
+import { usePrinter, type PrintJob } from "./usePrinter"
 
 /** What the cashier needs right after a sale: which bill, and the change to hand back */
 export interface LastSale {
@@ -29,7 +31,7 @@ export function useBilling(settings: PosSettings | null) {
   const cart = useLimitedCart(setNotice)
   const { lines, clear, restore } = cart
   const openBills = useOpenBills({ lines, clear, restore, setNotice })
-  const receipts = useReceipts(settings, setNotice)
+  const receipts = useReceipts(setNotice)
   const { print, clearLast } = receipts
   const totals = useMemo(() => billTotals(lines), [lines])
 
@@ -42,9 +44,11 @@ export function useBilling(settings: PosSettings | null) {
     clearLast()
     setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, payments })
     setNotice({ tone: "info", text: `Bill ${sale.invoiceNo} saved` })
-    void print({ name: `Bill ${sale.invoiceNo}`, saleId: sale.id, drawer: payments.some((p) => p.method === "cash"), build: () => savedReceipt(sale.id, settings) })
+    void print({ name: `Bill ${sale.invoiceNo}`, docId: sale.id, drawer: payments.some((p) => p.method === "cash"), build: () => savedReceipt(sale.id) })
   }, [lines, settings, clear, clearLast, print])
 
+  /** A scan while a window that can't use it is open */
+  const refuseScan = () => setNotice({ tone: "error", text: "Scan not added: close this window, then scan again" })
   /** A printout that isn't a sale (the settings test page) */
   const printPage = (bytes: Uint8Array) => {
     setLastSale(null)
@@ -54,20 +58,36 @@ export function useBilling(settings: PosSettings | null) {
   const printPastBill = (bill: BillSummary) => {
     if (receipts.refuseIfPrinting()) return Promise.resolve()
     setLastSale(null)
-    return receipts.printSaved(bill.id, bill.invoiceNo)
+    return receipts.printAndSay({ name: `Bill ${bill.invoiceNo}`, docId: bill.id, drawer: false, build: () => savedReceipt(bill.id) })
   }
-  return { ...cart, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, printPage, printPastBill }
+  /** The latest slip of a refund: its own, or that of undoing it. Right after either, it also opens the drawer for cash */
+  const printRefund = (bill: Pick<SavedBill, "id" | "invoiceNo">, refund: Refund, opensDrawer: boolean) => {
+    setLastSale(null)
+    const { id, method } = refund.undo ?? refund
+    const drawer = opensDrawer && method === "cash" && refund.totals.payablePaise > 0
+    return receipts.printAndSay({ name: refundName(refund, bill), docId: id, drawer, build: () => refundSlip(bill.id, id) })
+  }
+  return { ...cart, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
 }
 
-/** Read just before printing, so whether it's a duplicate is decided by what has really printed. */
-async function savedReceipt(saleId: string, { store, printer }: PosSettings): Promise<Uint8Array> {
-  const bill = await pos.getBill(saleId)
+/** Paper for a saved bill. The bill and the settings are read just before printing: it may have printed, or they may have changed, since. */
+async function savedReceipt(saleId: string): Promise<Uint8Array> {
+  const [bill, { store, printer }] = await Promise.all([pos.getBill(saleId), pos.getSettings()])
   if (!bill) throw new Error("Bill not found")
   return buildReceipt({ ...bill, createdAt: new Date(bill.createdAt), duplicate: bill.printed }, store, printer, rasterizeText)
 }
 
-/** Printing of saved bills: first prints, copies marked DUPLICATE, and F10. */
-function useReceipts(settings: PosSettings | null, setNotice: (notice: Notice) => void) {
+/** docId: a refund, or the undoing of one */
+async function refundSlip(saleId: string, docId: string): Promise<Uint8Array> {
+  const [bill, { store, printer }] = await Promise.all([pos.getBill(saleId), pos.getSettings()])
+  const refund = bill?.refunds.find((r) => r.id === docId || r.undo?.id === docId)
+  if (!bill || !refund) throw new Error("Refund not found")
+  if (refund.undo?.id === docId) return buildUndoSlip(refund, refund.undo, bill, store, printer, rasterizeText)
+  return buildRefundSlip(refund, bill, store, printer, rasterizeText)
+}
+
+/** Printing of saved bills and refunds: first prints, copies marked DUPLICATE, and F10. */
+function useReceipts(setNotice: (notice: Notice) => void) {
   const { last, setLast, print, retryFailed, isPrinting } = usePrinter(setNotice)
   const clearLast = useCallback(() => setLast(null), [setLast])
 
@@ -75,20 +95,17 @@ function useReceipts(settings: PosSettings | null, setNotice: (notice: Notice) =
     if (isPrinting()) setNotice({ tone: "info", text: "Still printing…" })
     return isPrinting()
   }
-  const printSaved = async (saleId: string, invoiceNo: string): Promise<void> => {
-    if (!settings) return
-    const build = () => savedReceipt(saleId, settings)
-    if (await print({ name: `Bill ${invoiceNo}`, saleId, drawer: false, build })) setNotice({ tone: "info", text: `Bill ${invoiceNo} sent to the printer` })
+  /** For prints someone asked for: says so when it has gone to the printer */
+  const printAndSay = async (job: PrintJob): Promise<void> => {
+    if (await print(job)) setNotice({ tone: "info", text: `${job.name} sent to the printer` })
   }
-
   /** F10: whatever failed to print, or else the last printout again */
   const reprint = () => {
     if (refuseIfPrinting()) return
     if (retryFailed() || !last) return
-    if (last.saleId) void printSaved(last.saleId, last.name.replace(/^Bill /, ""))
-    else void print({ name: last.name, drawer: false, build: () => last.bytes })
+    void printAndSay({ name: last.name, docId: last.docId, drawer: false, build: last.build })
   }
-  return { last, clearLast, print, printSaved, refuseIfPrinting, reprint }
+  return { last, clearLast, print, printAndSay, refuseIfPrinting, reprint }
 }
 
 /** The cart as scans and keys use it: says so when an item isn't found or a quantity is too large. */
