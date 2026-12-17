@@ -1,8 +1,10 @@
 import { formatRupees, lineTotals } from "../../../shared/billing"
+import { savedPaise } from "../../../shared/mrp"
 import { taxLabel } from "../../../shared/items"
 import { METHOD_LABEL, settle } from "../../../shared/payments"
 import { returnedQty, type ApprovalKind, type Refund } from "../../../shared/refunds"
 import type { CartLine, SavedBill } from "../../../shared/types"
+import { lineText, qtyText } from "../../../shared/weight"
 import type { usePanes } from "../../hooks/usePanes"
 import { ItemsHeading } from "../ItemsHeading"
 import { BillActions } from "./BillActions"
@@ -43,6 +45,7 @@ export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefu
           <span>Total</span>
           <span className="tabular-nums">₹{formatRupees(totals.payablePaise)}</span>
         </div>
+        {savedPaise(bill.lines) > 0 && <Row label="Customer saved" paise={savedPaise(bill.lines)} />}
         {payments.map((p, i) => <Row key={i} label={`Paid ${METHOD_LABEL[p.method]}${p.reference ? ` · ${p.reference}` : ""}`} paise={p.amountPaise} />)}
         {payments.some((p) => p.method === "cash") && <Row label="Change" paise={settle(totals.payablePaise, payments).changePaise} />}
         <BillActions bill={bill} ready={ready} onPrint={onPrint} onRefund={onRefund} />
@@ -52,14 +55,14 @@ export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefu
 }
 
 function LineRow({ line, returned }: { line: CartLine; returned: number }) {
-  const { product, qty } = line
+  const { product } = line
   return (
     <tr className="border-b border-slate-100 align-top">
       <td className="py-2 pr-3">
         <div className="font-medium">{product.name}</div>
-        <div className="text-sm text-slate-400">{taxLabel(product)}{returned > 0 && <b className="text-red-600"> · {returned} returned</b>}</div>
+        <div className="text-sm text-slate-400">{taxLabel(product)}{product.mrpPaise !== null && ` · MRP ${formatRupees(product.mrpPaise)}`}{returned > 0 && <b className="text-red-600"> · {qtyText(product, returned)} returned</b>}</div>
       </td>
-      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{qty} × {formatRupees(product.pricePaise)}</td>
+      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{lineText(line)}</td>
       <td className="py-2 text-right font-medium tabular-nums">{formatRupees(lineTotals(line).amountPaise)}</td>
     </tr>
   )

@@ -25,12 +25,12 @@ export function searchProducts(db: Db, query: string, limit = 8): Product[] {
   const rows = db
     .prepare(
       `SELECT * FROM products
-       WHERE unlisted_code IS NULL AND ((${nameClauses.join(" AND ")}) ${barcodeClause})
+       WHERE unlisted_code IS NULL AND second_of IS NULL AND ((${nameClauses.join(" AND ")}) ${barcodeClause})
        ORDER BY CASE
          WHEN barcode = @whole THEN 0
          WHEN barcode LIKE '%' || @first ESCAPE '\\' THEN 1
          ELSE 2 END, 
-         (' ' || name || ' ' || COALESCE(name_ta, '')) NOT LIKE '% ' || @first || '%' ESCAPE '\\', stocked DESC, name NOT LIKE @first || '%' ESCAPE '\\', name
+         (' ' || name || ' ' || COALESCE(name_ta, '')) NOT LIKE '% ' || @first || '%' ESCAPE '\\', (stocked OR kg_price_paise IS NOT NULL) DESC, name NOT LIKE @first || '%' ESCAPE '\\', name
        LIMIT @limit`,
     )
     .all(params) as ProductRow[]

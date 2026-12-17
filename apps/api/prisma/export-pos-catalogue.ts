@@ -17,8 +17,8 @@ const loadListings = (storeId: string) =>
   prisma.storeProduct.findMany({
     where: { storeId },
     select: {
-      id: true, price: true, carried: true,
-      variant: { select: { name: true, barcode: true, imageUrl: true } },
+      id: true, price: true, mrp: true, carried: true,
+      variant: { select: { name: true, barcode: true, imageUrl: true, mrp: true } },
       product: {
         select: {
           name: true, translations: true, hsnCode: true, gstPercent: true, imageUrl: true, foodType: true,
@@ -37,8 +37,9 @@ function tamilName(translations: unknown): string | null {
   return ta?.name ?? null;
 }
 
-function toItem({ id, price, carried, variant, product }: Listing, inHouse: Map<string, string>) {
+function toItem({ id, price, mrp: storeMrp, carried, variant, product }: Listing, inHouse: Map<string, string>) {
   const nameTa = tamilName(product.translations);
+  const mrp = storeMrp ?? variant.mrp;
   return {
     id,
     barcode: variant.barcode || inHouse.get(id) || null,
@@ -47,6 +48,7 @@ function toItem({ id, price, carried, variant, product }: Listing, inHouse: Map<
     hsn: product.hsnCode,
     gstRate: product.gstPercent === null ? null : Number(product.gstPercent),
     pricePaise: Math.round(Number(price) * 100),
+    mrpPaise: mrp === null ? null : Math.round(Number(mrp) * 100),
     imageUrl: variant.imageUrl ?? product.imageUrl,
     category: product.subcategory?.category.name ?? null,
     subcategory: product.subcategory?.name ?? null,

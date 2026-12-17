@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { billTotals } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
+import { aboveMrpText, isAboveMrp, savedPaise } from "../../shared/mrp"
 import { ipcErrorMessage } from "../../shared/errors"
 import { buildReceipt } from "../../shared/receipt"
 import type { SalesReport } from "../../shared/salesReport"
@@ -11,12 +12,14 @@ import type { Payment } from "../../shared/payments"
 import { isFullBarcode } from "../../shared/searchSelection"
 import type { BillSummary, PosSettings, Product, SavedBill } from "../../shared/types"
 import { billedAlready, missedText } from "../../shared/unlisted"
+import { kilosText, MAX_LINE_GRAMS, typedQty } from "../../shared/weight"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
 import { useCashPaper } from "./useCashPaper"
 import { useOpenBills } from "./useOpenBills"
 import { usePrinter, type PrintJob } from "./usePrinter"
+import { useQuestions } from "./useQuestions"
 
 /** What the cashier needs right after a sale: which bill, and the change to hand back */
 export interface LastSale {
@@ -33,6 +36,8 @@ export interface Notice {
 export function useBilling(settings: PosSettings | null) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [lastSale, setLastSale] = useState<LastSale | null>(null)
+  /** Goes up when a price changes: what was found before it is out of date */
+  const [priceTurn, setPriceTurn] = useState(0)
   const cart = useLimitedCart(setNotice)
   const { lines, missed, clear, restore } = cart
   const openBills = useOpenBills({ lines, missed, clear, restore, setNotice })
@@ -43,11 +48,12 @@ export function useBilling(settings: PosSettings | null) {
     return receipts.printAndSay(job)
   })
   const totals = useMemo(() => billTotals(lines), [lines])
+  const saved = useMemo(() => savedPaise(lines), [lines])
 
   /** Returns once the bill is saved; printing carries on after, so a slow printer never holds up the counter. */
   const checkout = useCallback(async (payments: Payment[]) => {
     if (!settings) return
-    const sale = await pos.saveSale({ lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty })), payments })
+    const sale = await pos.saveSale({ lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty, byWeight: l.product.byWeight })), payments })
     // from here the bill exists: empty the cart first, so nothing after this can lead to it being saved twice
     clear()
     clearLast()
@@ -76,7 +82,7 @@ export function useBilling(settings: PosSettings | null) {
     const drawer = opensDrawer && method === "cash" && refund.totals.payablePaise > 0
     return receipts.printAndSay({ name: refundName(refund, bill), docId: id, drawer, build: () => refundSlip(bill.id, id) })
   }
-  return { ...cart, ...cashPaper, printSales: receipts.printSales, refuseIfPrinting: receipts.refuseIfPrinting, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
+  return { ...cart, ...cashPaper, printSales: receipts.printSales, refuseIfPrinting: receipts.refuseIfPrinting, openBills, totals, savedPaise: saved, priceTurn, pricesChanged: () => setPriceTurn((turn) => turn + 1), notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
 }
 
 /** Paper for a saved bill. The bill and the settings are read just before printing: it may have printed, or they may have changed, since. */
@@ -130,46 +136,98 @@ function useReceipts(setNotice: (notice: Notice) => void) {
 function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   const cart = useCart()
   const { lines, missed, add: addLine, changeQty: changeLine, dropTarget, miss } = cart
+  const { question, ask, next } = useQuestions()
 
-  const fits = (productId: string, extra: number) => {
-    const qty = lines.find((l) => l.product.id === productId)?.qty ?? 0
-    if (extra <= 0 || qty + extra <= MAX_QTY) return true
-    setNotice({ tone: "error", text: `Not added: one item can't go over ${MAX_QTY} on a bill` })
+  const refuse = (text: string) => setNotice({ tone: "error", text })
+  const fits = (product: Product, extra: number) => {
+    const qty = lines.find((l) => l.product.id === product.id)?.qty ?? 0
+    if (extra <= 0 || qty + extra <= (product.byWeight ? MAX_LINE_GRAMS : MAX_QTY)) return true
+    refuse(`Not added: one item can't go over ${product.byWeight ? kilosText(MAX_LINE_GRAMS) : MAX_QTY} on a bill`)
     return false
   }
-  const add = (product: Product, qty = 1) => {
+  /** False when it would be too much for one row */
+  const addQty = (product: Product, qty: number): boolean => {
     // the refused item becomes the highlighted one, so "6*" typed next corrects it and not another
-    if (!fits(product.id, qty)) return cart.highlight(lines.findIndex((l) => l.product.id === product.id))
+    if (!fits(product, qty)) {
+      cart.highlight(lines.findIndex((l) => l.product.id === product.id))
+      return false
+    }
     setNotice(null)
     addLine(product, qty)
+    return true
   }
-  const changeQty = (productId: string, delta: number) => {
-    if (fits(productId, delta)) changeLine(productId, delta)
+  /** False when that number isn't possible */
+  const addTyped = (product: Product, typed: number | null): boolean => {
+    const qty = typedQty(product, typed ?? 1)
+    if (typeof qty === "number") return addQty(product, qty)
+    refuse(`Not added. ${qty}`)
+    // "6*" typed next must not change the item scanned before it
+    dropTarget()
+    return false
+  }
+  /** typed: the number in "6*", null without one. An item sold by weight then asks for it; one with two MRPs asks which */
+  const add = (product: Product, typed: number | null = null) => {
+    if (product.second) ask("mrp", product, { typed })
+    else if (product.byWeight && typed === null) ask("weight", product)
+    else addTyped(product, typed)
+  }
+  /** "6*" on its own sets the highlighted row */
+  const setTyped = (typed: number) => {
+    const { highlightedLine: line, highlightedMissed: row } = cart
+    const product = line?.product ?? { name: "This item", byWeight: false }
+    const qty = typedQty(product, typed)
+    if (typeof qty === "string") return refuse(qty)
+    if (line) cart.setQty(line.product.id, qty)
+    else if (row) cart.setMissed(row.barcode, qty)
+    setNotice(null)
+  }
+  const changeQty = (product: Product, delta: number) => {
+    if (product.byWeight) ask("weight", product, { replaces: true })
+    else if (fits(product, delta)) changeLine(product.id, delta)
+  }
+  /** The weight was typed */
+  const weighed = (grams: number): null => {
+    if (!question) return null
+    if (question.replaces) cart.setQty(question.product.id, grams)
+    // a red row stays until its item is really billed
+    else if (addQty(question.product, grams) && question.missed) cart.setMissed(question.missed, 0)
+    next()
+    return null
+  }
+  const choseMrp = (pack: Product) => {
+    if (question && addTyped(pack, question.typed) && question.missed) cart.setMissed(question.missed, 0)
+    next()
+  }
+  const noAnswer = () => {
+    // "2*" typed next must not change the item scanned before it
+    if (question && !question.replaces && !question.missed) dropTarget()
+    next()
   }
   /** Only a barcode becomes a red row, not a search that was typed */
-  const missOrDrop = (code: string, qty: number, scanned: boolean): boolean => {
+  const missOrDrop = (code: string, typed: number | null, scanned: boolean): boolean => {
     const isBarcode = scanned || isFullBarcode(code)
-    if (isBarcode) miss(code, qty)
+    // a weight says nothing about how many there are
+    if (isBarcode) miss(code, typed !== null && Number.isInteger(typed) ? typed : 1)
     // "6*" typed after a search that found nothing must not change the item scanned before it
     else dropTarget()
     return isBarcode
   }
-  const lookUp = async (code: string, qty: number, scanned: boolean): Promise<boolean> => {
+  const lookUp = async (code: string, typed: number | null, scanned: boolean): Promise<boolean> => {
     const product = (await pos.findByBarcode(code)) ?? billedAlready(lines, code)
-    if (product) add(product, qty)
+    if (product) add(product, typed)
     else {
-      const isRow = missOrDrop(code, qty, scanned)
+      const isRow = missOrDrop(code, typed, scanned)
       setNotice({ tone: "error", text: isRow ? `Not billed: ${code} isn't in the list. Press Enter to type its price, or Delete to remove it` : `No item has the barcode "${code}"` })
     }
     return product !== undefined
   }
   const lookups = useRef<Promise<unknown>>(Promise.resolve())
   /** True when the barcode was found. */
-  const scan = (barcode: string, qty = 1, scanned = true): Promise<boolean> => {
+  const scan = (barcode: string, typed: number | null = null, scanned = true): Promise<boolean> => {
     const code = barcode.trim()
     // never rejects: payment and hold wait for every lookup, so a failed one must not block them for good
-    const lookup = lookUp(code, qty, scanned).catch((err: unknown) => {
-      const isRow = missOrDrop(code, qty, scanned)
+    const lookup = lookUp(code, typed, scanned).catch((err: unknown) => {
+      const isRow = missOrDrop(code, typed, scanned)
       setNotice({ tone: "error", text: `${isRow ? "Not billed, press Enter to try again" : "The search failed, try again"}: ${ipcErrorMessage(err)}` })
       return false
     })
@@ -181,13 +239,20 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   /** A red row becomes a line of the bill */
   const billMissed = (barcode: string, product: Product) => {
     const qty = missed.find((m) => m.barcode === barcode)?.qty
-    if (!qty || !fits(product.id, qty)) return
+    if (!qty) return
+    if (product.second) return ask("mrp", product, { typed: qty, missed: barcode })
+    if (product.byWeight) return ask("weight", product, { missed: barcode })
+    if (!fits(product, qty)) return
     cart.setMissed(barcode, 0)
-    add(product, qty)
+    addQty(product, qty)
   }
-  const pointToMissed = () => {
-    cart.highlight(lines.length)
-    setNotice({ tone: "error", text: `${missedText(missed)}: press Enter to type the price, or Delete to remove it` })
+  const aboveMrp = lines.findIndex((l) => isAboveMrp(l.product))
+  /** A red row, or an item priced above its MRP */
+  const cannotPay = missed.length > 0 || aboveMrp >= 0
+  const pointToProblem = () => {
+    cart.highlight(missed.length > 0 ? lines.length : aboveMrp)
+    if (missed.length > 0) refuse(`${missedText(missed)}: press Enter to type the price, or Delete to remove it`)
+    else refuse(`${lines[aboveMrp].product.name} can't be billed: ${aboveMrpText(lines[aboveMrp].product)}. Press Delete to take it off, and tell a manager`)
   }
-  return { ...cart, add, changeQty, scan, scansDone, billMissed, pointToMissed }
+  return { ...cart, add, setTyped, changeQty, question, weighed, choseMrp, noAnswer, scan, scansDone, billMissed, cannotPay, pointToProblem }
 }

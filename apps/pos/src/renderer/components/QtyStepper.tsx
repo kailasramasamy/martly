@@ -1,8 +1,19 @@
+import { kilosText } from "../../shared/weight"
+
 interface Props {
   qty: number
   /** The count being typed for it, shown as an edit field until Enter */
   pending: number | null
   onChange: (delta: number) => void
+}
+
+/** The weight of a row sold by weight; Enter or a click types another. */
+export function WeightCell({ grams, pending, onChange }: { grams: number; pending: number | null; onChange: () => void }) {
+  return (
+    <button tabIndex={-1} onClick={onChange} aria-label="Change weight" className={`mx-auto block whitespace-nowrap rounded-lg px-3 py-1.5 text-lg font-semibold tabular-nums ${pending === null ? "bg-slate-100 hover:bg-slate-200" : "border-2 border-amber-500 bg-white font-bold text-amber-800"}`}>
+      {pending === null ? kilosText(grams) : `${pending} kg ↵`}
+    </button>
+  )
 }
 
 /** A row's quantity between − and +. */

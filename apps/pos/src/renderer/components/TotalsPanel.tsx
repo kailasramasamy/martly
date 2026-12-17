@@ -4,13 +4,15 @@ import { missedText, type MissedScan } from "../../shared/unlisted"
 
 interface Props {
   totals: BillTotals
+  /** Below the MRPs */
+  savedPaise: number
   missed: MissedScan[]
   onPay: () => void
   onHold: () => void
   onClear: () => void
 }
 
-export function TotalsPanel({ totals, missed, onPay, onHold, onClear }: Props) {
+export function TotalsPanel({ totals, savedPaise, missed, onPay, onHold, onClear }: Props) {
   const empty = totals.itemCount === 0 && missed.length === 0
   const row = (label: string, paise: number) => (
     <div className="flex justify-between text-slate-600">
@@ -31,6 +33,7 @@ export function TotalsPanel({ totals, missed, onPay, onHold, onClear }: Props) {
         <span className="text-lg font-semibold">Total</span>
         <span className="text-4xl font-bold tabular-nums">₹{formatRupees(totals.payablePaise)}</span>
       </div>
+      {savedPaise > 0 && <p className="rounded-xl bg-emerald-50 px-4 py-2 text-center font-semibold text-emerald-800">Customer saves ₹{formatRupees(savedPaise)}</p>}
       {missed.length > 0 && <p className="rounded-xl bg-red-600 px-4 py-2 text-center text-lg font-semibold text-white">{missedText(missed)}</p>}
       <button
         disabled={empty}

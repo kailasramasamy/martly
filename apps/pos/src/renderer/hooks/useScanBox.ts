@@ -7,8 +7,9 @@ import { useProductSearch } from "./useProductSearch"
 
 export interface ScanBoxActions {
   /** scanned: it came from the scanner, not from typing. Resolves to false when no item has that barcode */
-  onBarcode: (barcode: string, qty: number, scanned: boolean) => Promise<boolean>
-  onPick: (product: Product, qty: number) => void
+  onBarcode: (barcode: string, qty: number | null, scanned: boolean) => Promise<boolean>
+  /** qty: the number in "6*", null without one */
+  onPick: (product: Product, qty: number | null) => void
   /** "6*" on its own: set the highlighted cart line to 6 */
   onSetQty: (qty: number) => void
   /** Enter in the empty box */
@@ -30,7 +31,7 @@ export function useScanBox({ onBarcode, onPick, onSetQty, onEnter }: ScanBoxActi
   const selected = choice?.list === results ? choice.index : defaultSelection(rest, results.length)
 
   const pick = (product: Product) => {
-    onPick(product, qty ?? 1)
+    onPick(product, qty)
     setValue("")
   }
   const detector = useRef(createScanDetector())
@@ -39,12 +40,12 @@ export function useScanBox({ onBarcode, onPick, onSetQty, onEnter }: ScanBoxActi
     setValue("")
     const code = scanned.current
     scanned.current = null
-    if (code) return void (await onBarcode(scannedBarcode(rest, code), qty ?? 1, true))
+    if (code) return void (await onBarcode(scannedBarcode(rest, code), qty, true))
     // a row chosen with the arrows is meant as seen; the pre-selected one only counts if it's for this text
     const picked = listOpen && (fresh || choice?.list === results) ? results[selected] : undefined
-    if (picked) return onPick(picked, qty ?? 1)
+    if (picked) return onPick(picked, qty)
     if (!rest) return qty ? onSetQty(qty) : onEnter()
-    const found = await onBarcode(rest, qty ?? 1, false)
+    const found = await onBarcode(rest, qty, false)
     if (!found && !fresh && !isFullBarcode(rest)) bringBack(value)
   }
   /** Enter came before the search ran: show the matches after all, selected so a new scan replaces the text. */
@@ -57,6 +58,8 @@ export function useScanBox({ onBarcode, onPick, onSetQty, onEnter }: ScanBoxActi
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     scanned.current = detector.current.push(e.key, e.timeStamp)
+    // Enter still held down from a window that just closed
+    if (e.key === "Enter" && e.repeat) return e.preventDefault()
     if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault()
       setChoice({ list: results, index: moveSelection(selected, e.key === "ArrowDown" ? 1 : -1, results.length) })

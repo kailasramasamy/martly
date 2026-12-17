@@ -18,4 +18,7 @@ const repeated = loadCatalogue(db, items)
 const { n } = db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number }
 db.close()
 console.log(`${items.length} items loaded; the counter now has ${n}`)
+const aboveMrp = items.filter((i) => i.stocked && i.mrpPaise && i.pricePaise > i.mrpPaise)
+// the counter refuses to bill these: fix the price or MRP in Martly, then export and load again
+if (aboveMrp.length > 0) console.log(`Priced above their MRP, can't be billed until fixed in Martly:\n${aboveMrp.map((i) => `  ${i.name}: ₹${i.pricePaise / 100} above MRP ₹${i.mrpPaise! / 100}`).join("\n")}`)
 if (repeated.length > 0) console.log(`Barcodes on more than one item, kept on the first: ${repeated.join(", ")}`)

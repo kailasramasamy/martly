@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { billTotals, financialYearCode, invoiceNumber, lineTotals } from "../shared/billing"
+import { aboveMrpText, isAboveMrp } from "../shared/mrp"
 import { settle, settlementProblem, type Payment } from "../shared/payments"
 import { isCounterCode } from "../shared/settings"
 import type { Stamp } from "../shared/staff"
@@ -22,6 +23,8 @@ function resolveLines(db: Db, input: SaleInput): CartLine[] {
     const product = products.get(l.productId)
     if (!product) throw new InvalidSaleError(`Unknown product ${l.productId}`)
     if (!Number.isInteger(l.qty) || l.qty <= 0) throw new InvalidSaleError(`Bad quantity for ${product.name}`)
+    if (product.byWeight !== (l.byWeight ?? false)) throw new InvalidSaleError(`${product.name} is sold ${product.byWeight ? "by weight" : "by the piece"} now: take it off the bill and add it again`)
+    if (isAboveMrp(product)) throw new InvalidSaleError(`${product.name} can't be billed: ${aboveMrpText(product)}`)
     return { product, qty: l.qty }
   })
 }
@@ -69,17 +72,17 @@ export function saveSale(db: Db, input: SaleInput, counterCode: string, by?: Sta
 
 /** A line as sold, with everything Martly needs even if the product has changed by the time it syncs. */
 function soldLine(line: CartLine) {
-  const { id, barcode, name, hsn, gstRate, pricePaise } = line.product
-  return { productId: id, barcode, name, hsn, gstRate, pricePaise, qty: line.qty, ...lineTotals(line) }
+  const { id, barcode, name, hsn, gstRate, pricePaise, mrpPaise, byWeight } = line.product
+  return { productId: id, barcode, name, hsn, gstRate, pricePaise, mrpPaise, byWeight, qty: line.qty, ...lineTotals(line) }
 }
 
 function insertLines(db: Db, saleId: string, lines: CartLine[]): void {
   const insert = db.prepare(
-    `INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise, barcode, name, name_ta, hsn, gst_rate)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sale_lines (sale_id, line_no, product_id, qty, price_paise, barcode, name, name_ta, hsn, gst_rate, by_weight, mrp_paise)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   lines.forEach(({ product: p, qty }, i) =>
-    insert.run(saleId, i + 1, p.id, qty, p.pricePaise, p.barcode, p.name, p.nameTa, p.hsn, p.gstRate))
+    insert.run(saleId, i + 1, p.id, qty, p.pricePaise, p.barcode, p.name, p.nameTa, p.hsn, p.gstRate, p.byWeight ? 1 : 0, p.mrpPaise))
 }
 
 function insertPayments(db: Db, saleId: string, payments: Payment[]): void {

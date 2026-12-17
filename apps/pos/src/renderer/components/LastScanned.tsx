@@ -1,5 +1,5 @@
-import { formatRupees } from "../../shared/billing"
 import type { CartLine, Product } from "../../shared/types"
+import { qtyText, rateText } from "../../shared/weight"
 import { ZoomableThumb } from "./ZoomableThumb"
 
 /** The item just added, with its photo, so the cashier can check it matches the pack in hand. */
@@ -14,7 +14,7 @@ export function LastScanned({ line, onZoom }: { line: CartLine | undefined; onZo
         {product.nameTa && <div className="truncate text-sm text-slate-500">{product.nameTa}</div>}
       </div>
       <span className="text-lg tabular-nums text-slate-600">
-        ₹{formatRupees(product.pricePaise)} × {qty}
+        ₹{rateText(product)} × {qtyText(product, qty)}
       </span>
     </div>
   )

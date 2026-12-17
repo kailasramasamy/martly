@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
-import { formatRupees } from "../../shared/billing"
 import { largeImageSrc } from "../../shared/thumbnails"
 import type { Product } from "../../shared/types"
+import { rateText } from "../../shared/weight"
 
 /** Enlarged product photo, so the cashier can check it against the pack in hand. Esc or a tap anywhere closes it. */
 export function ImageViewer({ product, onClose }: { product: Product; onClose: () => void }) {
@@ -26,7 +26,7 @@ export function ImageViewer({ product, onClose }: { product: Product; onClose: (
             {product.nameTa && <div className="text-slate-500">{product.nameTa}</div>}
             <div className="mt-1 font-mono text-sm text-slate-400">{product.barcode ?? "No barcode"}</div>
           </div>
-          <div className="text-2xl font-bold tabular-nums">₹{formatRupees(product.pricePaise)}</div>
+          <div className="text-2xl font-bold tabular-nums">₹{rateText(product)}</div>
         </div>
         <p className="mt-3 text-center text-xs text-slate-400">Tap anywhere or press Esc to close</p>
       </div>

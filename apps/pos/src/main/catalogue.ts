@@ -46,10 +46,10 @@ export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
   const classify = db.prepare("UPDATE products SET category = @category, subcategory = @subcategory, brand = @brand, food = @food WHERE id = @id")
   const freeBarcode = db.prepare("UPDATE products SET barcode = NULL WHERE id = ? OR barcode = ?")
   const upsert = db.prepare(
-    `INSERT INTO products (id, barcode, name, name_ta, hsn, gst_rate, price_paise, image_url, category, subcategory, brand, food, stocked, listing_id)
-     VALUES (@id, @barcode, @name, @nameTa, @hsn, @gstRate, @pricePaise, @imageUrl, @category, @subcategory, @brand, @food, @stocked, @listingId)
+    `INSERT INTO products (id, barcode, name, name_ta, hsn, gst_rate, price_paise, mrp_paise, image_url, category, subcategory, brand, food, stocked, listing_id)
+     VALUES (@id, @barcode, @name, @nameTa, @hsn, @gstRate, @pricePaise, @mrpPaise, @imageUrl, @category, @subcategory, @brand, @food, @stocked, @listingId)
      ON CONFLICT(id) DO UPDATE SET barcode = excluded.barcode, name = excluded.name, name_ta = excluded.name_ta, hsn = excluded.hsn,
-       gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, image_url = excluded.image_url, category = excluded.category,
+       gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, mrp_paise = excluded.mrp_paise, image_url = excluded.image_url, category = excluded.category,
        subcategory = excluded.subcategory, brand = excluded.brand, food = excluded.food, stocked = excluded.stocked, listing_id = excluded.listing_id`,
   )
   const seen = new Set<string>()
@@ -64,7 +64,7 @@ export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
     const ids = assignRows(db, coded)
     const rows = coded.map((item) => {
       const groups = { category: item.category ?? "Uncategorised", subcategory: item.subcategory ?? "Other" }
-      return { ...item, ...groups, listingId: item.id, hsn: item.hsn ?? "", stocked: item.stocked ? 1 : 0, id: ids.get(item.id) ?? item.id }
+      return { ...item, ...groups, listingId: item.id, hsn: item.hsn ?? "", mrpPaise: item.mrpPaise || null, stocked: item.stocked ? 1 : 0, id: ids.get(item.id) ?? item.id }
     })
     const [samples, real] = [rows.filter((r) => isSample(r.id)), rows.filter((r) => !isSample(r.id))]
     samples.forEach((row) => classify.run(row))

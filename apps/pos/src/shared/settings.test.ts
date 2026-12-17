@@ -17,3 +17,13 @@ test("printer sizes that would break a receipt are refused", () => {
     assert.ok(settingsProblem({ ...base, printer: { ...base.printer, ...patch } }), JSON.stringify(patch))
   }
 })
+
+test("the shop's details may be left empty, but not be wrong", () => {
+  const base = withCode("C1")
+  const store = (patch: object) => settingsProblem({ ...base, store: { ...base.store, ...patch } })
+  assert.equal(store({ phone: "04342 123456", email: "psb@gmail.com", website: "https://psbstores.in", fssai: "12345678901234" }), null)
+  assert.match(store({ phone: "call me" }) ?? "", /phone/)
+  assert.match(store({ email: "psb.gmail.com" }) ?? "", /email/)
+  assert.match(store({ website: "psb stores" }) ?? "", /website/)
+  assert.match(store({ fssai: "1234" }) ?? "", /14 digits/)
+})

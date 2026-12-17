@@ -2,6 +2,7 @@ import { formatRupees } from "../../shared/billing"
 import { buildTestPage } from "../../shared/testPage"
 import type { PosSettings } from "../../shared/types"
 import { missedText } from "../../shared/unlisted"
+import { qtyText } from "../../shared/weight"
 import type { useBilling } from "../hooks/useBilling"
 import type { Dialog } from "../lib/dialog"
 import { rasterizeText } from "../lib/raster"
@@ -15,10 +16,11 @@ import { ImageViewer } from "./ImageViewer"
 import { ItemsDialog } from "./items/ItemsDialog"
 import { PaymentDialog } from "./payment/PaymentDialog"
 import { PendingDialog } from "./refund/PendingDialog"
-import { SettingsDialog } from "./SettingsDialog"
+import { SettingsDialog } from "./settings/SettingsDialog"
 
 interface Props {
   dialog: Dialog
+  isManager: boolean
   billing: ReturnType<typeof useBilling>
   settings: PosSettings
   saveSettings: (settings: PosSettings) => Promise<void>
@@ -26,7 +28,7 @@ interface Props {
   onClose: () => void
 }
 
-export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnswer, onClose }: Props) {
+export function Dialogs({ dialog, isManager, billing, settings, saveSettings, onPendingAnswer, onClose }: Props) {
   const testPrint = async (next: PosSettings) => {
     await saveSettings(next)
     const bytes = buildTestPage(next.printer, rasterizeText)
@@ -46,9 +48,9 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnsw
     case "pay":
       return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
     case "settings":
-      return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); onClose() }} />
+      return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); billing.setNotice({ tone: "info", text: "Settings saved" }); onClose() }} />
     case "items":
-      return <ItemsDialog lines={billing.lines} notice={billing.notice} onAdd={billing.add} onClose={onClose} />
+      return <ItemsDialog lines={billing.lines} isManager={isManager} covered={billing.question !== undefined} notice={billing.notice} onAdd={billing.add} onPriceChanged={billing.pricesChanged} onClose={onClose} />
     case "bills":
       return <BillsDialog notice={billing.notice} returnDays={settings.store.returnDays} onPrint={billing.printPastBill} onPrintRefund={billing.printRefund} onScan={billing.refuseScan} onClose={onClose} />
     case "hold":
@@ -77,7 +79,7 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnsw
       return (
         <ConfirmDialog
           title={`Remove ${dialog.line.product.name}?`}
-          detail={`Quantity ${dialog.line.qty} will be taken off the bill.`}
+          detail={`Quantity ${qtyText(dialog.line.product, dialog.line.qty)} will be taken off the bill.`}
           confirmLabel="Remove"
           onConfirm={confirmAndClose(() => billing.setQty(dialog.line.product.id, 0))}
           onCancel={onClose}

@@ -12,10 +12,11 @@ interface Props {
   /** Null adds someone */
   person: Staff | null
   onSaved: (message: string) => Promise<void>
-  onClose: () => void
+  /** Back to the list of Settings tabs */
+  onBack: () => void
 }
 
-export function StaffForm({ person, onSaved, onClose }: Props) {
+export function StaffForm({ person, onSaved, onBack }: Props) {
   const [name, setName] = useState(person?.name ?? "")
   const [role, setRole] = useState<Role>(person?.role ?? "cashier")
   const [pin, setPin] = useState("")
@@ -61,7 +62,7 @@ export function StaffForm({ person, onSaved, onClose }: Props) {
       {again.length >= pin.length && again !== pin && <p className="text-red-600">The two PINs are different</p>}
       {error && <p className="text-red-600">{error}</p>}
       <div className="flex gap-3">
-        <button type="button" tabIndex={-1} onClick={onClose} className={plainButton}>Close (Esc)</button>
+        <button type="button" tabIndex={-1} onClick={onBack} className={plainButton}>Back (Esc)</button>
         {person && <button type="button" tabIndex={-1} disabled={busy || !managerPin} onClick={setActive} className={plainButton}>{person.active ? "Has left" : "Is back"} (F8)</button>}
         <button tabIndex={-1} disabled={busy || !ready} className={`${primaryButton} flex-1`}>{person ? "Save" : "Add"} (Enter)</button>
       </div>

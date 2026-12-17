@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from "./defaults"
 import { decodeEscPos } from "./escpos/decoder"
 import { buildReceipt, dottedDivider, itemRow, twoColumns, withDrawerKick, wrapWords } from "./receipt"
 
-const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: "துவரம் பருப்பு", hsn: "0713", gstRate: 5, pricePaise: 16500 }
+const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: "துவரம் பருப்பு", hsn: "0713", gstRate: 5, pricePaise: 16500, byWeight: false, mrpPaise: null, second: null }
 
 test("two columns fill the exact width", () => {
   assert.equal(twoColumns("Item", "10.00", 12), "Item   10.00")
@@ -89,4 +89,11 @@ test("only a copy is marked DUPLICATE", () => {
     decodeEscPos(buildReceipt({ ...data, duplicate }, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null)).some((op) => op.type === "text" && op.text.includes("DUPLICATE"))
   assert.equal(has(true), true)
   assert.equal(has(false), false)
+})
+
+test("a bill shows the shop's phone, email, website and FSSAI number, and its own last lines", () => {
+  const store = { ...DEFAULT_SETTINGS.store, phone: "04342 123456", email: "psb@gmail.com", website: "psbstores.in", fssai: "12345678901234", footer: "Come again soon", footerTa: "", printReturnRule: true }
+  const text = Buffer.from(buildReceipt({ invoiceNo: "C1/2627/000002", createdAt: new Date(), lines: [{ product, qty: 1 }], totals: billTotals([{ product, qty: 1 }]), payments: [{ method: "cash", amountPaise: 20000 }] }, store, DEFAULT_SETTINGS.printer, null)).toString("latin1")
+  for (const part of ["Ph: 04342 123456 | psb@gmail.com", "psbstores.in", "FSSAI Lic. No: 12345678901234", "Returns within 7 days with this bill", "Come again soon"]) assert.ok(text.includes(part), part)
+  assert.ok(!text.includes("Visit again"))
 })

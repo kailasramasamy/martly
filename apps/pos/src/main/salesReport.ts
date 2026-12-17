@@ -34,23 +34,26 @@ function hoursOf(db: Db, { where, params }: Scope): HourSales[] {
 /** Everything sold less what came back, at the bill's prices; an item that only came back isn't listed. One that isn't in the shop's list is known by its barcode. */
 function itemsOf(db: Db, { where, params }: Scope): ItemSold[] {
   return db.prepare(
-    `SELECT COALESCE(p.unlisted_code, p.id) AS productId, ${TYPED_NAME} AS name, SUM(x.qty) AS qty, SUM(x.qty * x.price_paise) AS paise FROM (
-       SELECT l.product_id, l.qty, l.price_paise FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE ${where("s")}
-       UNION ALL SELECT l.product_id, -rl.qty, l.price_paise FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id
+    `SELECT COALESCE(p.unlisted_code, p.id) AS productId, ${TYPED_NAME} AS name, x.by_weight AS byWeight, SUM(x.qty) AS qty,
+       CAST(SUM(CASE WHEN x.by_weight THEN ROUND(x.qty * x.price_paise / 1000.0) ELSE x.qty * x.price_paise END) AS INTEGER) AS paise FROM (
+       SELECT l.product_id, l.qty, l.price_paise, l.by_weight FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE ${where("s")}
+       UNION ALL SELECT l.product_id, -rl.qty, l.price_paise, l.by_weight FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id
          JOIN sale_lines l ON l.sale_id = r.sale_id AND l.line_no = rl.line_no WHERE ${where("r")}
-       UNION ALL SELECT l.product_id, rl.qty, l.price_paise FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
+       UNION ALL SELECT l.product_id, rl.qty, l.price_paise, l.by_weight FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
          JOIN refund_lines rl ON rl.refund_id = r.id JOIN sale_lines l ON l.sale_id = r.sale_id AND l.line_no = rl.line_no WHERE ${where("u")}
-     ) x JOIN products p ON p.id = x.product_id GROUP BY productId HAVING SUM(x.qty) > 0 ORDER BY name`,
-  ).all({ ...params, noName: DEFAULT_NAME }) as ItemSold[]
+     ) x JOIN products sold ON sold.id = x.product_id JOIN products p ON p.id = COALESCE(sold.second_of, sold.id) GROUP BY productId, x.by_weight HAVING SUM(x.qty) > 0 ORDER BY name`,
+  ).all({ ...params, noName: DEFAULT_NAME }).map((r) => ({ ...(r as ItemSold), byWeight: (r as { byWeight: number }).byWeight === 1 }))
 }
 
 /** What this counter sold over some days. */
 export function salesReport(db: Db, days: Days, now = new Date()): SalesReport {
   const scope = scopeOf(days)
   const items = itemsOf(db, scope)
-  const top = (by: "qty" | "paise") => [...items].sort((a, b) => b[by] - a[by]).slice(0, TOP_ITEMS)
+  // a kilo ranks with a piece
+  const sold = (i: ItemSold) => (i.byWeight ? i.qty / 1000 : i.qty)
+  const top = (value: (item: ItemSold) => number) => [...items].sort((a, b) => value(b) - value(a)).slice(0, TOP_ITEMS)
   return {
     ...moneyTotals(db, scope), days, madeAt: now.toISOString(),
-    people: peopleOf(db, scope), hours: hoursOf(db, scope), topByAmount: top("paise"), topByQty: top("qty"),
+    people: peopleOf(db, scope), hours: hoursOf(db, scope), topByAmount: top((i) => i.paise), topByQty: top(sold),
   }
 }

@@ -1,8 +1,10 @@
+import type { BackupFile, BackupStatus, Restored, RestoreInput } from "./backup"
 import type { CashCount, CashMovement, CountResult, MovementInput, Session, ShiftReport } from "./cash"
 import type { Staff, StaffChange, StaffInput } from "./staff"
 import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
 import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
+import type { SecondPrice } from "./mrp"
 import type { Days, SalesReport } from "./salesReport"
 import type { MissedScan, UnlistedInput, UnlistedItem } from "./unlisted"
 
@@ -16,11 +18,18 @@ export interface Product {
   hsn: string
   /** Null when the shop hasn't set it; the bill then counts no GST and says so */
   gstRate: number | null
+  /** For one piece, or for a kilo of an item sold by weight */
   pricePaise: number
+  byWeight: boolean
+  /** Printed on the pack; null when it isn't known, or the item is sold by weight */
+  mrpPaise: number | null
+  /** Packs with another MRP are sold too: which one it is has to be asked */
+  second: SecondPrice | null
 }
 
 export interface CartLine {
   product: Product
+  /** Pieces, or grams of an item sold by weight */
   qty: number
 }
 
@@ -43,7 +52,8 @@ export interface BillTotals {
 
 /** Prices and totals are recomputed in the main process from its own product table. */
 export interface SaleInput {
-  lines: { productId: string; qty: number }[]
+  /** byWeight: how the cashier saw it, so grams are never taken for pieces */
+  lines: { productId: string; qty: number; byWeight?: boolean }[]
   /** One or more parts (cash, UPI, card) that together cover the bill */
   payments: Payment[]
 }
@@ -61,6 +71,7 @@ export interface OpenBillLine {
   name: string
   qty: number
   pricePaise: number
+  byWeight: boolean
 }
 
 /** A bill that isn't paid yet, with the scans on it that found no item */
@@ -136,7 +147,17 @@ export interface StoreInfo {
   name: string
   nameTa: string
   address: string
+  phone: string
+  email: string
+  website: string
   gstin: string
+  /** The food licence number, 14 digits; printed on bills when set */
+  fssai: string
+  /** The last lines of a bill, in English and Tamil; empty ones are left out */
+  footer: string
+  footerTa: string
+  /** Prints "Returns within N days with this bill" */
+  printReturnRule: boolean
   counterCode: string
   /** The shop's UPI ID (e.g. psbstores@okaxis); the payment QR is made from it. Empty: no QR shown */
   upiId: string
@@ -161,6 +182,16 @@ export interface PosApi {
   saveSale(input: SaleInput): Promise<SavedSale>
   getSettings(): Promise<PosSettings>
   saveSettings(settings: PosSettings): Promise<void>
+  backupStatus(): Promise<BackupStatus>
+  /** Asks for a folder; null when none was chosen. The rest of the backup calls are for managers too */
+  chooseBackupFolder(): Promise<string | null>
+  /** Backs up there at once, and every day from now on */
+  setBackupFolder(folder: string): Promise<BackupStatus>
+  backupNow(): Promise<BackupStatus>
+  /** This counter's backups in the folder, newest first; every counter's while this one has no code */
+  listBackups(): Promise<BackupFile[]>
+  /** Replaces everything on this counter with a backup and logs out; needs a manager's PIN */
+  restoreBackup(input: RestoreInput, pin: string): Promise<Restored>
   /** docId: the bill, refund or undone return this is the paper of, so it's remembered as printed */
   print(bytes: Uint8Array, docId?: string): Promise<PrintResult>
   /** The bill on screen, saved after every change so a power cut loses nothing */
@@ -214,6 +245,10 @@ export interface PosApi {
   unprintedBills(): Promise<string[]>
   /** The item explorer (F5) */
   exploreItems(query: ItemQuery): Promise<ItemResults>
+  /** Sells an item by weight at this price for a kilo, or by the piece again (null); managers only */
+  setKgPrice(productId: string, pricePaise: number | null): Promise<Product>
+  /** Adds or changes the item's other MRP, or takes it away (null); managers only */
+  setSecondPrice(productId: string, second: SecondPrice | null): Promise<Product>
   itemSales(productId: string): Promise<ItemSales>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>

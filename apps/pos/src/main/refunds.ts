@@ -3,6 +3,7 @@ import { creditNoteNumber, creditNoteSeries, REASONS, refundProblem, refundTotal
 import { isCounterCode } from "../shared/settings"
 import type { Stamp } from "../shared/staff"
 import type { BillTotals, SavedBill } from "../shared/types"
+import { qtyText } from "../shared/weight"
 import { getBill } from "./bills"
 import type { Db } from "./db"
 import { listingOf } from "./products"
@@ -23,7 +24,7 @@ function quantities(bill: SavedBill, input: RefundInput): number[] {
     if (!line || !Number.isInteger(qty) || qty <= 0) throw new InvalidSaleError("Choose the items and how many came back")
     now[lineNo - 1] += qty
     const left = line.qty - before[lineNo - 1]
-    if (now[lineNo - 1] > left) throw new InvalidSaleError(`Only ${left} of ${line.product.name} can be returned`)
+    if (now[lineNo - 1] > left) throw new InvalidSaleError(`Only ${qtyText(line.product, left)} of ${line.product.name} can be returned`)
   }
   if (now.every((qty) => qty === 0)) throw new InvalidSaleError("Choose the items and how many came back")
   return now
@@ -109,8 +110,8 @@ function insertRefund(db: Db, bill: SavedBill, refund: Refund, by?: Approved): v
   const payload = {
     ...by, id, saleId: bill.id, invoiceNo: bill.invoiceNo, number, createdAt, reason, method, totals: t,
     lines: lines.map((l) => {
-      const productId = bill.lines[l.lineNo - 1].product.id
-      return { ...l, productId, listingId: listingOf(db, productId) }
+      const { id: productId, byWeight } = bill.lines[l.lineNo - 1].product
+      return { ...l, productId, byWeight, listingId: listingOf(db, productId) }
     }),
   }
   db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, ?, ?, ?)")

@@ -4,7 +4,7 @@ import { addToCart, billTotals, financialYearCode, invoiceNumber, lineTotals } f
 import type { Product } from "./types"
 
 const product = (id: string, pricePaise: number, gstRate: number): Product => ({
-  id, barcode: id, name: id, nameTa: null, hsn: "0000", gstRate, pricePaise,
+  id, barcode: id, name: id, nameTa: null, hsn: "0000", gstRate, pricePaise, byWeight: false, mrpPaise: null, second: null,
 })
 
 test("splits GST-inclusive amount into taxable value and equal halves", () => {

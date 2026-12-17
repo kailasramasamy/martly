@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { addToCart, billTotals, formatRupees } from "../shared/billing"
 import type { HeldBill, OpenBill, OpenBillLine, RestoredBill } from "../shared/types"
 import type { MissedScan } from "../shared/unlisted"
+import { amountPaise, pieces } from "../shared/weight"
 import type { Db } from "./db"
 import { findByIds } from "./products"
 
@@ -16,7 +17,9 @@ interface OpenBillRow {
   saved_at: string
 }
 
-const parseBill = (row: OpenBillRow): OpenBill => ({ lines: JSON.parse(row.lines) as OpenBillLine[], missed: JSON.parse(row.missed) as MissedScan[] })
+/** byWeight is missing on bills held before there were weights */
+type SavedLine = Omit<OpenBillLine, "byWeight"> & { byWeight?: boolean }
+const parseBill = (row: OpenBillRow): OpenBill => ({ lines: (JSON.parse(row.lines) as SavedLine[]).map((l) => ({ ...l, byWeight: l.byWeight ?? false })), missed: JSON.parse(row.missed) as MissedScan[] })
 const isEmpty = ({ lines, missed }: OpenBill) => lines.length === 0 && missed.length === 0
 
 function store(db: Db, id: string, { lines, missed }: OpenBill, note: string | null): void {
@@ -64,8 +67,8 @@ export function listHeldBills(db: Db): HeldBill[] {
       id: row.id,
       note: row.note,
       savedAt: row.saved_at,
-      itemCount: lines.reduce((sum, l) => sum + l.qty, 0),
-      payablePaise: Math.round(lines.reduce((sum, l) => sum + l.qty * l.pricePaise, 0) / 100) * 100,
+      itemCount: lines.reduce((sum, l) => sum + pieces(l, l.qty), 0),
+      payablePaise: Math.round(lines.reduce((sum, l) => sum + amountPaise(l, l.qty), 0) / 100) * 100,
       lines,
       missed,
     }
@@ -90,10 +93,14 @@ function restore(db: Db, row: OpenBillRow): RestoredBill {
   const products = findByIds(db, saved.map((l) => l.productId))
   const changes: string[] = []
   let lines: RestoredBill["lines"] = []
-  for (const { productId, name, qty, pricePaise } of saved) {
+  for (const { productId, name, qty, pricePaise, byWeight } of saved) {
     const product = products.get(productId)
     if (!product) {
       changes.push(`${name} is no longer sold and was taken off`)
+      continue
+    }
+    if (product.byWeight !== byWeight) {
+      changes.push(`${name} is sold ${product.byWeight ? "by weight" : "by the piece"} now and was taken off: add it again`)
       continue
     }
     if (product.pricePaise !== pricePaise) changes.push(`${product.name} is now ₹${formatRupees(product.pricePaise)} (was ₹${formatRupees(pricePaise)})`)

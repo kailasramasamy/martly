@@ -9,6 +9,8 @@ export interface CatalogueItem {
   hsn: string | null
   gstRate: number | null
   pricePaise: number
+  /** Missing in files from before there were MRPs */
+  mrpPaise?: number | null
   imageUrl: string | null
   category: string | null
   subcategory: string | null

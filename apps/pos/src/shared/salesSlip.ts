@@ -4,6 +4,7 @@ import { METHOD_LABEL, type PaymentMethod } from "./payments"
 import { pairLines, shopHeader, twoColumns, wrapWords, type Layout, type Rasterize } from "./receipt"
 import { averageBillPaise, billsText, daysText, hourText, methodTotal, netPaise, type ItemSold, type SalesReport } from "./salesReport"
 import type { PrinterConfig, StoreInfo } from "./types"
+import { qtyText } from "./weight"
 
 const METHODS = Object.keys(METHOD_LABEL) as PaymentMethod[]
 
@@ -51,6 +52,6 @@ function topItems(layout: Layout, title: string, items: ItemSold[]): void {
   heading(layout, title)
   items.forEach((item, i) => {
     wrapWords(item.name, layout.width - 3).forEach((text, row) => layout.esc.line((row === 0 ? String(i + 1).padStart(2) : "  ") + ` ${text}`))
-    pairLines(layout, `   ${item.qty} sold`, formatRupees(item.paise))
+    pairLines(layout, `   ${qtyText(item, item.qty)} sold`, formatRupees(item.paise))
   })
 }

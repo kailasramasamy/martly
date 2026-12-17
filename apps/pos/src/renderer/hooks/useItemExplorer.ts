@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 import { PAGE_ROWS } from "../../shared/cartKeys"
 import { FOODS, MISSING, nextKey, NO_FILTERS, PRICES, type Item, type ItemFilters } from "../../shared/items"
+import type { Product } from "../../shared/types"
 import { useItemGroups } from "./useItemGroups"
 import { useItems } from "./useItems"
 
@@ -34,7 +35,7 @@ export function useItemExplorer() {
   const search = useSearch()
   const { text, filters, filter } = search
   const [pane, setPane] = useState<"groups" | "items">("groups")
-  const { results, fresh, error } = useItems(text, search.scanned, filters)
+  const { results, fresh, error, update } = useItems(text, search.scanned, filters)
   const groups = useItemGroups(results, filters, filter)
   // the highlighted item belongs to the list it was chosen in; a new list starts at the top
   const [choice, setChoice] = useState<{ list: Item[]; index: number } | null>(null)
@@ -77,7 +78,7 @@ export function useItemExplorer() {
     } else return false
     return true
   }
-  return { ...search, ...groups, setText, pane, setPane, results, fresh, error, items, index, chooseGroup, chooseItem, onKey, selected: items[index] as Item | undefined }
+  return { ...search, ...groups, setText, pane, setPane, results, fresh, error, items, index, chooseGroup, chooseItem, onKey, update: (product: Product) => setChoice({ list: update(product), index }), selected: items[index] as Item | undefined }
 }
 
 export type ItemExplorer = ReturnType<typeof useItemExplorer>

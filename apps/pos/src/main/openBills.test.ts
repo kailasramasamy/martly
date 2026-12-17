@@ -13,7 +13,7 @@ function setup() {
   const db = openDatabase(":memory:")
   seedSampleProducts(db)
   const [a, b] = listProducts(db)
-  const line = (p: typeof a, qty: number) => ({ productId: p.id, name: p.name, qty, pricePaise: p.pricePaise })
+  const line = (p: typeof a, qty: number) => ({ productId: p.id, name: p.name, qty, pricePaise: p.pricePaise, byWeight: p.byWeight })
   return { db, a, b, line }
 }
 

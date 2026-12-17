@@ -3,6 +3,7 @@ import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type PaymentMethod } from "../../../shared/payments"
 import { REASONS, type RefundLine } from "../../../shared/refunds"
 import type { SavedBill } from "../../../shared/types"
+import { pieces, qtyText } from "../../../shared/weight"
 import type { Approval } from "../../hooks/useApproval"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { PinBox } from "../PinBox"
@@ -68,11 +69,12 @@ function handleKey(e: KeyboardEvent, { kind, setMethod, reason, setReason }: App
 const MAX_NAMES = 8
 
 function ApprovedItems({ bill, lines }: { bill: SavedBill; lines: RefundLine[] }) {
+  const product = (l: RefundLine) => bill.lines[l.lineNo - 1].product
   const shown = lines.length > MAX_NAMES ? lines.slice(0, MAX_NAMES - 1) : lines
-  const more = lines.slice(shown.length).reduce((sum, l) => sum + l.qty, 0)
+  const more = lines.slice(shown.length).reduce((sum, l) => sum + pieces(product(l), l.qty), 0)
   return (
     <ul data-approved className="space-y-2 font-medium text-slate-900">
-      {shown.map((l) => <li key={l.lineNo} className="flex gap-2"><span className="shrink-0 tabular-nums">{l.qty} ×</span><span>{bill.lines[l.lineNo - 1].product.name}</span></li>)}
+      {shown.map((l) => <li key={l.lineNo} className="flex gap-2"><span className="shrink-0 tabular-nums">{qtyText(product(l), l.qty)} ×</span><span>{product(l).name}</span></li>)}
       {more > 0 && <li className="text-slate-600">and {more} more {more === 1 ? "item" : "items"}</li>}
     </ul>
   )

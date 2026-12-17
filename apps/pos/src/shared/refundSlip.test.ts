@@ -7,7 +7,7 @@ import { buildRefundSlip, buildUndoSlip } from "./refundSlip"
 import { refundTotals, type Refund } from "./refunds"
 import type { SavedBill } from "./types"
 
-const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: null, hsn: "0713", gstRate: 5, pricePaise: 16500 }
+const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: null, hsn: "0713", gstRate: 5, pricePaise: 16500, byWeight: false, mrpPaise: null, second: null }
 const lines = [{ product, qty: 3 }]
 const bill: SavedBill = {
   id: "b1", invoiceNo: "C1/2627/000001", createdAt: new Date(2026, 11, 16).toISOString(), payablePaise: 49500, itemCount: 3,

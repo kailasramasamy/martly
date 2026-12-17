@@ -1,6 +1,7 @@
 import { billTotals, financialYearCode } from "./billing"
 import type { PaymentMethod } from "./payments"
 import type { BillTotals, CartLine, SavedBill } from "./types"
+import { pieces } from "./weight"
 
 /** return: some or all items came back, on a credit note. cancel: the whole bill was a mistake, same day only. */
 export type RefundKind = "return" | "cancel"
@@ -107,7 +108,9 @@ export function refundTotals(lines: CartLine[], before: number[], now: number[])
   const earlier = billTotals(withQty(lines, before))
   const after = billTotals(withQty(lines, now.map((qty, i) => qty + before[i])))
   const names = Object.keys(after) as (keyof BillTotals)[]
-  return Object.fromEntries(names.map((name) => [name, after[name] - earlier[name]])) as unknown as BillTotals
+  const difference = Object.fromEntries(names.map((name) => [name, after[name] - earlier[name]])) as unknown as BillTotals
+  // part of a weighed line is still one item coming back
+  return { ...difference, itemCount: lines.reduce((sum, l, i) => sum + pieces(l.product, now[i]), 0) }
 }
 
 /** Why this can't be done to the bill, or null when it can. Checked on screen and again when saved. */

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type PaymentMethod } from "../../../shared/payments"
 import { averageBillPaise, billsText, hourText, methodTotal, netPaise, type HourSales, type SalesReport } from "../../../shared/salesReport"
+import { qtyText } from "../../../shared/weight"
 
 const METHODS = Object.keys(METHOD_LABEL) as PaymentMethod[]
 const rupees = (paise: number) => `${paise < 0 ? "−" : ""}₹${formatRupees(Math.abs(paise))}`
@@ -126,5 +127,5 @@ function TopItems({ report, byQty, onToggle }: Props) {
       <button tabIndex={-1} onClick={onToggle} className="rounded-lg border border-slate-300 px-3 py-1 text-sm font-normal hover:bg-slate-50">By {byQty ? "amount" : "number sold"} (Tab)</button>
     </span>
   )
-  return <Panel title={title}><Table columns={["Item", "Sold", "Amount"]} rows={items.map((i) => ({ key: i.productId, cells: [i.name, i.qty, rupees(i.paise)] }))} /></Panel>
+  return <Panel title={title}><Table columns={["Item", "Sold", "Amount"]} rows={items.map((i) => ({ key: `${i.productId}${i.byWeight}`, cells: [i.name, qtyText(i, i.qty), rupees(i.paise)] }))} /></Panel>
 }

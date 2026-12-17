@@ -10,6 +10,8 @@ interface Props {
   heldCount: number
   cashier: string
   isManager: boolean
+  /** For managers: what is wrong with the backups */
+  backupWarning: string | null
   onCash: () => void
   onSwitch: () => void
   onHeld: () => void
@@ -26,13 +28,14 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, blocked, heldCount, cashier, isManager, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, blocked, heldCount, cashier, isManager, backupWarning, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
   return (
     <header inert={blocked} className="bg-slate-900 text-white">
       <div className="flex items-center gap-4 whitespace-nowrap px-5 py-3">
         <div className="text-lg font-bold">{store.name}</div>
         <span className="rounded-md bg-white/10 px-2 py-0.5 text-sm">{store.counterCode ? `Counter ${store.counterCode}` : "Counter not set up"}</span>
         <span className="flex-1" />
+        {backupWarning && <button onClick={onSettings} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold hover:bg-red-500">{backupWarning}</button>}
         <span className="text-sm text-slate-300">{PRINTER_LABEL[printer.transport]}</span>
         <button onClick={onHeld} className={`rounded-lg px-3 py-1.5 text-sm ${heldCount > 0 ? "bg-amber-400 font-semibold text-slate-900 hover:bg-amber-300" : "bg-white/10 hover:bg-white/20"}`}>
           {heldCount} held (F4)

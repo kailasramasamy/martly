@@ -26,6 +26,8 @@ export interface HourSales {
 export interface ItemSold {
   productId: string
   name: string
+  byWeight: boolean
+  /** Pieces, or grams */
   qty: number
   paise: number
 }

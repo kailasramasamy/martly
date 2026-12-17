@@ -40,7 +40,7 @@ test("an empty cart ignores cart keys, and digits are never cart keys", () => {
 })
 
 test("adding with a quantity, and setting a quantity to zero removes the line", () => {
-  const p = { id: "a", barcode: "1", name: "A", nameTa: null, hsn: "0713", gstRate: 0, pricePaise: 100 }
+  const p = { id: "a", barcode: "1", name: "A", nameTa: null, hsn: "0713", gstRate: 0, pricePaise: 100, byWeight: false, mrpPaise: null, second: null }
   const lines = addToCart(addToCart([], p, 6), p)
   assert.equal(lines[0].qty, 7)
   assert.equal(setLineQty(lines, "a", 3)[0].qty, 3)

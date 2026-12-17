@@ -27,7 +27,7 @@ interface SaleRow {
 
 const SELECT_SALES = `SELECT s.*,
   (SELECT name FROM staff WHERE id = s.staff_id) AS cashier,
-  (SELECT COALESCE(SUM(qty), 0) FROM sale_lines WHERE sale_id = s.id) AS item_count,
+  (SELECT COALESCE(SUM(CASE WHEN by_weight THEN 1 ELSE qty END), 0) FROM sale_lines WHERE sale_id = s.id) AS item_count,
   (SELECT group_concat(method) FROM (SELECT DISTINCT method FROM sale_payments WHERE sale_id = s.id ORDER BY part_no)) AS methods,
   EXISTS (SELECT 1 FROM refunds WHERE sale_id = s.id AND kind = 'cancel') AS cancelled,
   (SELECT COALESCE(SUM(refund_paise), 0) FROM refunds WHERE sale_id = s.id AND kind = 'return'
@@ -90,6 +90,8 @@ interface LineRow {
   name_ta: string | null
   hsn: string
   gst_rate: number | null
+  by_weight: number
+  mrp_paise: number | null
 }
 
 /** A bill as it was sold: names, GST rates and prices come from the bill, not from today's product list. */
@@ -106,7 +108,7 @@ export function getBill(db: Db, id: string): SavedBill | null {
       qty: l.qty,
       product: {
         id: l.product_id, barcode: l.barcode, name: l.name, nameTa: l.name_ta,
-        hsn: l.hsn, gstRate: l.gst_rate, pricePaise: l.price_paise,
+        hsn: l.hsn, gstRate: l.gst_rate, pricePaise: l.price_paise, byWeight: l.by_weight === 1, mrpPaise: l.mrp_paise, second: null,
       },
     })),
     totals: {

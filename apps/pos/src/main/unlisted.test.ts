@@ -69,7 +69,7 @@ test("the sales figures show one barcode as one item, whatever prices were typed
   sell(enter(4500, "Blue toy").id, 2, 9000)
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-  assert.deepEqual(salesReport(db, { from: today, to: today }).topByQty, [{ productId: CODE, name: "Blue toy", qty: 3, paise: 13000 }])
+  assert.deepEqual(salesReport(db, { from: today, to: today }).topByQty, [{ productId: CODE, name: "Blue toy", byWeight: false, qty: 3, paise: 13000 }])
 })
 
 test("a price of nothing or an unknown GST rate is refused", () => {

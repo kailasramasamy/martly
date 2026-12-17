@@ -35,7 +35,7 @@ interface Wording {
 function buildSlip(words: Wording, refund: Refund, bill: SavedBill, layout: Layout, store: StoreInfo): Uint8Array {
   const { esc, width } = layout
   const at = new Date(words.at)
-  shopHeader(layout, store, words.title, words.marks)
+  shopHeader(layout, store, words.title, words.marks, true)
   pairLines(layout, refund.number ? `No: ${refund.number}` : "", at.toLocaleDateString("en-IN"))
   esc.line(twoColumns("", at.toLocaleTimeString("en-IN"), width))
   pairLines(layout, `Bill: ${bill.invoiceNo}`, new Date(bill.createdAt).toLocaleDateString("en-IN"))

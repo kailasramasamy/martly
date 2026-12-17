@@ -19,7 +19,7 @@ export function useDialogs({ billing, settings, session, logOut }: Options) {
   const [opened, setDialog] = useState<Dialog>(NO_DIALOG)
   const money = usePendingMoney(billing, session.staff?.id)
   const { refused, billMissed } = useMissed(billing, opened, setDialog)
-  const dialog = topDialog({ session, pending: money.pending, hasChanges: billing.openBills.changes.length > 0, opened: refused ? NO_DIALOG : opened })
+  const dialog = topDialog({ session, pending: money.pending, hasChanges: billing.openBills.changes.length > 0, asking: billing.question !== undefined, opened: refused ? NO_DIALOG : opened })
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), [])
   const isManager = session.staff?.role === "manager"
   // a counter that can't bill yet (no counter code) starts in Settings

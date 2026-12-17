@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ipcErrorMessage } from "../../shared/errors"
-import type { ItemFilters, ItemResults, ItemSales } from "../../shared/items"
+import type { Item, ItemFilters, ItemResults, ItemSales } from "../../shared/items"
+import type { Product } from "../../shared/types"
 import { pos } from "../lib/api"
 
 const PAUSE_MS = 80
@@ -25,7 +26,13 @@ export function useItems(text: string, scanned: boolean, filters: ItemFilters) {
     }
   }, [text, scanned, filters])
 
-  return { results: found?.results ?? null, fresh: found?.text === text && found.scanned === scanned && found.filters === filters, error }
+  /** Shows an item as it is now without reading the list again, so it stays where it is; returns the new list */
+  const update = (product: Product): Item[] => {
+    const items = (found?.results.items ?? []).map((i) => (i.id === product.id ? { ...i, ...product, stocked: i.stocked || product.byWeight } : i))
+    setFound((now) => now && { ...now, results: { ...now.results, items } })
+    return items
+  }
+  return { update, results: found?.results ?? null, fresh: found?.text === text && found.scanned === scanned && found.filters === filters, error }
 }
 
 /** Units sold of one item; null while loading. */

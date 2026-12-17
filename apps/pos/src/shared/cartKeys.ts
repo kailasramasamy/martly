@@ -5,13 +5,13 @@ export const PAGE_ROWS = 8
 
 /**
  * "6*" in front of a scan or search means quantity 6 (the usual supermarket multiplier key).
- * "6*" on its own sets the highlighted line to 6.
+ * "6*" on its own sets the highlighted line to 6. For an item sold by weight it is kilos: "1.250*".
  */
 export function parseQtyPrefix(text: string): { qty: number | null; rest: string } {
-  const match = /^\s*(\d{1,4})\s*\*\s*(.*)$/.exec(text)
+  const match = /^\s*(\d{1,4}(?:\.\d{1,3})?|\.\d{1,3})\s*\*\s*(.*)$/.exec(text)
   if (!match) return { qty: null, rest: text.trim() }
   const qty = Number(match[1])
-  if (qty < 1 || qty > MAX_QTY) return { qty: null, rest: text.trim() }
+  if (qty <= 0 || qty > MAX_QTY) return { qty: null, rest: text.trim() }
   return { qty, rest: match[2].trim() }
 }
 

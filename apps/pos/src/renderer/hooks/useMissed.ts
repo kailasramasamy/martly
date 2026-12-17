@@ -4,18 +4,18 @@ import { pos } from "../lib/api"
 import { NO_DIALOG, type Dialog } from "../lib/dialog"
 import type { useBilling } from "./useBilling"
 
-/** Dealing with the red rows: payment waits for them, and Enter on one bills it. */
+/** Dealing with the red rows: payment waits for them (and for items priced above their MRP), and Enter on one bills it. */
 export function useMissed(billing: ReturnType<typeof useBilling>, opened: Dialog, setDialog: (dialog: Dialog) => void) {
   const latest = useRef(billing)
   latest.current = billing
-  const stopsPayment = opened.kind === "pay" && billing.missed.length > 0
+  const stopsPayment = opened.kind === "pay" && billing.cannotPay
   // its row went away while the window was on its way
   const isAboutNothing = (opened.kind === "unlisted" || opened.kind === "removeMissed") && !billing.missed.some((m) => m.barcode === opened.barcode)
   const refused = stopsPayment || isAboutNothing
   useEffect(() => {
     if (!refused) return
     setDialog(NO_DIALOG)
-    if (stopsPayment) latest.current.pointToMissed()
+    if (stopsPayment) latest.current.pointToProblem()
   }, [refused, stopsPayment, setDialog])
 
   const running = useRef(false)

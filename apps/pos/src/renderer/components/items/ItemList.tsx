@@ -1,8 +1,11 @@
 import { memo, useEffect, useRef } from "react"
-import { formatRupees } from "../../../shared/billing"
+import { isAboveMrp, showsMrp } from "../../../shared/mrp"
 import { taxLabel, type Item } from "../../../shared/items"
+import { rateText } from "../../../shared/weight"
+import { formatRupees } from "../../../shared/billing"
 import type { ItemExplorer } from "../../hooks/useItemExplorer"
 import { Thumb } from "../Thumb"
+import { WeightTag } from "../weight/WeightTag"
 
 export function ItemList({ explorer }: { explorer: ItemExplorer }) {
   const { results, items, index, pane, chooseItem, scanned, text } = explorer
@@ -41,13 +44,15 @@ const ItemRow = memo(function ItemRow({ item, look, onClick }: RowProps) {
     <li ref={row} onClick={onClick} className={`flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-2 ${LOOKS[look]}`}>
       <Thumb productId={item.id} size={40} />
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{item.name}</div>
+        <div className="flex items-center gap-2 font-medium"><span className="truncate">{item.name}</span><WeightTag product={item} /></div>
         <div className="flex gap-3 text-sm text-slate-400">
           <span className="font-mono">{item.barcode ?? "No barcode"}</span>
+          {showsMrp(item) && <span>MRP ₹{formatRupees(item.mrpPaise ?? 0)}{item.second && ` and ₹${formatRupees(item.second.mrpPaise)}`}</span>}
+          {isAboveMrp(item) && <span className="text-red-600">Above its MRP</span>}
           {item.gstRate === null && <span className="text-red-600">{taxLabel(item)}</span>}
         </div>
       </div>
-      <span className="font-semibold tabular-nums">₹{formatRupees(item.pricePaise)}</span>
+      <span className="font-semibold tabular-nums">₹{rateText(item)}</span>
     </li>
   )
 }, (before, after) => before.item === after.item && before.look === after.look)

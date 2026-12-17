@@ -47,7 +47,7 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
     count: billing.rowCount,
     onAction: (action: CartKeyAction) => {
       const { highlightedLine: line, highlightedMissed: missed } = billing
-      const takesLast = action.type === "qty" && action.delta < 0 && (line ?? missed)?.qty === 1
+      const takesLast = action.type === "qty" && action.delta < 0 && (line ?? missed)?.qty === 1 && !line?.product.byWeight
       if (action.type === "move") billing.highlight(action.index)
       else if (action.type === "resetHighlight") billing.resetHighlight()
       // taking the last one off is a removal, so it asks first like Delete does
@@ -55,7 +55,7 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
       else if (missed && action.type === "qty") billing.changeMissed(missed.barcode, action.delta)
       else if (!line) return
       else if (action.type === "remove" || takesLast) setDialog({ kind: "remove", line })
-      else if (action.type === "qty") billing.changeQty(line.product.id, action.delta)
+      else if (action.type === "qty") billing.changeQty(line.product, action.delta)
       else setDialog({ kind: "zoom", product: line.product })
     },
   })

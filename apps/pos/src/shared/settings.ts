@@ -5,6 +5,19 @@ export function isCounterCode(code: string): boolean {
   return /^[A-Z0-9]{1,4}$/.test(code)
 }
 
+const isPhone = (s: string) => /^\+?[0-9][0-9 -]{5,18}$/.test(s)
+const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+const isWebsite = (s: string) => /^(https?:\/\/)?[^\s/.]+\.[^\s]+$/i.test(s)
+
+/** What is wrong with the shop's details: each one may be left empty */
+function storeProblem({ phone, email, website, fssai }: PosSettings["store"]): string | null {
+  if (phone && !isPhone(phone)) return "The phone number has only digits, spaces, - and + (e.g. 04342 123456)"
+  if (email && !isEmail(email)) return "The email doesn't look right (e.g. psbstores@gmail.com)"
+  if (website && !isWebsite(website)) return "The website doesn't look right (e.g. psbstores.in)"
+  if (fssai && !/^\d{14}$/.test(fssai)) return "The FSSAI licence number has 14 digits"
+  return null
+}
+
 const between = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max
 
 /** Why these settings can't be used, or null when they can. Checked in the dialog and again when saved. */
@@ -16,5 +29,5 @@ export function settingsProblem({ printer, store }: PosSettings): string | null 
   if (printer.transport === "tcp" && !between(printer.port, 1, 65535)) return "Printer port must be 1 to 65535"
   if (!between(store.returnDays, 0, 365)) return "Days for returns must be 0 to 365"
   if (!between(store.cashLimit, 0, 10_000)) return "The cash difference limit must be 0 to 10000 rupees"
-  return null
+  return storeProblem(store)
 }

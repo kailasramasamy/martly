@@ -213,6 +213,17 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE products ADD COLUMN approved_by TEXT REFERENCES staff(id);
    CREATE INDEX products_unlisted ON products(unlisted_code) WHERE unlisted_code IS NOT NULL;
    ALTER TABLE open_bills ADD COLUMN missed TEXT NOT NULL DEFAULT '[]';`,
+  // items sold by weight have a price for a kilo, kept apart from the catalogue's price so loading that never undoes it;
+  // their quantities are grams, on bills marked by by_weight
+  `ALTER TABLE products ADD COLUMN kg_price_paise INTEGER CHECK (kg_price_paise > 0);
+   ALTER TABLE sale_lines ADD COLUMN by_weight INTEGER NOT NULL DEFAULT 0;`,
+  // the MRP, and a second one while old and new packs are both on the shelf (set on the counter, so loading the catalogue leaves it);
+  // packs with the second one are billed as a row of their own, which only bills refer to (second_of: the item it belongs to)
+  `ALTER TABLE products ADD COLUMN mrp_paise INTEGER CHECK (mrp_paise > 0);
+   ALTER TABLE products ADD COLUMN second_mrp_paise INTEGER CHECK (second_mrp_paise > 0);
+   ALTER TABLE products ADD COLUMN second_price_paise INTEGER CHECK (second_price_paise > 0);
+   ALTER TABLE products ADD COLUMN second_of TEXT REFERENCES products(id);
+   ALTER TABLE sale_lines ADD COLUMN mrp_paise INTEGER;`,
 ]
 
 function migrate(db: Db): void {

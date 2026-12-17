@@ -22,7 +22,7 @@ test("a price and one of the GST rates are needed; only a price over ₹1,000 ne
 })
 
 test("only an item billed at a typed price on this bill is found again by its barcode", () => {
-  const product = { id: unlistedId("x"), barcode: "111", name: "Toy", nameTa: null, hsn: "", gstRate: 5, pricePaise: 4000 }
+  const product = { id: unlistedId("x"), barcode: "111", name: "Toy", nameTa: null, hsn: "", gstRate: 5, pricePaise: 4000, byWeight: false, mrpPaise: null, second: null }
   assert.equal(billedAlready([{ product, qty: 1 }], "111"), product)
   assert.equal(billedAlready([{ product, qty: 1 }], "222"), undefined)
   assert.equal(billedAlready([{ product: { ...product, id: "p1" }, qty: 1 }], "111"), undefined)

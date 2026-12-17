@@ -14,7 +14,7 @@ interface Options {
 }
 
 const toOpenBill = (lines: CartLine[], missed: MissedScan[]): OpenBill => ({
-  lines: lines.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, pricePaise: product.pricePaise })),
+  lines: lines.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, pricePaise: product.pricePaise, byWeight: product.byWeight })),
   missed,
 })
 

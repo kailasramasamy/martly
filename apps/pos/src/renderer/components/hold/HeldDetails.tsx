@@ -1,6 +1,7 @@
 import { formatRupees } from "../../../shared/billing"
 import type { BillTotals, HeldBill } from "../../../shared/types"
 import { missedText, type MissedScan } from "../../../shared/unlisted"
+import { amountPaise, qtyText, rateText } from "../../../shared/weight"
 import type { usePanes } from "../../hooks/usePanes"
 import { ItemsHeading } from "../ItemsHeading"
 
@@ -24,8 +25,8 @@ export function HeldDetails({ bill, onScreen, missedOnScreen, panes, onResume }:
             {bill.lines.map((line) => (
               <tr key={line.productId} className="border-b border-slate-100 align-top">
                 <td className="py-2 pr-3 font-medium">{line.name}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{line.qty} × {formatRupees(line.pricePaise)}</td>
-                <td className="py-2 text-right font-medium tabular-nums">{formatRupees(line.qty * line.pricePaise)}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-slate-500">{qtyText(line, line.qty)} × {rateText(line)}</td>
+                <td className="py-2 text-right font-medium tabular-nums">{formatRupees(amountPaise(line, line.qty))}</td>
               </tr>
             ))}
             {bill.missed.map((m) => (

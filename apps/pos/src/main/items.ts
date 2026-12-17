@@ -1,4 +1,5 @@
 import { MAX_ITEMS, PRICES, type CategoryCount, type Item, type ItemQuery, type ItemResults, type ItemSales } from "../shared/items"
+import { secondId } from "../shared/mrp"
 import type { Db } from "./db"
 import { toProduct, type ProductRow } from "./products"
 import { escapeLike, searchTerms } from "./search"
@@ -12,11 +13,13 @@ interface ItemRow extends ProductRow {
 }
 
 const toItem = (r: ItemRow): Item => ({
-  ...toProduct(r), category: r.category, subcategory: r.subcategory, brand: r.brand, food: r.food, stocked: r.stocked === 1,
+  ...toProduct(r), category: r.category, subcategory: r.subcategory, brand: r.brand, food: r.food, stocked: r.stocked === 1 || r.kg_price_paise !== null,
 })
 
 const FOOD_SQL = { any: "1", veg: "food IN ('VEG', 'VEGAN')", nonveg: "food IN ('NON_VEG', 'EGG')" }
 const MISSING_SQL = { none: "1", barcode: "barcode IS NULL", tax: "gst_rate IS NULL", photo: "image_url IS NULL" }
+
+const PRICE = "COALESCE(kg_price_paise, price_paise)"
 
 type Params = Record<string, string | number>
 
@@ -36,9 +39,9 @@ function textSql(text: string, params: Params): string {
 function baseSql(query: ItemQuery, params: Params): string {
   const { from, to } = PRICES[query.price]
   params.from = from * 100
-  const under = to === Infinity ? "1" : "price_paise < @to"
+  const under = to === Infinity ? "1" : `${PRICE} < @to`
   if (to !== Infinity) params.to = to * 100
-  return ["unlisted_code IS NULL", textSql(query.text, params), FOOD_SQL[query.food], MISSING_SQL[query.missing], query.stockedOnly ? "stocked = 1" : "1", "price_paise >= @from", under].join(" AND ")
+  return ["unlisted_code IS NULL", "second_of IS NULL", textSql(query.text, params), FOOD_SQL[query.food], MISSING_SQL[query.missing], query.stockedOnly ? "(stocked = 1 OR kg_price_paise IS NOT NULL)" : "1", `${PRICE} >= @from`, under].join(" AND ")
 }
 
 /** The item explorer's list, with the categories and brands still to choose from. */
@@ -78,13 +81,14 @@ function nest(groups: GroupCount[]): CategoryCount[] {
   return [...categories.values()]
 }
 
-/** Units of an item sold on this counter, less those returned or on cancelled bills. */
+/** Pieces (or grams, as it is sold now) of an item sold on this counter, less those returned or on cancelled bills. */
 export function itemSales(db: Db, productId: string, now = new Date()): ItemSales {
   const since = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).toISOString()
   return db.prepare(
     `SELECT COALESCE(SUM(qty), 0) AS week, COALESCE(SUM(CASE WHEN created_at >= @today THEN qty END), 0) AS today FROM (
        SELECT s.created_at, l.qty - (SELECT COALESCE(SUM(rl.qty), 0) FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id
          WHERE r.sale_id = l.sale_id AND rl.line_no = l.line_no AND r.id NOT IN (SELECT refund_id FROM refund_undos)) AS qty
-       FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE l.product_id = @productId AND s.created_at >= @week)`,
-  ).get({ productId, today: since(0), week: since(6) }) as ItemSales
+       FROM sale_lines l JOIN sales s ON s.id = l.sale_id 
+       WHERE l.product_id IN (@productId, @secondId) AND s.created_at >= @week AND l.by_weight = (SELECT kg_price_paise IS NOT NULL FROM products WHERE id = @productId))`,
+  ).get({ productId, secondId: secondId(productId), today: since(0), week: since(6) }) as ItemSales
 }

@@ -1,7 +1,9 @@
 import { formatRupees, lineTotals } from "./billing"
 import { EscPosBuilder, type MonoBitmap } from "./escpos/encoder"
 import { METHOD_LABEL, settle, type Payment } from "./payments"
+import { savedPaise } from "./mrp"
 import type { BillTotals, CartLine, PrinterConfig, StoreInfo } from "./types"
+import { qtyText } from "./weight"
 
 export interface ReceiptData {
   invoiceNo: string
@@ -96,27 +98,43 @@ export function pairLines({ esc, width }: Layout, left: string, right: string): 
   else esc.line(left).line(right.padStart(width))
 }
 
-/** The shop, what this paper is, and marks such as DUPLICATE. */
-export function shopHeader(layout: Layout, store: StoreInfo, title: string, marks: string[]): void {
-  const { esc } = layout
+/** How to reach the shop and its licences, for papers the customer takes home; empty ones are left out */
+function contactLines(store: StoreInfo): string[] {
+  const reach = [store.phone && `Ph: ${store.phone}`, store.email].filter(Boolean).join(" | ")
+  return [store.address, reach, store.website, store.gstin && `GSTIN: ${store.gstin}`, store.fssai && `FSSAI Lic. No: ${store.fssai}`].filter(Boolean)
+}
+
+/** The shop, what this paper is, and marks such as DUPLICATE. forCustomer: with the shop's phone, email and licences */
+export function shopHeader(layout: Layout, store: StoreInfo, title: string, marks: string[], forCustomer = false): void {
+  const { esc, width } = layout
   esc.init().align("center").bold(true).large(true).line(store.name).large(false).bold(false)
   rasterLine(layout, store.nameTa, 28)
-  if (store.address) esc.line(store.address)
-  if (store.gstin) esc.line(`GSTIN: ${store.gstin}`)
-  esc.bold(true).line(title)
+  const details = forCustomer ? contactLines(store) : [store.address, store.gstin && `GSTIN: ${store.gstin}`].filter(Boolean)
+  details.flatMap((text) => wrapWords(text, width)).forEach((text) => esc.line(text))
+  // a gap, so the shop's details and what this paper is don't run together
+  esc.line("").bold(true).line(title)
   marks.forEach((mark) => esc.line(`** ${mark} **`))
   esc.bold(false).align("left")
 }
 
 function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   const { esc, width } = layout
-  shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])])
+  shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])], true)
   pairLines(layout, `Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"))
   esc.line(twoColumns(data.cashier ? `Cashier: ${data.cashier}` : "", data.createdAt.toLocaleTimeString("en-IN"), width))
 }
 
+/** The name, with the MRP at the right of its last line when it fits, or on one more */
+function nameLines({ name, mrpPaise }: CartLine["product"], width: number): string[] {
+  const lines = wrapWords(name, width)
+  if (mrpPaise === null) return lines
+  const mrp = `MRP ${formatRupees(mrpPaise)}`
+  const last = lines[lines.length - 1]
+  return last.length + mrp.length < width ? [...lines.slice(0, -1), twoColumns(last, mrp, width)] : [...lines, mrp.padStart(width)]
+}
+
 /**
- * Each item: number and English name (wrapped, never cut off), the Tamil name wrapped at a readable size,
+ * Each item: number and English name (wrapped, never cut off) with the MRP after it, the Tamil name wrapped at a readable size,
  * then HSN, GST rate and the number columns. Continuation lines are indented so each item's start stands out.
  */
 export function items(layout: Layout, lines: CartLine[]): void {
@@ -126,13 +144,13 @@ export function items(layout: Layout, lines: CartLine[]): void {
   lines.forEach((line, i) => {
     if (i > 0) esc.raster(divider)
     const { product } = line
-    wrapWords(product.name, width - INDENT.length).forEach((text, row) => {
+    nameLines(product, width - INDENT.length).forEach((text, row) => {
       esc.line((row === 0 ? String(i + 1).padStart(2) + " " : INDENT) + text)
     })
     const indentDots = Math.round((printer.paperDots / width) * INDENT.length)
     rasterLine(layout, product.nameTa, 22, { align: "left", wrapIndentDots: indentDots })
     const taxCode = product.gstRate === null ? `${INDENT}GST not set` : `${INDENT}HSN ${product.hsn.replace(/\s+/g, "") || "-"} ${product.gstRate}%`
-    const numbers = [String(line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise)] as const
+    const numbers = [qtyText(product, line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise)] as const
     const fits = taxCode.length + numberCells(...numbers).length <= width
     if (!fits) esc.line(taxCode)
     esc.line(itemRow(fits ? taxCode : "", ...numbers, width))
@@ -173,10 +191,20 @@ export function buildReceipt(
   header(layout, store, data)
   items(layout, data.lines)
   totals(layout, data.totals, "TOTAL")
+  const saved = savedPaise(data.lines)
+  if (saved > 0) layout.esc.bold(true).line(twoColumns("You saved", formatRupees(saved), layout.width)).bold(false)
   payments(layout, data)
-  layout.esc.align("center").line("Thank you! Visit again")
-  rasterLine(layout, "நன்றி! மீண்டும் வருக", 24)
+  footer(layout, store)
   return layout.esc.feed(3).cut().build()
+}
+
+/** The shop's own last lines, and its return rule when it wants that printed */
+function footer(layout: Layout, store: StoreInfo): void {
+  const { esc, width } = layout
+  esc.align("center")
+  if (store.printReturnRule) wrapWords(`Returns within ${store.returnDays} days with this bill`, width).forEach((text) => esc.line(text))
+  if (store.footer) wrapWords(store.footer, width).forEach((text) => esc.line(text))
+  rasterLine(layout, store.footerTa, 24)
 }
 
 /** The receipt plus a pulse to the cash drawer: only for the first print of a bill paid partly in cash, never a reprint. */

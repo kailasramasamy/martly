@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react"
 import { formatRupees, lineTotals } from "../../shared/billing"
+import { aboveMrpText, isAboveMrp, showsMrp } from "../../shared/mrp"
 import { taxLabel } from "../../shared/items"
 import type { CartLine, Product } from "../../shared/types"
 import type { MissedScan } from "../../shared/unlisted"
+import { rateText } from "../../shared/weight"
 import { MissedRow } from "./MissedRow"
-import { QtyStepper } from "./QtyStepper"
+import { QtyStepper, WeightCell } from "./QtyStepper"
 import { ZoomableThumb } from "./ZoomableThumb"
 
 interface Props {
@@ -15,7 +17,7 @@ interface Props {
   highlighted: number
   /** Count being typed for the highlighted row (Enter makes it final) */
   pendingQty: number | null
-  onChangeQty: (productId: string, delta: number) => void
+  onChangeQty: (product: Product, delta: number) => void
   onZoom: (product: Product) => void
   onChangeMissed: (barcode: string, delta: number) => void
   onBillMissed: (barcode: string) => void
@@ -74,13 +76,16 @@ function CartRow({ index, line, highlighted, pendingQty, onChangeQty, onZoom }: 
           <div className="min-w-0">
             <div className="font-medium">{product.name}</div>
             {product.nameTa && <div className="text-sm text-slate-500">{product.nameTa}</div>}
+            {showsMrp(product) && <div className="text-sm text-slate-500">MRP ₹{formatRupees(product.mrpPaise ?? 0)}</div>}
+            {isAboveMrp(product) && <div className="text-sm font-semibold text-red-600">Can't be billed: {aboveMrpText(product)}</div>}
             {product.gstRate === null && <div className="text-sm font-medium text-red-600">{taxLabel(product)}</div>}
           </div>
         </div>
       </td>
-      <td className="px-4 py-3 text-right tabular-nums">{formatRupees(product.pricePaise)}</td>
+      <td className="px-4 py-3 text-right tabular-nums">{rateText(product)}</td>
       <td className="px-4 py-3">
-        <QtyStepper qty={qty} pending={pendingQty} onChange={(delta) => onChangeQty(product.id, delta)} />
+        {product.byWeight ? <WeightCell grams={qty} pending={pendingQty} onChange={() => onChangeQty(product, 0)} />
+          : <QtyStepper qty={qty} pending={pendingQty} onChange={(delta) => onChangeQty(product, delta)} />}
       </td>
       <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRupees(lineTotals(line).amountPaise)}</td>
     </tr>

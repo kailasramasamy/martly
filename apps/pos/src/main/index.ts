@@ -3,8 +3,11 @@ import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
+import type { SecondPrice } from "../shared/mrp"
 import type { ItemQuery } from "../shared/items"
 import type { OpenBill, PosSettings, SaleInput } from "../shared/types"
+import { counterBackups, type CounterBackups } from "./backup"
+import { registerBackupIpc, startDailyBackup } from "./backupIpc"
 import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
@@ -13,14 +16,14 @@ import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBi
 import { registerMoneyIpc, registerReportIpc, registerStaffIpc, registerUnlistedIpc } from "./moneyIpc"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
-import { findByBarcode, listProducts, seedSampleProducts } from "./products"
+import { findByBarcode, listProducts, seedSampleProducts, setKgPrice, setSecondPrice } from "./products"
 import { saveSale } from "./sales"
 import { counterSession } from "./session"
 import { searchProducts } from "./search"
 import { getSettings, saveSettings } from "./settings"
 import { registerThumbnailScheme, serveThumbnails } from "./thumbnailProtocol"
 
-/** Receipts on their way to the printer; closing the POS waits for them, so they're recorded as printed */
+/** Receipts on their way to the printer; closing the POS waits for them (and for a backup), so they're recorded as printed */
 const printing = new Set<Promise<unknown>>()
 const CLOSE_WAIT_MS = 5000
 
@@ -35,10 +38,11 @@ function recordPrinted(db: Db, saleId: string): void {
   }
 }
 
-function registerIpc(db: Db, thumbDir: string): void {
+function registerIpc(db: Db, thumbDir: string, backups: CounterBackups): void {
   const session = counterSession(db)
   registerStaffIpc(db, session)
-  registerMoneyIpc(db, session)
+  registerMoneyIpc(db, session, () => void backups.run())
+  registerBackupIpc(db, session, backups)
   registerReportIpc(db, session)
   registerUnlistedIpc(db, session)
   ipcMain.handle(IPC.findByBarcode, (_e, barcode: string) => findByBarcode(db, barcode))
@@ -66,6 +70,14 @@ function registerIpc(db: Db, thumbDir: string): void {
   ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
   ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))
   ipcMain.handle(IPC.exploreItems, (_e, query: ItemQuery) => exploreItems(db, query))
+  ipcMain.handle(IPC.setKgPrice, (_e, productId: string, pricePaise: number | null) => {
+    session.requireManager()
+    return setKgPrice(db, productId, pricePaise)
+  })
+  ipcMain.handle(IPC.setSecondPrice, (_e, productId: string, second: SecondPrice | null) => {
+    session.requireManager()
+    return setSecondPrice(db, productId, second)
+  })
   ipcMain.handle(IPC.itemSales, (_e, productId: string) => itemSales(db, productId))
   ipcMain.handle(IPC.listProducts, () => listProducts(db))
   ipcMain.handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))
@@ -112,10 +124,13 @@ function start(): void {
   // never on a real counter: sample prices must not be sold. The variable is for hardware tests of a packaged build
   if (!app.isPackaged || process.env.MARTLY_POS_SAMPLES === "1") seedSampleProducts(db)
   serveThumbnails(thumbDir)
-  registerIpc(db, thumbDir)
+  const backups = counterBackups(db, app.getPath("userData"))
+  registerIpc(db, thumbDir, backups)
+  const stopBackups = startDailyBackup(backups)
   createWindow()
   app.on("window-all-closed", async () => {
-    await Promise.race([Promise.allSettled(printing), sleep(CLOSE_WAIT_MS)])
+    stopBackups()
+    await Promise.race([Promise.all([Promise.allSettled(printing), backups.idle()]), sleep(CLOSE_WAIT_MS)])
     db.close()
     app.quit()
   })

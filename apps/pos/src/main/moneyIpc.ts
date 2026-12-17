@@ -39,7 +39,7 @@ export function registerStaffIpc(db: Db, session: CounterSession): void {
 }
 
 /** Refunds, and the cash in the drawer. */
-export function registerMoneyIpc(db: Db, session: CounterSession): void {
+export function registerMoneyIpc(db: Db, session: CounterSession, onShiftClosed: () => void): void {
   const counterCode = () => getSettings(db).store.counterCode
   const limitPaise = () => getSettings(db).store.cashLimit * 100
   const approved = (pin: string): Approved => ({ ...session.stamp(), approvedBy: approvingManager(db, pin).id })
@@ -74,6 +74,7 @@ export function registerMoneyIpc(db: Db, session: CounterSession): void {
     const closedBy = session.requireStaff().id
     if (pendingMoney(db)) throw new ShiftError("A refund is waiting for an answer: finish it first")
     const report = closeShift(db, closedBy, limitPaise(), () => approvingManager(db, pin).id)
+    onShiftClosed()
     // their work is done; someone who closed it for another goes on to start their own
     if (report.staffId === closedBy) session.logOut()
     return report

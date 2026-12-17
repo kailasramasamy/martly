@@ -1,8 +1,9 @@
 import type { BillTotals, CartLine, LineTotals } from "./types"
+import { amountPaise as amountOf, pieces } from "./weight"
 
 /** Splits a GST-inclusive line amount into taxable value and equal CGST/SGST halves. */
 export function lineTotals(line: CartLine): LineTotals {
-  const amountPaise = line.product.pricePaise * line.qty
+  const amountPaise = amountOf(line.product, line.qty)
   const taxablePaise = Math.round((amountPaise * 100) / (100 + (line.product.gstRate ?? 0)))
   const taxPaise = amountPaise - taxablePaise
   const cgstPaise = Math.floor(taxPaise / 2)
@@ -16,7 +17,7 @@ export function billTotals(lines: CartLine[]): BillTotals {
   const grossPaise = sum((t) => t.amountPaise)
   const payablePaise = Math.round(grossPaise / 100) * 100
   return {
-    itemCount: lines.reduce((acc, l) => acc + l.qty, 0),
+    itemCount: lines.reduce((acc, l) => acc + pieces(l.product, l.qty), 0),
     grossPaise,
     taxablePaise: sum((t) => t.taxablePaise),
     cgstPaise: sum((t) => t.cgstPaise),

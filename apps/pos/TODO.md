@@ -18,16 +18,16 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
 - [x] 1.8 A scan that isn't in the list stays on the bill as a red row, and payment waits until it's billed or removed. No error sound: counters don't have speakers (decided 17 Dec; optional later) (**NEW**)
 - [x] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
-- [ ] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg (quantities are whole numbers today)
-- [ ] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
-- [ ] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)
+- [x] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg; a manager sets the price per kilo in Items (F5, then F3)
+- [x] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
+- [x] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)
 - [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN; match items to Martly products so they get a category and brand
 - [ ] 1.39 Barcodes for the 1,493 of PSB's 2,652 stocked items that have none (from the `.sql`, then by scanning packs in the shop)
 - [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
 - [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
 - [ ] 1.42 A way back in when the only manager forgets their PIN; another manager can give a new one, but with one manager only someone with access to the counter's database can (**NEW**)
 - [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
-- [ ] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
+- [x] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
 ### Keep the counter safe
 - [ ] 1.16 Ask before closing the window with a bill open (**NEW**)
@@ -39,7 +39,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.20 GST summary by rate, or HSN on every line
 - [ ] 1.43 Credit notes: confirm the layout and numbering (`C1/CN2627/0001`), and that one made by mistake may be cancelled the same day, keeping its number
 - [ ] 1.21 CGST and SGST can differ by 1 paisa on a line: acceptable? (**NEW**)
-- [ ] 1.22 FSSAI number, phone and return policy on the receipt (**NEW**)
+- [x] 1.22 FSSAI number, phone and return policy on the receipt (**NEW**)
 - [ ] 1.23 Is e-invoicing needed for PSB's business customers? (**NEW**)
 
 ### Checks
@@ -63,7 +63,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 
 ## 2. Before all four counters
 
-- [ ] 2.1 Martly sync down: products, prices, store barcodes, photos, categories, subcategories, brands
+- [ ] 2.1 Martly sync down: products, prices, store barcodes, photos, categories, subcategories, brands. Also the shop's details and rules: name, Tamil name, address, phone, email, website, GSTIN, FSSAI, UPI ID, logo, receipt footer, return days, cash limit (add the missing ones to Martly's store). Settings then shows them read-only, "from Martly"; counter code, printer and backup folder stay on the counter (asked 17 Dec)
 - [ ] 2.2 Martly sync up: sales, returns and stock, safe to resend
 - [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
 - [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
@@ -80,6 +80,11 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec)
 - [ ] 2.17 Analytics: best and slow sellers, busy hours, sales by category, subcategory and brand, profit margin, comparison with earlier periods (asked 15 Dec)
 - [ ] 2.14 Return an item at a different counter from the one that sold it (**NEW**)
+- [ ] 2.18 App icon for Martly POS (asked 17 Dec)
+- [ ] 2.19 Martly logo somewhere in the app (asked 17 Dec)
+- [ ] 2.20 Polish the look of the screens (asked 17 Dec)
+- [ ] 2.21 Better menu options (asked 17 Dec)
+- [ ] 2.22 Speed: faster screens, scans and search (asked 17 Dec)
 
 ## 3. Later
 
