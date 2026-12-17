@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react"
 import { PAGE_ROWS } from "../../shared/cartKeys"
-import { FOODS, MISSING, nextKey, NO_FILTERS, PRICES, type Item, type ItemFilters } from "../../shared/items"
+import { FOODS, nextKey, NO_FILTERS, PRICES, type Item, type ItemFilters } from "../../shared/items"
 import type { Product } from "../../shared/types"
 import { useItemGroups } from "./useItemGroups"
 import { useItems } from "./useItems"
@@ -64,7 +64,6 @@ export function useItemExplorer() {
     Tab: switchGroups,
     F6: () => filter({ food: nextKey(FOODS, filters.food) }),
     F7: () => filter({ price: nextKey(PRICES, filters.price) }),
-    F8: () => filter({ missing: nextKey(MISSING, filters.missing) }),
     F9: () => filter({ stockedOnly: !filters.stockedOnly }),
   }
   /** True when the key was used */

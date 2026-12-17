@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from "react"
-import { isAboveMrp, showsMrp } from "../../../shared/mrp"
+import { isAboveMrp } from "../../../shared/mrp"
 import { taxLabel, type Item } from "../../../shared/items"
 import { rateText } from "../../../shared/weight"
 import { formatRupees } from "../../../shared/billing"
@@ -47,8 +47,8 @@ const ItemRow = memo(function ItemRow({ item, look, onClick }: RowProps) {
         <div className="flex items-center gap-2 font-medium"><span className="truncate">{item.name}</span><WeightTag product={item} /></div>
         <div className="flex gap-3 text-sm text-slate-400">
           <span className="font-mono">{item.barcode ?? "No barcode"}</span>
-          {showsMrp(item) && <span>MRP ₹{formatRupees(item.mrpPaise ?? 0)}{item.second && ` and ₹${formatRupees(item.second.mrpPaise)}`}</span>}
-          {isAboveMrp(item) && <span className="text-red-600">Above its MRP</span>}
+          {/* always, when known: the shelf price is checked against it */}
+          {item.mrpPaise !== null && <span className={isAboveMrp(item) ? "text-red-600" : ""}>MRP ₹{formatRupees(item.mrpPaise)}{item.second && ` and ₹${formatRupees(item.second.mrpPaise)}`}{isAboveMrp(item) && ", below the price"}</span>}
           {item.gstRate === null && <span className="text-red-600">{taxLabel(item)}</span>}
         </div>
       </div>

@@ -30,7 +30,6 @@ export interface Item extends Product {
 }
 
 export const FOODS = { any: "Veg & non-veg", veg: "Veg only", nonveg: "Non-veg only" } as const
-export const MISSING = { none: "Any details", barcode: "No barcode", tax: "No GST rate", photo: "No photo" } as const
 /** Rupees, from (inclusive) to (exclusive) */
 export const PRICES = {
   any: { label: "Any price", from: 0, to: Infinity },
@@ -46,11 +45,10 @@ export interface ItemFilters {
   brand: string | null
   food: keyof typeof FOODS
   price: keyof typeof PRICES
-  missing: keyof typeof MISSING
   stockedOnly: boolean
 }
 
-export const NO_FILTERS: ItemFilters = { category: null, subcategory: null, brand: null, food: "any", price: "any", missing: "none", stockedOnly: true }
+export const NO_FILTERS: ItemFilters = { category: null, subcategory: null, brand: null, food: "any", price: "any", stockedOnly: true }
 
 export interface ItemQuery extends ItemFilters {
   text: string

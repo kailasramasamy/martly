@@ -61,9 +61,6 @@ test("filters by veg, price and missing details", () => {
   assert.deepEqual(ids({ price: "low" }), ["egg"])
   assert.deepEqual(ids({ price: "mid" }), ["photo", "vegan"])
   assert.deepEqual(ids({ price: "top" }), ["untaxed"])
-  assert.deepEqual(ids({ missing: "tax" }), ["untaxed"])
-  assert.deepEqual(ids({ missing: "photo" }), ["photo"])
-  assert.equal(ids({ missing: "barcode" }).length, 3)
 })
 
 test("long lists stop at the limit but say how many there are", () => {

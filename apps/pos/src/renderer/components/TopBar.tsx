@@ -1,3 +1,4 @@
+import type { ClockStatus } from "../../shared/clock"
 import type { PrinterConfig, StoreInfo } from "../../shared/types"
 import type { Notice } from "../hooks/useBilling"
 
@@ -12,6 +13,7 @@ interface Props {
   isManager: boolean
   /** For managers: what is wrong with the backups */
   backupWarning: string | null
+  clock: ClockStatus
   onCash: () => void
   onSwitch: () => void
   onHeld: () => void
@@ -28,7 +30,7 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, blocked, heldCount, cashier, isManager, backupWarning, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, blocked, heldCount, cashier, isManager, backupWarning, clock, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
   return (
     <header inert={blocked} className="bg-slate-900 text-white">
       <div className="flex items-center gap-4 whitespace-nowrap px-5 py-3">
@@ -59,6 +61,9 @@ export function TopBar({ store, printer, notice, blocked, heldCount, cashier, is
           Settings (F11)
         </button>
       </div>
+      {(clock.problem ?? clock.note) && (
+        <div data-clock className={`px-5 py-2 text-center font-semibold ${clock.problem ? "bg-red-700" : "bg-amber-400 text-slate-900"}`}>{clock.problem ?? clock.note}</div>
+      )}
       {/* always there, so a message coming or going doesn't move the bill */}
       <div data-notice className={`line-clamp-2 min-h-8 px-5 py-1 text-center ${notice ? (notice.tone === "error" ? "bg-red-500" : "bg-emerald-600") : "bg-slate-800"}`}>
         {notice?.text}

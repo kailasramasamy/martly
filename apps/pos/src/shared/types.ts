@@ -1,8 +1,10 @@
+import type { ClockStatus } from "./clock"
 import type { BackupFile, BackupStatus, Restored, RestoreInput } from "./backup"
 import type { CashCount, CashMovement, CountResult, MovementInput, Session, ShiftReport } from "./cash"
 import type { Staff, StaffChange, StaffInput } from "./staff"
 import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
-import type { ItemQuery, ItemResults, ItemSales } from "./items"
+import type { CheckedItems, ItemCheck } from "./itemChecks"
+import type { Item, ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
 import type { SecondPrice } from "./mrp"
 import type { Days, SalesReport } from "./salesReport"
@@ -249,6 +251,24 @@ export interface PosApi {
   setKgPrice(productId: string, pricePaise: number | null): Promise<Product>
   /** Adds or changes the item's other MRP, or takes it away (null); managers only */
   setSecondPrice(productId: string, second: SecondPrice | null): Promise<Product>
+  /** For managers: how many items each of the item checks lists */
+  itemCheckCounts(): Promise<Record<ItemCheck, number>>
+  /** For managers: one item checks list */
+  checkItems(check: ItemCheck): Promise<CheckedItems>
+  /** One item as the explorer shows it */
+  getItem(id: string): Promise<Item | null>
+  /** For managers: the barcode on an item's pack; the next item list from Martly keeps it while Martly has none */
+  setBarcode(productId: string, barcode: string): Promise<Product>
+  /** Writes something that went wrong on screen to the counter's log */
+  logProblem(message: string): Promise<void>
+  /** For managers: the newest lines of the log, newest last */
+  readLog(): Promise<string[]>
+  /** For managers: the whole log into the backup folder; returns the file's name */
+  saveLogToBackup(): Promise<string>
+  /** Whether the computer's date can be trusted for bills */
+  clockStatus(): Promise<ClockStatus>
+  /** For managers: a new price and MRP (null: none), kept with who changed it */
+  setPrice(productId: string, price: Pick<Product, "pricePaise" | "mrpPaise">): Promise<Product>
   itemSales(productId: string): Promise<ItemSales>
   listProducts(): Promise<Product[]>
   searchProducts(query: string): Promise<Product[]>

@@ -44,12 +44,13 @@ function assignRows(db: Db, items: { id: string; barcode: string | null }[]): Ma
  */
 export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
   const classify = db.prepare("UPDATE products SET category = @category, subcategory = @subcategory, brand = @brand, food = @food WHERE id = @id")
-  const freeBarcode = db.prepare("UPDATE products SET barcode = NULL WHERE id = ? OR barcode = ?")
+  // a barcode set on the counter stays on its own row unless another item now has it in Martly
+  const freeBarcode = db.prepare("UPDATE products SET barcode = NULL, barcode_set_here = 0 WHERE (id = ? AND barcode_set_here = 0) OR barcode = ?")
   const upsert = db.prepare(
     `INSERT INTO products (id, barcode, name, name_ta, hsn, gst_rate, price_paise, mrp_paise, image_url, category, subcategory, brand, food, stocked, listing_id)
      VALUES (@id, @barcode, @name, @nameTa, @hsn, @gstRate, @pricePaise, @mrpPaise, @imageUrl, @category, @subcategory, @brand, @food, @stocked, @listingId)
-     ON CONFLICT(id) DO UPDATE SET barcode = excluded.barcode, name = excluded.name, name_ta = excluded.name_ta, hsn = excluded.hsn,
-       gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, mrp_paise = excluded.mrp_paise, image_url = excluded.image_url, category = excluded.category,
+     ON CONFLICT(id) DO UPDATE SET barcode = COALESCE(excluded.barcode, products.barcode), barcode_set_here = products.barcode_set_here AND excluded.barcode IS NULL, name = excluded.name, name_ta = excluded.name_ta, hsn = excluded.hsn,
+       gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, mrp_paise = excluded.mrp_paise, price_set_here = 0, image_url = excluded.image_url, category = excluded.category,
        subcategory = excluded.subcategory, brand = excluded.brand, food = excluded.food, stocked = excluded.stocked, listing_id = excluded.listing_id`,
   )
   const seen = new Set<string>()

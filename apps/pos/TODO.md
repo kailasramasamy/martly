@@ -26,14 +26,14 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
 - [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
 - [ ] 1.42 A way back in when the only manager forgets their PIN; another manager can give a new one, but with one manager only someone with access to the counter's database can (**NEW**)
-- [ ] 1.14 Update prices on the counter until Martly sync is ready (**NEW**)
+- [x] 1.14 Update prices on the counter until Martly sync is ready; Item checks (F6) lists price changes, barcodes added, and items without a barcode, GST rate or photo; managers add barcodes by scanning (F8)
 - [x] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
 ### Keep the counter safe
-- [ ] 1.16 Ask before closing the window with a bill open (**NEW**)
+- [x] 1.16 Ask before closing the window with a bill open
 - [x] 1.17 Allow only one copy of the POS to run per counter (**NEW**)
-- [ ] 1.18 Warn when the computer's date looks wrong; bill dates and numbers depend on it (**NEW**)
-- [ ] 1.19 Keep an error log we can read when PSB reports a problem (**NEW**)
+- [x] 1.18 Warn when the computer's date looks wrong; bill dates and numbers depend on it
+- [x] 1.19 Keep an error log we can read when PSB reports a problem (Settings → Problems log)
 
 ### Receipt and GST (confirm with PSB's accountant)
 - [ ] 1.20 GST summary by rate, or HSN on every line

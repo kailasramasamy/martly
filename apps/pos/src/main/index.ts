@@ -1,26 +1,26 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { app, BrowserWindow, ipcMain, Menu } from "electron"
+import { app, BrowserWindow, dialog, Menu } from "electron"
 import { IPC } from "../shared/ipc"
-import type { SecondPrice } from "../shared/mrp"
-import type { ItemQuery } from "../shared/items"
 import type { OpenBill, PosSettings, SaleInput } from "../shared/types"
+import { registerItemIpc } from "./itemIpc"
+import { logError, startLog, writeLog } from "./log"
+import { registerLogIpc } from "./logIpc"
+import { counterClock, requireClock } from "./clock"
 import { counterBackups, type CounterBackups } from "./backup"
 import { registerBackupIpc, startDailyBackup } from "./backupIpc"
 import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase, SqliteError, type Db } from "./db"
-import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
-import { exploreItems, itemSales } from "./items"
-import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
+import { closeQuestion, currentBillSize, holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
 import { registerMoneyIpc, registerReportIpc, registerStaffIpc, registerUnlistedIpc } from "./moneyIpc"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
-import { findByBarcode, listProducts, seedSampleProducts, setKgPrice, setSecondPrice } from "./products"
+import { seedSampleProducts } from "./products"
 import { saveSale } from "./sales"
 import { counterSession } from "./session"
-import { searchProducts } from "./search"
 import { getSettings, saveSettings } from "./settings"
+import { handle } from "./handle"
 import { registerThumbnailScheme, serveThumbnails } from "./thumbnailProtocol"
 
 /** Receipts on their way to the printer; closing the POS waits for them (and for a backup), so they're recorded as printed */
@@ -34,7 +34,7 @@ function recordPrinted(db: Db, saleId: string): void {
     markPrinted(db, saleId)
   } catch (err) {
     if (!(err instanceof SqliteError)) throw err
-    console.error(`Bill ${saleId} printed but could not be marked: ${err.message}`)
+    writeLog("error", "print", `Bill ${saleId} printed but could not be marked: ${err.message}`)
   }
 }
 
@@ -43,16 +43,20 @@ function registerIpc(db: Db, thumbDir: string, backups: CounterBackups): void {
   registerStaffIpc(db, session)
   registerMoneyIpc(db, session, () => void backups.run())
   registerBackupIpc(db, session, backups)
+  registerLogIpc(db, session, backups)
   registerReportIpc(db, session)
   registerUnlistedIpc(db, session)
-  ipcMain.handle(IPC.findByBarcode, (_e, barcode: string) => findByBarcode(db, barcode))
-  ipcMain.handle(IPC.saveSale, (_e, input: SaleInput) => saveSale(db, input, getSettings(db).store.counterCode, session.stamp()))
-  ipcMain.handle(IPC.getSettings, () => getSettings(db))
-  ipcMain.handle(IPC.saveSettings, (_e, settings: PosSettings) => {
+  handle(IPC.saveSale, (_e, input: SaleInput) => {
+    requireClock(db)
+    return saveSale(db, input, getSettings(db).store.counterCode, session.stamp())
+  })
+  handle(IPC.clockStatus, () => counterClock(db))
+  handle(IPC.getSettings, () => getSettings(db))
+  handle(IPC.saveSettings, (_e, settings: PosSettings) => {
     session.requireManager()
     saveSettings(db, settings)
   })
-  ipcMain.handle(IPC.print, async (_e, bytes: Uint8Array, saleId?: string) => {
+  handle(IPC.print, async (_e, bytes: Uint8Array, saleId?: string) => {
     const { printer } = getSettings(db)
     const onPrinted = () => saleId && recordPrinted(db, saleId)
     // while developing, the preview stands in for a printer; on a counter it means no paper came out
@@ -61,33 +65,19 @@ function registerIpc(db: Db, thumbDir: string, backups: CounterBackups): void {
     printing.add(job)
     return job.finally(() => printing.delete(job))
   })
-  ipcMain.handle(IPC.saveCurrentBill, (_e, bill: OpenBill) => saveCurrentBill(db, bill))
-  ipcMain.handle(IPC.loadCurrentBill, () => loadCurrentBill(db))
-  ipcMain.handle(IPC.holdBill, (_e, bill: OpenBill, note: string) => holdBill(db, bill, note))
-  ipcMain.handle(IPC.listHeldBills, () => listHeldBills(db))
-  ipcMain.handle(IPC.resumeHeldBill, (_e, id: string, onScreen: OpenBill) => resumeHeldBill(db, id, onScreen))
-  ipcMain.handle(IPC.listBills, (_e, search: string) => listBills(db, search))
-  ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
-  ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))
-  ipcMain.handle(IPC.exploreItems, (_e, query: ItemQuery) => exploreItems(db, query))
-  ipcMain.handle(IPC.setKgPrice, (_e, productId: string, pricePaise: number | null) => {
-    session.requireManager()
-    return setKgPrice(db, productId, pricePaise)
-  })
-  ipcMain.handle(IPC.setSecondPrice, (_e, productId: string, second: SecondPrice | null) => {
-    session.requireManager()
-    return setSecondPrice(db, productId, second)
-  })
-  ipcMain.handle(IPC.itemSales, (_e, productId: string) => itemSales(db, productId))
-  ipcMain.handle(IPC.listProducts, () => listProducts(db))
-  ipcMain.handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))
-  ipcMain.handle(IPC.pendingThumbnails, () => pendingThumbnails(db))
-  ipcMain.handle(IPC.downloadProductImage, (_e, id: string) => downloadProductImage(db, id))
-  ipcMain.handle(IPC.saveThumbnail, (_e, id: string, images: ResizedImages) => saveThumbnail(db, thumbDir, id, images))
+  handle(IPC.saveCurrentBill, (_e, bill: OpenBill) => saveCurrentBill(db, bill))
+  handle(IPC.loadCurrentBill, () => loadCurrentBill(db))
+  handle(IPC.holdBill, (_e, bill: OpenBill, note: string) => holdBill(db, bill, note))
+  handle(IPC.listHeldBills, () => listHeldBills(db))
+  handle(IPC.resumeHeldBill, (_e, id: string, onScreen: OpenBill) => resumeHeldBill(db, id, onScreen))
+  handle(IPC.listBills, (_e, search: string) => listBills(db, search))
+  handle(IPC.getBill, (_e, id: string) => getBill(db, id))
+  handle(IPC.unprintedBills, () => unprintedBills(db))
+  registerItemIpc(db, session, thumbDir)
   if (!app.isPackaged) registerDevScanner()
 }
 
-function createWindow(): void {
+function createWindow(db: Db): void {
   const win = new BrowserWindow({
     width: 1366,
     height: 768,
@@ -99,10 +89,35 @@ function createWindow(): void {
       sandbox: true,
     },
   })
-  win.once("ready-to-show", () => win.maximize())
+  win.once("ready-to-show", () => {
+    win.maximize()
+    // the POS is the counter's only app: it takes the keys even when started from behind another one
+    app.focus({ steal: true })
+    win.focus()
+  })
+  win.on("close", (e) => {
+    if (!closeAnyway(win, db)) e.preventDefault()
+  })
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) void win.loadURL(devUrl)
   else void win.loadFile(join(import.meta.dirname, "../renderer/index.html"))
+}
+
+/** A bill on screen: the cashier says whether closing was meant. It isn't lost either way, as it comes back on the next start */
+function closeAnyway(win: BrowserWindow, db: Db): boolean {
+  const question = closeQuestion(currentBillSize(db))
+  if (!question) return true
+  const choice = dialog.showMessageBoxSync(win, {
+    type: "warning",
+    title: "A bill is open",
+    message: question,
+    detail: "The bill comes back when the POS starts again.",
+    buttons: ["Keep billing", "Close the POS"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  })
+  return choice === 1
 }
 
 /** Opening the POS again shows the one that's running: two would share one unfinished bill, and it could be paid twice. */
@@ -116,6 +131,12 @@ function showRunningPos(): void {
 }
 
 function start(): void {
+  startLog(app.getPath("userData"))
+  writeLog("info", "app", `POS ${app.getVersion()} started`)
+  // a crash's cause is kept; how it ends stays as it was
+  process.on("uncaughtExceptionMonitor", (err) => logError("crash", err))
+  process.on("unhandledRejection", (err) => logError("unfinished", err))
+  app.on("render-process-gone", (_e, _contents, details) => writeLog("error", "screen", `Screen stopped: ${details.reason}`))
   // the default menu's shortcuts (Ctrl+R reload, Ctrl+W close, F11 full screen) would lose a bill in progress
   if (app.isPackaged) Menu.setApplicationMenu(null)
   const db = openDatabase(join(app.getPath("userData"), "pos.db"))
@@ -127,12 +148,23 @@ function start(): void {
   const backups = counterBackups(db, app.getPath("userData"))
   registerIpc(db, thumbDir, backups)
   const stopBackups = startDailyBackup(backups)
-  createWindow()
-  app.on("window-all-closed", async () => {
+  createWindow(db)
+  app.on("window-all-closed", () => app.quit())
+  // every way out (the window, Cmd+Q, app.quit) waits here for a print or backup, then closes the data cleanly
+  let finishing = false
+  let finished = false
+  app.on("will-quit", (e) => {
+    if (finished) return
+    e.preventDefault()
+    if (finishing) return
+    finishing = true
     stopBackups()
-    await Promise.race([Promise.all([Promise.allSettled(printing), backups.idle()]), sleep(CLOSE_WAIT_MS)])
-    db.close()
-    app.quit()
+    void Promise.race([Promise.all([Promise.allSettled(printing), backups.idle()]), sleep(CLOSE_WAIT_MS)]).then(() => {
+      writeLog("info", "app", "POS closed")
+      db.close()
+      finished = true
+      app.quit()
+    })
   })
 }
 

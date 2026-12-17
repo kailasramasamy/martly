@@ -8,6 +8,7 @@ import { CloseDialog } from "./cash/CloseDialog"
 import { OpeningDialog } from "./cash/OpeningDialog"
 import { SalesDialog } from "./sales/SalesDialog"
 import { FirstManager } from "./staff/FirstManager"
+import { ItemChecksDialog } from "./checks/ItemChecksDialog"
 import { LoginDialog } from "./staff/LoginDialog"
 
 interface Props {
@@ -40,9 +41,10 @@ export function CounterDialogs({ dialog, session, billing, refresh, onSwitch, on
   if (dialog.kind === "opening" && staff) {
     return <OpeningDialog staff={staff} onDone={refresh} onOpenDrawer={billing.openDrawer} onSwitch={onSwitch} onSettings={() => onOpen({ kind: "settings" })} onSales={openSales} />
   }
+  if (dialog.kind === "itemChecks") return <ItemChecksDialog onBack={() => onOpen({ kind: "cash" })} />
   if (dialog.kind === "sales") return <SalesDialog notice={billing.notice} onPrint={billing.printSales} onClose={onClose} />
   if (dialog.kind === "cash" && shift) {
-    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m, true)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onPrintSlips={printSlips} onSales={staff?.role === "manager" ? openSales : null} onUnlisted={staff?.role === "manager" ? () => onOpen({ kind: "unlistedList" }) : null} onClose={onClose} />
+    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m, true)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onPrintSlips={printSlips} onSales={staff?.role === "manager" ? openSales : null} onUnlisted={staff?.role === "manager" ? () => onOpen({ kind: "unlistedList" }) : null} onChecks={staff?.role === "manager" ? () => onOpen({ kind: "itemChecks" }) : null} onClose={onClose} />
   }
   if (dialog.kind === "close" && shift) {
     return (

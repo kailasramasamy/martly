@@ -81,7 +81,7 @@ export function listingOf(db: Db, productId: string): string | null {
 export class PriceError extends Error {}
 
 /** A change to a price must not reach a bill the cashier has already read out. */
-function refuseOnBill(db: Db, productId: string): void {
+export function refuseOnBill(db: Db, productId: string): void {
   const onBill = db.prepare("SELECT 1 FROM open_bills b, json_each(b.lines) j WHERE b.id = 'current' AND json_extract(j.value, '$.productId') = ?").get(productId)
   if (onBill) throw new PriceError("It's on the bill now: take it off first")
 }

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises"
-import { ipcMain, type WebContents } from "electron"
+import { type WebContents } from "electron"
+import { handle } from "./handle"
 import { IPC } from "../shared/ipc"
 
 /**
@@ -20,5 +21,5 @@ async function typeBarcode(target: WebContents, barcode: string, gapMs: number):
 }
 
 export function registerDevScanner(): void {
-  ipcMain.handle(IPC.devScan, (event, barcode: string, gapMs: number) => typeBarcode(event.sender, barcode, gapMs))
+  handle(IPC.devScan, (event, barcode: string, gapMs: number) => typeBarcode(event.sender, barcode, gapMs))
 }

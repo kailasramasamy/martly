@@ -8,6 +8,7 @@ import { backupName, KEPT_BACKUPS, parseBackupName, type BackupFile, type Backup
 import { financialYearCode, invoiceNumber } from "../shared/billing"
 import { creditNoteSeries } from "../shared/refunds"
 import { MIGRATIONS, openDatabase, SqliteError, type Db } from "./db"
+import { writeLog } from "./log"
 import { getSettings } from "./settings"
 
 export class BackupError extends Error {}
@@ -122,6 +123,7 @@ export function counterBackups(db: Db, dataDir: string) {
     const { folder } = readSaved(db)
     if (!folder) return
     const error = await write(folder, now).then(() => null, explain)
+    if (error !== null) writeLog("error", "backup", error)
     if (!db.open) return // the POS was closed meanwhile
     const saved = readSaved(db)
     save(db, { ...saved, error, at: error === null ? now.toISOString() : saved.at })

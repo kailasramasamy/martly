@@ -39,6 +39,19 @@ export function saveCurrentBill(db: Db, bill: OpenBill): void {
   else store(db, CURRENT, bill, find(db, CURRENT)?.note ?? null)
 }
 
+/** How much is on the bill on screen: rows of items, and red rows of scans not in the list */
+export function currentBillSize(db: Db): { items: number; red: number } {
+  const row = find(db, CURRENT)
+  const bill = row ? parseBill(row) : { lines: [], missed: [] }
+  return { items: bill.lines.length, red: bill.missed.length }
+}
+
+/** What to ask before the POS closes with a bill on screen; null when the bill is empty */
+export function closeQuestion({ items, red }: { items: number; red: number }): string | null {
+  const what = [items > 0 && `${items} item${items === 1 ? "" : "s"}`, red > 0 && `${red} red row${red === 1 ? "" : "s"}`].filter(Boolean).join(" and ")
+  return what ? `A bill with ${what} is open. Close the POS anyway?` : null
+}
+
 /** Part of saving a sale: once paid, the bill must not come back as unfinished. */
 export function discardCurrentBill(db: Db): void {
   remove(db, CURRENT)

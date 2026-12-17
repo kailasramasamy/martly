@@ -224,6 +224,29 @@ export const MIGRATIONS: string[] = [
    ALTER TABLE products ADD COLUMN second_price_paise INTEGER CHECK (second_price_paise > 0);
    ALTER TABLE products ADD COLUMN second_of TEXT REFERENCES products(id);
    ALTER TABLE sale_lines ADD COLUMN mrp_paise INTEGER;`,
+  // a manager changes a price or MRP on the counter until Martly sync comes: who and when is kept, and
+  // price_set_here marks the items whose price came from the counter, until the next catalogue load replaces it
+  `CREATE TABLE price_changes (
+     id INTEGER PRIMARY KEY,
+     product_id TEXT NOT NULL REFERENCES products(id),
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     old_price_paise INTEGER NOT NULL,
+     new_price_paise INTEGER NOT NULL,
+     old_mrp_paise INTEGER,
+     new_mrp_paise INTEGER,
+     changed_at TEXT NOT NULL
+   );
+   ALTER TABLE products ADD COLUMN price_set_here INTEGER NOT NULL DEFAULT 0;`,
+  // barcodes managers scan onto items on the counter; barcode_set_here keeps one through catalogue loads while Martly has none
+  `CREATE TABLE barcode_changes (
+     id INTEGER PRIMARY KEY,
+     product_id TEXT NOT NULL REFERENCES products(id),
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     old_barcode TEXT,
+     new_barcode TEXT NOT NULL,
+     changed_at TEXT NOT NULL
+   );
+   ALTER TABLE products ADD COLUMN barcode_set_here INTEGER NOT NULL DEFAULT 0;`,
 ]
 
 function migrate(db: Db): void {

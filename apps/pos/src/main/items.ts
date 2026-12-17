@@ -17,7 +17,6 @@ const toItem = (r: ItemRow): Item => ({
 })
 
 const FOOD_SQL = { any: "1", veg: "food IN ('VEG', 'VEGAN')", nonveg: "food IN ('NON_VEG', 'EGG')" }
-const MISSING_SQL = { none: "1", barcode: "barcode IS NULL", tax: "gst_rate IS NULL", photo: "image_url IS NULL" }
 
 const PRICE = "COALESCE(kg_price_paise, price_paise)"
 
@@ -41,7 +40,13 @@ function baseSql(query: ItemQuery, params: Params): string {
   params.from = from * 100
   const under = to === Infinity ? "1" : `${PRICE} < @to`
   if (to !== Infinity) params.to = to * 100
-  return ["unlisted_code IS NULL", "second_of IS NULL", textSql(query.text, params), FOOD_SQL[query.food], MISSING_SQL[query.missing], query.stockedOnly ? "(stocked = 1 OR kg_price_paise IS NOT NULL)" : "1", `${PRICE} >= @from`, under].join(" AND ")
+  return ["unlisted_code IS NULL", "second_of IS NULL", textSql(query.text, params), FOOD_SQL[query.food], query.stockedOnly ? "(stocked = 1 OR kg_price_paise IS NOT NULL)" : "1", `${PRICE} >= @from`, under].join(" AND ")
+}
+
+/** One item with its category and brand, as the explorer shows it */
+export function getItem(db: Db, id: string): Item | null {
+  const row = db.prepare("SELECT * FROM products WHERE id = ?").get(id) as ItemRow | undefined
+  return row ? toItem(row) : null
 }
 
 /** The item explorer's list, with the categories and brands still to choose from. */

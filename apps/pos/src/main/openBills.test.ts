@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import type { OpenBillLine } from "../shared/types"
 import type { MissedScan } from "../shared/unlisted"
 import { openDatabase } from "./db"
-import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
+import { closeQuestion, currentBillSize, holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
 import { listProducts, seedSampleProducts } from "./products"
 import { saveSale } from "./sales"
 
@@ -96,4 +96,14 @@ test("scans that found nothing are held and come back with the bill, even withou
   // the one on screen goes on hold even though it only has a missed scan
   assert.deepEqual(resumeHeldBill(db, both.id, open([], missed))?.missed, missed)
   assert.equal(listHeldBills(db).length, 2)
+})
+
+test("closing the POS asks only when the bill on screen has something on it", () => {
+  const db = openDatabase(":memory:")
+  assert.equal(closeQuestion(currentBillSize(db)), null)
+  saveCurrentBill(db, { lines: [{ productId: "p1", name: "Dal", qty: 2, pricePaise: 100, byWeight: false }], missed: [{ barcode: "999", qty: 1 }] })
+  assert.equal(closeQuestion(currentBillSize(db)), "A bill with 1 item and 1 red row is open. Close the POS anyway?")
+  assert.equal(closeQuestion({ items: 3, red: 0 }), "A bill with 3 items is open. Close the POS anyway?")
+  saveCurrentBill(db, { lines: [], missed: [] })
+  assert.equal(closeQuestion(currentBillSize(db)), null)
 })

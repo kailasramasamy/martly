@@ -5,6 +5,7 @@ import type { PosSettings, PrinterConfig, StoreInfo } from "../../../shared/type
 import { keepFocus } from "../../lib/focus"
 import { BackupPanel } from "../backup/BackupPanel"
 import { StaffPanel } from "../staff/StaffPanel"
+import { LogPanel } from "./LogPanel"
 import { CounterTab, PrinterTab, ReceiptTab, SampleReceipt, StoreTab } from "./FormTabs"
 
 interface Props {
@@ -21,6 +22,7 @@ const TABS = [
   { id: "printer", label: "Printer" },
   { id: "staff", label: "Cashiers and managers", key: "F2" },
   { id: "backups", label: "Backups", key: "F3" },
+  { id: "log", label: "Problems log" },
 ] as const
 type Tab = (typeof TABS)[number]["id"]
 
@@ -143,6 +145,7 @@ interface BodyProps {
 function TabBody({ tab, settings, setStore, setPrinter, onBack, onLock }: BodyProps) {
   if (tab === "staff") return <StaffPanel onBack={onBack} />
   if (tab === "backups") return <BackupPanel onLock={onLock} />
+  if (tab === "log") return <LogPanel />
   const { store, printer } = settings
   return (
     <div className="flex gap-8 p-8">

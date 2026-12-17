@@ -32,6 +32,16 @@ export const savedPaise = (lines: CartLine[]): number =>
   lines.reduce((sum, { product, qty }) => sum + Math.max(0, (product.mrpPaise ?? product.pricePaise) - product.pricePaise) * qty, 0)
 
 /** Why these can't be the item's other MRP and price, or null */
+/** A price and MRP typed on the counter: why they can't be used, or null */
+export function priceProblem(product: Pick<Product, "byWeight" | "second">, { pricePaise, mrpPaise }: Pick<Product, "pricePaise" | "mrpPaise">): string | null {
+  if (product.byWeight) return "It's sold by weight: change its price per kg (F3)"
+  if (!Number.isSafeInteger(pricePaise) || pricePaise <= 0) return "Type the price"
+  if (mrpPaise !== null && (!Number.isSafeInteger(mrpPaise) || mrpPaise <= 0)) return "Type the MRP, or leave it empty"
+  if (mrpPaise !== null && pricePaise > mrpPaise) return "The price can't be above the MRP"
+  if (product.second && mrpPaise === product.second.mrpPaise) return "That's the MRP of its other packs (F4)"
+  return null
+}
+
 export function secondPriceProblem(product: Pick<Product, "mrpPaise" | "byWeight">, { mrpPaise, pricePaise }: SecondPrice): string | null {
   if (product.byWeight) return "It's sold by weight, so it has no MRP"
   if (!Number.isSafeInteger(mrpPaise) || mrpPaise <= 0) return "Type the MRP on the other packs"

@@ -15,7 +15,7 @@ const KEYS: [string, string][] = [
   ["1 / 2", "Which MRP is on the pack, when it asks"],
   ["F2", "Go to the barcode box"],
   ["F3 / F4", "Hold this bill for later / bring a held bill back"],
-  ["F5", "All items: browse by category or brand, scan to see a price, Enter to add; managers: F3 sell by weight, F4 second MRP"],
+  ["F5", "All items: browse by category or brand, scan to see a price, Enter to add; managers: F2 change price, F3 sell by weight, F4 second MRP, F8 barcode"],
   ["F6", "Cash drawer: 1 put cash in, 2 take cash out, 3 count it and end the shift; for managers also 5 sales, 6 items to add to the list"],
   ["F7", "Switch cashier: the bill on screen stays"],
   ["F8", "Past bills: find by number, amount or date; print again (F10), return items (F6), undo a return (F4), cancel (F3)"],

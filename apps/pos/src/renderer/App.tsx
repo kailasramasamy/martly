@@ -10,6 +10,7 @@ import { TopBar } from "./components/TopBar"
 import { Workspace } from "./components/Workspace"
 import { useBilling } from "./hooks/useBilling"
 import { useBackupWarning } from "./hooks/useBackupWarning"
+import { useClockStatus } from "./hooks/useClockStatus"
 import { useCounterKeys } from "./hooks/useCounterKeys"
 import { useDialogs } from "./hooks/useDialogs"
 import { useSession } from "./hooks/useSession"
@@ -38,6 +39,7 @@ function Counter({ settings, saveSettings, session, refresh, logOut }: CounterPr
   const scanRef = useRef<HTMLInputElement>(null)
   const isManager = session.staff?.role === "manager"
   const backupWarning = useBackupWarning(isManager, dialog.kind !== "none")
+  const clock = useClockStatus(dialog.kind !== "none")
   useEffect(() => void cacheThumbnails(), [])
   useCounterKeys({ billing, dialog, setDialog, onPay: openPayment, onHold: openHold, onHeld: openHeld, onSwitch: switchCashier, onSettings: openSettings, scanRef })
   // focus always returns to the barcode box, so the scanner keeps working
@@ -59,6 +61,7 @@ function Counter({ settings, saveSettings, session, refresh, logOut }: CounterPr
         cashier={session.staff?.name ?? ""}
         isManager={isManager}
         backupWarning={backupWarning}
+        clock={clock}
         onCash={() => setDialog({ kind: "cash" })}
         onSwitch={switchCashier}
         onSettings={openSettings}

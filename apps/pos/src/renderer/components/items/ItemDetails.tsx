@@ -6,6 +6,7 @@ import { largeImageSrc } from "../../../shared/thumbnails"
 import { qtyText, rateText } from "../../../shared/weight"
 import { WeightTag } from "../weight/WeightTag"
 import { useItemSales } from "../../hooks/useItems"
+import type { FixWhat } from "./fixes"
 
 const FOOD_LABEL: Record<string, string> = { VEG: "Veg", VEGAN: "Vegan", EGG: "Contains egg", NON_VEG: "Non-veg" }
 
@@ -14,16 +15,16 @@ interface Props {
   ready: boolean
   /** How many are on the bill already */
   onBill: number
-  onAdd: () => void
+  /** Null where items aren't billed, as in Item checks */
+  onAdd: (() => void) | null
   /** Only for managers */
-  onKgPrice: (() => void) | null
-  onSecondPrice: (() => void) | null
+  onFix: ((what: FixWhat) => () => void) | null
 }
 
-const managerButton = "flex-1 rounded-xl border border-slate-300 px-2 py-2 text-sm hover:bg-slate-50 disabled:text-slate-300"
+const managerButton = "rounded-xl border border-slate-300 px-2 py-2 text-sm hover:bg-slate-50 disabled:text-slate-300"
 
 /** The highlighted item: photo to check against the pack, price, tax and what this counter has sold of it. */
-export function ItemDetails({ item, ready, onBill, onAdd, onKgPrice, onSecondPrice }: Props) {
+export function ItemDetails({ item, ready, onBill, onAdd, onFix }: Props) {
   const [missing, setMissing] = useState(false)
   const sales = useItemSales(item.id)
   return (
@@ -52,22 +53,28 @@ export function ItemDetails({ item, ready, onBill, onAdd, onKgPrice, onSecondPri
         <p className="mt-2 text-xs text-slate-400">Sales are for this counter only.</p>
         {!item.stocked && <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">On Martly's list, but not confirmed as sold at this shop.</p>}
       </div>
-      <div className="border-t border-slate-200 p-4">
-        {onBill > 0 && <p className="mb-2 text-center font-medium text-emerald-700">{qtyText(item, onBill)} on the bill</p>}
-        <button tabIndex={-1} disabled={!ready} onClick={onAdd} className="w-full rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark disabled:bg-slate-300">
-          Add to bill (Enter)
-        </button>
-        <div className="mt-2 flex gap-2 empty:hidden">
-        {onSecondPrice && !item.byWeight && (
-          <button tabIndex={-1} disabled={!ready} onClick={onSecondPrice} className={managerButton}>{item.second ? "Second MRP" : "Add second MRP"} (F4)</button>
-        )}
-        {onKgPrice && (
-          <button tabIndex={-1} disabled={!ready} onClick={onKgPrice} className={managerButton}>
-            {item.byWeight ? "Change price per kg" : "Sell by weight"} (F3)
+      <div className="space-y-2 border-t border-slate-200 p-4 empty:hidden">
+        {onBill > 0 && <p className="text-center font-medium text-emerald-700">{qtyText(item, onBill)} on the bill</p>}
+        {onAdd && (
+          <button tabIndex={-1} disabled={!ready} onClick={onAdd} className="w-full rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark disabled:bg-slate-300">
+            Add to bill (Enter)
           </button>
         )}
-        </div>
+        {onFix && <FixButtons item={item} ready={ready} onFix={onFix} />}
       </div>
+    </div>
+  )
+}
+
+/** The manager's buttons; an item sold by weight has only its price per kilo */
+function FixButtons({ item, ready, onFix }: { item: Item; ready: boolean; onFix: (what: FixWhat) => () => void }) {
+  const button = (what: FixWhat, label: string) => <button tabIndex={-1} disabled={!ready} onClick={onFix(what)} className={managerButton}>{label}</button>
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {!item.byWeight && button("price", "Change price (F2)")}
+      {button("barcode", `${item.barcode ? "Change" : "Add"} barcode (F8)`)}
+      {!item.byWeight && button("second", `${item.second ? "Second MRP" : "Add second MRP"} (F4)`)}
+      {button("kilo", `${item.byWeight ? "Change price per kg" : "Sell by weight"} (F3)`)}
     </div>
   )
 }

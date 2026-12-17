@@ -19,6 +19,7 @@ export type Dialog =
   | { kind: "unlisted"; barcode: string }
   | { kind: "removeMissed"; barcode: string }
   | { kind: "unlistedList" }
+  | { kind: "itemChecks" }
   | { kind: "ask" }
   | { kind: "zoom"; product: Product }
   | { kind: "login" }
