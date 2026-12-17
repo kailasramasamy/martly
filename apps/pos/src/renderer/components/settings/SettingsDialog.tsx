@@ -58,6 +58,7 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
     else if (e.key === "F2" || e.key === "F3") open(e.key === "F2" ? "staff" : "backups")
     else if (inNav && (e.key === "ArrowUp" || e.key === "ArrowDown")) move(e.key === "ArrowUp" ? -1 : 1)
     else if (inNav && (e.key === "Enter" || e.key === "ArrowRight")) enter()
+    else if (!inNav && e.key === "ArrowLeft" && atStart(e.target)) back()
     else return
     e.preventDefault()
   }
@@ -75,6 +76,12 @@ export function SettingsDialog({ initial, onSave, onTestPrint, onClose }: Props)
       </div>
     </div>
   )
+}
+
+/** ← goes back to the list of tabs, except where it moves the cursor in a box that has text before it */
+function atStart(target: EventTarget): boolean {
+  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return true
+  return (target.selectionStart ?? 0) === 0 && (target.selectionEnd ?? 0) === 0
 }
 
 /** Focus follows the tab: back to the list of tabs after choosing one, or into it after F2 or F3 so its own keys work at once */
@@ -128,7 +135,7 @@ function TabList({ ref, tab, onChoose }: { ref: Ref<HTMLElement>; tab: Tab; onCh
           {"key" in t && <span className="text-sm opacity-70">{t.key}</span>}
         </button>
       ))}
-      <p className="px-2 pt-4 text-xs text-slate-500">↑ ↓ choose · Enter go in · Esc back here · PgUp PgDn from anywhere</p>
+      <p className="px-2 pt-4 text-xs text-slate-500">↑ ↓ choose · → or Enter go in · ← or Esc back here · PgUp PgDn from anywhere</p>
     </nav>
   )
 }

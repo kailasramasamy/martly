@@ -21,7 +21,10 @@ export function searchProducts(db: Db, query: string, limit = 8): Product[] {
     params[`t${i}`] = `%${escapeLike(term)}%`
     return `(name LIKE @t${i} ESCAPE '\\' OR name_ta LIKE @t${i} ESCAPE '\\')`
   })
-  const barcodeClause = terms.length === 1 && /^\d+$/.test(terms[0]) ? `OR barcode LIKE '%' || @first ESCAPE '\\'` : ""
+  // the end of a barcode, from a torn label: the main one or one added on the counter
+  const barcodeClause = terms.length === 1 && /^\d+$/.test(terms[0])
+    ? `OR barcode LIKE '%' || @first ESCAPE '\\' OR id IN (SELECT product_id FROM extra_barcodes WHERE barcode LIKE '%' || @first ESCAPE '\\')`
+    : ""
   const rows = db
     .prepare(
       `SELECT * FROM products

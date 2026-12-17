@@ -22,7 +22,7 @@ const ADVICE: Record<ItemCheck, string> = {
 export function ItemChecksDialog({ onBack }: { onBack: () => void }) {
   const checks = useItemChecks()
   const { check, list, index, item } = checks
-  const { fixing, openFix, fixed, closeFix } = useFixes(item, (product) => checks.reload(itemId(product.id)))
+  const { fixing, openFix, fixed, changed, closeFix } = useFixes(item, (product) => checks.reload(itemId(product.id)))
   const { pane, setPane, onKeyDown, scanned } = useCheckKeys(checks, fixing !== null, openFix, onBack)
   const onMenu = pane === "menu"
   const box = useRef<HTMLDivElement>(null)
@@ -52,7 +52,7 @@ export function ItemChecksDialog({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       </div>
-      {fixing && <FixWindow fixing={fixing} onSaved={fixed} onClose={closeFix} />}
+      {fixing && <FixWindow fixing={fixing} onSaved={fixed} onChanged={changed} onClose={closeFix} />}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import type { CashCount, MovementInput } from "../shared/cash"
+import type { CashCount, DrawerPlace, MovementInput } from "../shared/cash"
 import { IPC } from "../shared/ipc"
 import type { MoneyRequest, RefundInput } from "../shared/refunds"
 import type { Days } from "../shared/salesReport"
@@ -10,18 +10,31 @@ import { saveRefund, type Approved } from "./refunds"
 import { salesReport } from "./salesReport"
 import type { CounterSession } from "./session"
 import { getSettings } from "./settings"
-import { cashMovement, cashMovements, closeShift, countShift, moveCash, openShift, ShiftError, shiftReport, shiftsToPrint, slipsToPrint, startShift } from "./shifts"
+import { cashMovement, cashMovements, closeShift, countShift, moveCash, noteDrawerOpened, openShift, ShiftError, shiftReport, shiftsToPrint, slipsToPrint, startShift } from "./shifts"
 import { addFirstManager, addStaff, approvingManager, changeStaff, listStaff, StaffError } from "./staff"
 import { requireClock } from "./clock"
 import { handle } from "./handle"
+import { newRecoveryCode, recoverPin } from "./recovery"
 import { addUnlisted, listUnlisted } from "./unlisted"
 
 /** Logging in, and the list of cashiers. Changing the list asks for a manager's PIN again, as one may have left the counter logged in. */
 export function registerStaffIpc(db: Db, session: CounterSession): void {
   handle(IPC.session, () => session.read())
-  handle(IPC.addFirstManager, (_e, name: string, pin: string, oldPin: string) => session.logInAs(addFirstManager(db, name, pin, oldPin)))
+  // the recovery code comes with the first manager: no one else can have made one yet
+  handle(IPC.addFirstManager, (_e, name: string, pin: string, oldPin: string) => {
+    session.logInAs(addFirstManager(db, name, pin, oldPin))
+    return newRecoveryCode(db)
+  })
   handle(IPC.logIn, (_e, id: string, pin: string) => session.logIn(id, pin))
   handle(IPC.logOut, () => session.logOut())
+  // a manager's PIN again, as a counter left logged in would let anyone make a code and reset a manager's PIN with it
+  handle(IPC.newRecoveryCode, (_e, pin: string) => {
+    session.requireManager()
+    approvingManager(db, pin)
+    return newRecoveryCode(db)
+  })
+  // before logging in: that's who forgot their PIN
+  handle(IPC.recoverPin, (_e, code: string, managerId: string, pin: string) => recoverPin(db, code, managerId, pin))
   handle(IPC.listStaff, () => {
     session.requireManager()
     return listStaff(db)
@@ -61,6 +74,7 @@ export function registerMoneyIpc(db: Db, session: CounterSession, onShiftClosed:
     const now = new Date()
     return saveRefund(db, input, counterCode(), now, now, by)
   })
+  handle(IPC.noteDrawerOpened, (_e, place: DrawerPlace) => noteDrawerOpened(db, session.requireStaff().id, place))
   handle(IPC.startShift, (_e, openingPaise: number) => {
     requireClock(db)
     return startShift(db, session.requireStaff().id, openingPaise)

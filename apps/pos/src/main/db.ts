@@ -247,6 +247,22 @@ export const MIGRATIONS: string[] = [
      changed_at TEXT NOT NULL
    );
    ALTER TABLE products ADD COLUMN barcode_set_here INTEGER NOT NULL DEFAULT 0;`,
+  // the drawer opened with F9, not by a sale; one opened before a shift starts belongs to the shift started next
+  `CREATE TABLE drawer_openings (
+     id INTEGER PRIMARY KEY,
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     shift_id TEXT REFERENCES shifts(id),
+     place TEXT NOT NULL,
+     opened_at TEXT NOT NULL
+   );`,
+  // more barcodes for one item (old and new packs), added on the counter; products.barcode stays the main one.
+  // action: set (a barcode replaced, before there were several), add or remove; old_barcode is the one removed
+  `CREATE TABLE extra_barcodes (
+     barcode TEXT PRIMARY KEY,
+     product_id TEXT NOT NULL REFERENCES products(id),
+     added_at TEXT NOT NULL
+   );
+   ALTER TABLE barcode_changes ADD COLUMN action TEXT NOT NULL DEFAULT 'set';`,
 ]
 
 function migrate(db: Db): void {

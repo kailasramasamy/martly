@@ -52,6 +52,7 @@ function Row({ item, check, picked, active, onPick }: { item: CheckedItem; check
       <td className="py-2 pr-4 font-mono text-sm text-slate-600">
         {check === "coded" && was && <span className="mr-2 text-slate-400 line-through">{was}</span>}
         {item.barcode ?? "—"}
+        {item.extraBarcodes.map((code) => <span key={code} className="block">{code}</span>)}
       </td>
       {check === "changed" && <td className="whitespace-nowrap py-2 pr-4 text-right tabular-nums text-slate-500 line-through">{was ?? "—"}</td>}
       <td className="whitespace-nowrap py-2 pr-4 text-right font-semibold tabular-nums">{money(item.pricePaise)}</td>

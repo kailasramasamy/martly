@@ -3,7 +3,9 @@ import { useAttempt } from "../../hooks/useAttempt"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { pos } from "../../lib/api"
 import { PinBox } from "../PinBox"
+import { printRecoveryCode } from "../../lib/recoveryCode"
 import { primaryButton, textInput, Window } from "../Window"
+import { RecoveryCodeWindow } from "./RecoveryCodeWindow"
 
 /** A counter where nobody has been added yet: the first person is a manager, who adds the others. */
 export function FirstManager({ hadPin, onDone }: { hadPin: boolean; onDone: () => Promise<void> }) {
@@ -11,13 +13,18 @@ export function FirstManager({ hadPin, onDone }: { hadPin: boolean; onDone: () =
   const [pin, setPin] = useState("")
   const [again, setAgain] = useState("")
   const [oldPin, setOldPin] = useState("")
+  const [code, setCode] = useState<string | null>(null)
   const { busy, error, attempt } = useAttempt()
   useScanGuard(true, () => { setPin(""); setAgain(""); setOldPin("") })
   const different = again.length >= pin.length && again !== pin
   const ready = name.trim() !== "" && pin.length >= 4 && pin === again && (oldPin !== "" || !hadPin)
   const submit = async () => {
-    if (ready && (await attempt(() => pos.addFirstManager(name, pin, oldPin)))) await onDone()
+    let made = ""
+    if (!ready || !(await attempt(async () => void (made = await pos.addFirstManager(name, pin, oldPin))))) return
+    setCode(made)
+    void printRecoveryCode(made)
   }
+  if (code) return <RecoveryCodeWindow code={code} onDone={() => void onDone()} />
   return (
     <Window title="Set up the first manager" solid>
       <form className="space-y-5 p-8" onSubmit={(e) => { e.preventDefault(); void submit() }}>

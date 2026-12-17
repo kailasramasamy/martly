@@ -68,6 +68,9 @@ export interface MoneyTotals {
   refunds: ByMethod
 }
 
+/** Where the drawer was opened without a sale: to put in the opening cash, or to count it */
+export type DrawerPlace = "start" | "count"
+
 export interface ShiftReport extends Shift, MoneyTotals {
   /** Null while the shift is open */
   closedAt: string | null
@@ -78,6 +81,8 @@ export interface ShiftReport extends Shift, MoneyTotals {
   /** Every total that was counted, in order: more than one means it was counted again */
   counts: number[]
   movements: CashMovement[]
+  /** Times the drawer was opened without a sale (F9) */
+  drawerOpenings: number
   /** What should be in the drawer */
   expectedPaise: number
   printed: boolean
@@ -96,6 +101,8 @@ export interface Session {
   isNew: boolean
   /** There was one shared manager PIN before logins: the first manager proves who they are with it */
   hadPin: boolean
+  /** When the recovery code on paper was made; null when there is none, so a forgotten PIN has no way back */
+  recoveryCodeAt: string | null
   /** Who can log in */
   people: Staff[]
   staff: Staff | null

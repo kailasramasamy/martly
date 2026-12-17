@@ -37,6 +37,16 @@ function assignRows(db: Db, items: { id: string; barcode: string | null }[]): Ma
   return rows
 }
 
+/** An item whose main barcode went to another item in Martly, but that has more from the counter: the oldest is the main one now */
+function promoteExtras(db: Db): void {
+  const orphans = db.prepare("SELECT DISTINCT product_id FROM extra_barcodes x JOIN products p ON p.id = x.product_id WHERE p.barcode IS NULL").pluck().all() as string[]
+  for (const id of orphans) {
+    const next = db.prepare("SELECT barcode FROM extra_barcodes WHERE product_id = ? ORDER BY added_at LIMIT 1").pluck().get(id) as string
+    db.prepare("DELETE FROM extra_barcodes WHERE barcode = ?").run(next)
+    db.prepare("UPDATE products SET barcode = ?, barcode_set_here = 1 WHERE id = ?").run(next, id)
+  }
+}
+
 /**
  * Loads the shop's catalogue: new items are added, known ones updated, and items that aren't in the list
  * stay (bills refer to them). Samples keep their own price and tax and only get a category and brand.
@@ -53,6 +63,11 @@ export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
        gst_rate = excluded.gst_rate, price_paise = excluded.price_paise, mrp_paise = excluded.mrp_paise, price_set_here = 0, image_url = excluded.image_url, category = excluded.category,
        subcategory = excluded.subcategory, brand = excluded.brand, food = excluded.food, stocked = excluded.stocked, listing_id = excluded.listing_id`,
   )
+  // a barcode Martly gives an item now is that item's, also when the counter had added it to another one
+  const freeExtra = db.prepare("DELETE FROM extra_barcodes WHERE barcode = ?")
+  // Martly now has a barcode for an item that got one on the counter: both packs keep scanning, Martly's as the main one
+  const keepAsExtra = db.prepare(`INSERT OR IGNORE INTO extra_barcodes (barcode, product_id, added_at)
+    SELECT barcode, id, @at FROM products WHERE id = @id AND barcode_set_here = 1 AND barcode IS NOT NULL AND @barcode IS NOT NULL AND barcode != @barcode`)
   const seen = new Set<string>()
   const repeated: string[] = []
   const coded = items.map((item) => {
@@ -70,7 +85,11 @@ export function loadCatalogue(db: Db, items: CatalogueItem[]): string[] {
     const [samples, real] = [rows.filter((r) => isSample(r.id)), rows.filter((r) => !isSample(r.id))]
     samples.forEach((row) => classify.run(row))
     // barcodes are freed first: they may have been swapped between items, or moved to another one
+    real.forEach((row) => freeExtra.run(row.barcode))
     real.forEach((row) => freeBarcode.run(row.id, row.barcode))
+    promoteExtras(db)
+    const at = new Date().toISOString()
+    real.forEach((row) => keepAsExtra.run({ id: row.id, barcode: row.barcode, at }))
     real.forEach((row) => upsert.run(row))
     return repeated
   })()

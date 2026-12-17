@@ -18,7 +18,7 @@ const rows = (db: Db) => db.prepare("SELECT * FROM staff ORDER BY name COLLATE N
 const activeManagers = (db: Db) => rows(db).filter((r) => r.role === "manager" && r.active === 1)
 
 const APPROVAL = "approval"
-const clearTries = (db: Db, lockName: string) => db.prepare("DELETE FROM settings WHERE key = ?").run(`pin_tries:${lockName}`)
+export const clearTries = (db: Db, lockName: string) => db.prepare("DELETE FROM settings WHERE key = ?").run(`pin_tries:${lockName}`)
 
 export const listStaff = (db: Db): Staff[] => rows(db).map(toStaff)
 

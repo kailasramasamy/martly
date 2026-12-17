@@ -5,6 +5,7 @@ import { toProduct, type ProductRow } from "./products"
 import { escapeLike, searchTerms } from "./search"
 
 interface ItemRow extends ProductRow {
+  extra_barcodes: string | null
   category: string
   subcategory: string
   brand: string | null
@@ -13,12 +14,14 @@ interface ItemRow extends ProductRow {
 }
 
 const toItem = (r: ItemRow): Item => ({
-  ...toProduct(r), category: r.category, subcategory: r.subcategory, brand: r.brand, food: r.food, stocked: r.stocked === 1 || r.kg_price_paise !== null,
+  ...toProduct(r), extraBarcodes: r.extra_barcodes?.split(" ") ?? [], category: r.category, subcategory: r.subcategory, brand: r.brand, food: r.food, stocked: r.stocked === 1 || r.kg_price_paise !== null,
 })
 
 const FOOD_SQL = { any: "1", veg: "food IN ('VEG', 'VEGAN')", nonveg: "food IN ('NON_VEG', 'EGG')" }
 
 const PRICE = "COALESCE(kg_price_paise, price_paise)"
+/** An item with its extra barcodes, as one text */
+const WITH_EXTRA = "*, (SELECT group_concat(barcode, ' ') FROM extra_barcodes x WHERE x.product_id = products.id) AS extra_barcodes"
 
 type Params = Record<string, string | number>
 
@@ -32,7 +35,7 @@ function textSql(text: string, params: Params): string {
   }).join(" AND ")
   if (terms.length > 1 || !/^\d+$/.test(terms[0])) return words
   params.ending = `%${terms[0]}`
-  return `(${words} OR barcode LIKE @ending)`
+  return `(${words} OR barcode LIKE @ending OR id IN (SELECT product_id FROM extra_barcodes WHERE barcode LIKE @ending))`
 }
 
 function baseSql(query: ItemQuery, params: Params): string {
@@ -45,7 +48,7 @@ function baseSql(query: ItemQuery, params: Params): string {
 
 /** One item with its category and brand, as the explorer shows it */
 export function getItem(db: Db, id: string): Item | null {
-  const row = db.prepare("SELECT * FROM products WHERE id = ?").get(id) as ItemRow | undefined
+  const row = db.prepare(`SELECT ${WITH_EXTRA} FROM products WHERE id = ?`).get(id) as ItemRow | undefined
   return row ? toItem(row) : null
 }
 
@@ -58,9 +61,9 @@ export function exploreItems(db: Db, query: ItemQuery): ItemResults {
   const ofBrand = query.brand === null ? "1" : "brand = @brand"
   const all = { ...params, category: query.category, subcategory: query.subcategory, brand: query.brand }
   // a whole barcode shows its item whatever the filters say; a scan never falls back to a similar one
-  const exact = db.prepare("SELECT * FROM products WHERE barcode = ?").get(query.text.trim()) as ItemRow | undefined
+  const exact = db.prepare(`SELECT ${WITH_EXTRA} FROM products WHERE barcode = @code OR id = (SELECT product_id FROM extra_barcodes WHERE barcode = @code)`).get({ code: query.text.trim() }) as ItemRow | undefined
   const where = `${base} AND ${inCategory} AND ${ofBrand}`
-  const rows = exact ? [exact] : query.scanned ? [] : db.prepare(`SELECT * FROM products WHERE ${where} ORDER BY name LIMIT ${MAX_ITEMS}`).all(all) as ItemRow[]
+  const rows = exact ? [exact] : query.scanned ? [] : db.prepare(`SELECT ${WITH_EXTRA} FROM products WHERE ${where} ORDER BY name LIMIT ${MAX_ITEMS}`).all(all) as ItemRow[]
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${where}`).get(all) as { n: number }
   const groups = db.prepare(`SELECT category, subcategory, COUNT(*) AS count FROM products WHERE ${base} AND ${ofBrand}
     GROUP BY category, subcategory ORDER BY category, subcategory`).all(all) as GroupCount[]

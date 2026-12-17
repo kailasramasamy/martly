@@ -24,8 +24,8 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.13 Import PSB's product list from the old `.sql`, then clean up barcodes, GST and HSN; match items to Martly products so they get a category and brand
 - [ ] 1.39 Barcodes for the 1,493 of PSB's 2,652 stocked items that have none (from the `.sql`, then by scanning packs in the shop)
 - [ ] 1.40 GST rates for the 737 stocked items without one; then decide whether an item with no rate may be billed at all (today it is, at 0% and marked)
-- [ ] 1.41 More than one barcode per item, e.g. old and new packs (the counter keeps one; Martly allows several)
-- [ ] 1.42 A way back in when the only manager forgets their PIN; another manager can give a new one, but with one manager only someone with access to the counter's database can (**NEW**)
+- [x] 1.41 More than one barcode per item, e.g. old and new packs: F8 adds and removes them on the counter; kept through Martly loads
+- [x] 1.42 A way back in when the only manager forgets their PIN (a printed recovery code, F2 on the login screen); another manager can give a new one, but with one manager only someone with access to the counter's database can (**NEW**)
 - [x] 1.14 Update prices on the counter until Martly sync is ready; Item checks (F6) lists price changes, barcodes added, and items without a barcode, GST rate or photo; managers add barcodes by scanning (F8)
 - [x] 1.15 Automatic daily backup to a second place, with a tested restore (**NEW**)
 
@@ -48,8 +48,8 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.26 Review the last printing fixes and the Mac delete key
 - [ ] 1.27 Restore the `expo` lines in `pnpm-lock.yaml`
 - [x] 1.44 Returns, before ticking 1.4 and 1.5: by hand, undo a return (F4), a UPI return, cancel a bill (F3) and a power cut while sending UPI money
-- [ ] 1.45 A shift left open when the POS is never closed overnight: the next morning carries on in it until someone logs in again (**NEW**)
-- [ ] 1.46 Note in the shift summary how often the drawer was opened without a sale (F9) (**NEW**)
+- [x] 1.45 A shift left open when the POS is never closed overnight: the next morning carries on in it until someone logs in again: now logs out at 5 a.m.
+- [x] 1.46 Note in the shift summary how often the drawer was opened without a sale (F9) (**NEW**)
 - [ ] 1.28 Printer simulator: test page, printer off, F10 afterwards
 
 ### At the shop

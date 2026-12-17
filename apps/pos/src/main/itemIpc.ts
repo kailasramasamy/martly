@@ -7,7 +7,7 @@ import { handle } from "./handle"
 import { checkItems, itemCheckCounts } from "./itemChecks"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
 import { exploreItems, getItem, itemSales } from "./items"
-import { setBarcode } from "./barcodes"
+import { addBarcode, itemBarcodes, removeBarcode } from "./barcodes"
 import { setPrice, type NewPrice } from "./prices"
 import { findByBarcode, listProducts, setKgPrice, setSecondPrice } from "./products"
 import { searchProducts } from "./search"
@@ -35,7 +35,9 @@ export function registerItemIpc(db: Db, session: CounterSession, thumbDir: strin
     return checkItems(db, check)
   })
   handle(IPC.getItem, (_e, id: string) => getItem(db, id))
-  handle(IPC.setBarcode, (_e, productId: string, barcode: string) => setBarcode(db, productId, barcode, session.requireManager().id))
+  handle(IPC.itemBarcodes, (_e, productId: string) => itemBarcodes(db, productId))
+  handle(IPC.addBarcode, (_e, productId: string, barcode: string) => addBarcode(db, productId, barcode, session.requireManager().id))
+  handle(IPC.removeBarcode, (_e, productId: string, barcode: string) => removeBarcode(db, productId, barcode, session.requireManager().id))
   handle(IPC.itemSales, (_e, productId: string) => itemSales(db, productId))
   handle(IPC.listProducts, () => listProducts(db))
   handle(IPC.searchProducts, (_e, query: string) => searchProducts(db, query))

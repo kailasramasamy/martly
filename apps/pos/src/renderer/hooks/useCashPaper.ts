@@ -1,4 +1,4 @@
-import type { CashMovement, ShiftReport } from "../../shared/cash"
+import type { CashMovement, DrawerPlace, ShiftReport } from "../../shared/cash"
 import { withDrawerKick } from "../../shared/receipt"
 import { buildMovementSlip, buildShiftSlip } from "../../shared/shiftSlip"
 import { pos } from "../lib/api"
@@ -25,7 +25,8 @@ export function useCashPaper(printAndSay: (job: PrintJob) => Promise<void>) {
       },
     })
   /** Not a print job: one that failed must not open the drawer later, when nobody is counting */
-  const openDrawer = async (): Promise<void> => {
+  const openDrawer = async (place: DrawerPlace): Promise<void> => {
+    await pos.noteDrawerOpened(place)
     const result = await pos.print(withDrawerKick(new Uint8Array()))
     if (result === "pending") throw new Error("The printer isn't ready: check its paper and cable. The drawer opens by itself once it is")
   }

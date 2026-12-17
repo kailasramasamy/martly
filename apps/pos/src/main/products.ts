@@ -38,7 +38,8 @@ function secondPrice({ kg_price_paise, second_mrp_paise: mrpPaise, second_price_
 }
 
 export function findByBarcode(db: Db, barcode: string): Product | null {
-  const row = db.prepare("SELECT * FROM products WHERE barcode = ?").get(barcode) as ProductRow | undefined
+  // the main barcode, or one more added on the counter
+  const row = db.prepare("SELECT * FROM products WHERE barcode = @code OR id = (SELECT product_id FROM extra_barcodes WHERE barcode = @code)").get({ code: barcode }) as ProductRow | undefined
   return row ? toProduct(row) : null
 }
 

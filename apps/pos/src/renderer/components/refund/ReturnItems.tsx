@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { formatRupees } from "../../../shared/billing"
+import { itemId } from "../../../shared/mrp"
 import { daysSince } from "../../../shared/refunds"
 import { DEFAULT_SCAN_OPTIONS } from "../../../shared/scanner"
 import type { CartLine, SavedBill } from "../../../shared/types"
 import { kilosText, qtyText, rateText } from "../../../shared/weight"
 import type { RefundDraft } from "../../hooks/useRefund"
 import { useScanGuard } from "../../hooks/useScanGuard"
+import { pos } from "../../lib/api"
 import { WeightDialog } from "../weight/WeightDialog"
 
 interface Props {
@@ -36,15 +38,20 @@ export function ReturnItems({ bill, draft, returnDays, onClose }: Props) {
   const [notOnBill, setNotOnBill] = useState<string | null>(null)
   // a scan arrives as keys, and letters or a dash in the barcode would change quantities: those from before it are put back
   const burst = useRef({ lastKey: -Infinity, qty })
-  useScanGuard(weighing === null, (code) => {
-    const matches = bill.lines.flatMap((l, i) => (l.product.barcode === code ? [i] : []))
+  const returnScanned = (code: string, matches: number[]) => {
     // the same barcode is on two rows when it was sold with two MRPs: the next one once the first is full
     const line = matches.find((i) => left[i] > burst.current.qty[i]) ?? matches[0] ?? -1
-    setQty(burst.current.qty)
     setNotOnBill(line < 0 || left[line] === 0 ? code : null)
     if (line < 0) return
     setIndex(line)
     step(line, 1, burst.current.qty)
+  }
+  useScanGuard(weighing === null, (code) => {
+    setQty(burst.current.qty)
+    const matches = bill.lines.flatMap((l, i) => (l.product.barcode === code ? [i] : []))
+    if (matches.length > 0) return returnScanned(code, matches)
+    // another barcode of the item, such as the old pack's, added on the counter
+    void pos.findByBarcode(code).then((found) => returnScanned(code, bill.lines.flatMap((l, i) => (found && itemId(l.product.id) === found.id ? [i] : []))))
   })
 
   const next = () => {

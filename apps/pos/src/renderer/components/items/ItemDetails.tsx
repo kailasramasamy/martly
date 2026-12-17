@@ -42,7 +42,7 @@ export function ItemDetails({ item, ready, onBill, onAdd, onFix }: Props) {
         <dl className="mt-2 space-y-1 text-sm">
           {!item.byWeight && <Fact label="MRP" value={item.mrpPaise === null ? "Not set" : `₹${formatRupees(item.mrpPaise)}${isAboveMrp(item) ? ", below the price" : ""}`} warn={isAboveMrp(item)} />}
           {item.second && <Fact label="Other packs" value={`MRP ₹${formatRupees(item.second.mrpPaise)}, sells at ₹${formatRupees(item.second.pricePaise)}`} />}
-          <Fact label="Barcode" value={item.barcode ?? "None"} />
+          <Fact label={item.extraBarcodes.length > 0 ? "Barcodes" : "Barcode"} value={[item.barcode, ...item.extraBarcodes].filter(Boolean).join(", ") || "None"} />
           <Fact label="Tax" value={taxLabel(item)} warn={item.gstRate === null} />
           <Fact label="Category" value={`${item.category} › ${item.subcategory}`} />
           <Fact label="Brand" value={item.brand ?? "None"} />
@@ -72,7 +72,7 @@ function FixButtons({ item, ready, onFix }: { item: Item; ready: boolean; onFix:
   return (
     <div className="grid grid-cols-2 gap-2">
       {!item.byWeight && button("price", "Change price (F2)")}
-      {button("barcode", `${item.barcode ? "Change" : "Add"} barcode (F8)`)}
+      {button("barcode", `${item.barcode ? "Barcodes" : "Add barcode"} (F8)`)}
       {!item.byWeight && button("second", `${item.second ? "Second MRP" : "Add second MRP"} (F4)`)}
       {button("kilo", `${item.byWeight ? "Change price per kg" : "Sell by weight"} (F3)`)}
     </div>

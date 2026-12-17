@@ -26,12 +26,10 @@ const replaced = setHere.flatMap((p) => {
   const now = nowRow.get(p.id) as { pricePaise: number; mrpPaise: number | null; setHere: number }
   return now.setHere === 0 && (now.pricePaise !== p.pricePaise || now.mrpPaise !== p.mrpPaise) ? [`  ${p.name}: counter ${rupees(p.pricePaise)} MRP ${rupees(p.mrpPaise)}, Martly ${rupees(now.pricePaise)} MRP ${rupees(now.mrpPaise)}`] : []
 })
-// a barcode added on the counter stays while Martly has none; once Martly has one, Martly's is used
-const barcodeRow = db.prepare("SELECT barcode, barcode_set_here AS setHere FROM products WHERE id = ?")
-const recoded = codedHere.flatMap((p) => {
-  const now = barcodeRow.get(p.id) as { barcode: string | null; setHere: number }
-  return now.setHere === 0 && now.barcode !== p.barcode ? [`  ${p.name}: counter ${p.barcode}, Martly ${now.barcode ?? "none"}`] : []
-})
+// barcodes added on the counter stay unless Martly now gives them, or the item's main one, to an item
+const stillHere = new Set(counterBarcodes(db).map((p) => `${p.id} ${p.barcode}`))
+const mainNow = db.prepare("SELECT barcode FROM products WHERE id = ?").pluck()
+const recoded = codedHere.flatMap((p) => (stillHere.has(`${p.id} ${p.barcode}`) ? [] : [`  ${p.name}: counter ${p.barcode}, Martly ${(mainNow.get(p.id) as string | null) ?? "none"}`]))
 const { n } = db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number }
 db.close()
 console.log(`${items.length} items loaded; the counter now has ${n}`)

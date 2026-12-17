@@ -26,10 +26,20 @@ export function useFixes(item: Item | null, onFixed: (product: Product) => void)
     onFixed(product)
     setFixing(null)
   }
-  return { fixing, openFix, fixed, closeFix: () => setFixing(null) }
+  /** The barcode window stays open for the next pack */
+  const changed = (product: Product) => onFixed(product)
+  return { fixing, openFix, fixed, changed, closeFix: () => setFixing(null) }
 }
 
-export function FixWindow({ fixing, onSaved, onClose }: { fixing: Fixing; onSaved: (product: Product) => void; onClose: () => void }) {
-  const Dialog = { kilo: KgPriceDialog, second: SecondPriceDialog, price: PriceDialog, barcode: BarcodeDialog }[fixing.what]
+interface WindowProps {
+  fixing: Fixing
+  onSaved: (product: Product) => void
+  onChanged: (product: Product) => void
+  onClose: () => void
+}
+
+export function FixWindow({ fixing, onSaved, onChanged, onClose }: WindowProps) {
+  if (fixing.what === "barcode") return <BarcodeDialog product={fixing.item} onSaved={onChanged} onClose={onClose} />
+  const Dialog = { kilo: KgPriceDialog, second: SecondPriceDialog, price: PriceDialog }[fixing.what]
   return <Dialog product={fixing.item} onSaved={onSaved} onClose={onClose} />
 }

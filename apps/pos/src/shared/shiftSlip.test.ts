@@ -11,19 +11,20 @@ const movement: CashMovement = { id: "m1", kind: "out", amountPaise: 25000, reas
 const report: ShiftReport = {
   id: "s1", staffId: "r", staffName: "Ravi", openedAt: at, openingPaise: 50000, isCounted: true, closedAt: at, closedBy: "Meena", approvedBy: "Meena", countedPaise: 60000,
   counts: [55000, 60000], billCount: 3, sales: { cash: 60000, upi: 20000, card: 10000 }, returns: { count: 1, paise: 10000 }, cancelled: { count: 0, paise: 0 },
-  undone: { count: 0, paise: 0 }, refunds: { cash: 10000, upi: 0, card: 0 }, movements: [movement], expectedPaise: 75000, printed: false,
+  undone: { count: 0, paise: 0 }, refunds: { cash: 10000, upi: 0, card: 0 }, movements: [movement], drawerOpenings: 2, expectedPaise: 75000, printed: false,
 }
 const texts = (bytes: Uint8Array) => decodeEscPos(bytes).flatMap((op) => (op.type === "text" ? [op.text] : []))
 
 test("the shift summary shows totals, the difference, every count and who accepted it", () => {
   for (const charsPerLine of [32, 48]) {
     const out = texts(buildShiftSlip(report, store, { ...printer, charsPerLine }, null))
-    for (const part of ["SHIFT SUMMARY", "Cashier: Ravi", "Sales (3 bills)", "Returns: 1", "Counted 2 times", "Counted by: Meena", "Accepted by manager: Meena"]) assert.ok(out.some((t) => t.includes(part)), part)
+    for (const part of ["SHIFT SUMMARY", "Cashier: Ravi", "Sales (3 bills)", "Returns: 1", "Counted 2 times", "Counted by: Meena", "Accepted by manager: Meena", "Opened without a sale: 2"]) assert.ok(out.some((t) => t.includes(part)), part)
     assert.ok(out.some((t) => /^Should be there\s+750\.00$/.test(t)) && out.some((t) => /^Difference\s+150\.00 short$/.test(t)))
     assert.ok(!out.some((t) => t.includes("cancelled:")), "nothing cancelled, so no line")
     assert.ok(out.every((t) => t.length <= charsPerLine && !t.includes("?")), out.find((t) => t.length > charsPerLine))
   }
   assert.ok(texts(buildShiftSlip({ ...report, printed: true }, store, printer, null)).includes("** DUPLICATE **"))
+  assert.ok(!texts(buildShiftSlip({ ...report, drawerOpenings: 0 }, store, printer, null)).some((t) => t.includes("without a sale")), "never opened, so no line")
 })
 
 test("the slip for cash taken out names the person, the reason and the amount", () => {

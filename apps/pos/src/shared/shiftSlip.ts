@@ -58,6 +58,7 @@ function drawer(layout: Layout, report: ShiftReport): void {
     const sign = m.kind === "in" ? "+" : "-"
     wrapWords(`${sign}${formatRupees(m.amountPaise)} ${m.reason} (${m.staffName}${m.approvedBy ? `, after counting, approved by ${m.approvedBy}` : ""})`, width - 4).forEach((text) => esc.line(`    ${text}`))
   }
+  if (report.drawerOpenings > 0) esc.line(`  Opened without a sale: ${report.drawerOpenings}`)
   esc.bold(true)
   row("Should be there", report.expectedPaise)
   if (report.countedPaise !== null) {

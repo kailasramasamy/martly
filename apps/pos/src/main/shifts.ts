@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import {
   countTotal, isCash, MOVEMENT_REASONS, movementTotal, NOTES,
-  type CashCount, type CashMovement, type CountResult, type MovementInput, type Shift, type ShiftReport,
+  type CashCount, type CashMovement, type CountResult, type DrawerPlace, type MovementInput, type Shift, type ShiftReport,
 } from "../shared/cash"
 import type { Stamp } from "../shared/staff"
 import type { Db } from "./db"
@@ -48,8 +48,14 @@ export function startShift(db: Db, staffId: string, openingPaise: number, now = 
   const id = randomUUID()
   db.transaction(() => {
     db.prepare("INSERT INTO shifts (id, staff_id, opened_at, opening_paise) VALUES (?, ?, ?, ?)").run(id, staffId, now.toISOString(), openingPaise)
+    db.prepare("UPDATE drawer_openings SET shift_id = ? WHERE shift_id IS NULL").run(id)
     addEvent(db, "shift.opened", { id, staffId, openingPaise, openedAt: now.toISOString() }, now.toISOString())
   })()
+}
+
+/** The drawer opened with F9; kept with the open shift, or the next one when none is open yet */
+export function noteDrawerOpened(db: Db, staffId: string, place: DrawerPlace, now = new Date()): void {
+  db.prepare("INSERT INTO drawer_openings (staff_id, shift_id, place, opened_at) VALUES (?, ?, ?, ?)").run(staffId, openRow(db)?.id ?? null, place, now.toISOString())
 }
 
 /** Cash put in or taken out that isn't a sale or refund. approvedBy: the manager, once the cash has been counted. */
@@ -91,6 +97,7 @@ function report(db: Db, row: ShiftRow): ShiftReport {
   return {
     ...toShift(row), closedAt: row.closed_at, closedBy: row.closed_by_name, approvedBy: row.approved_by_name, countedPaise: row.counted_paise,
     counts: JSON.parse(row.counts) as number[], ...money, movements, printed: row.printed_at !== null,
+    drawerOpenings: db.prepare("SELECT COUNT(*) FROM drawer_openings WHERE shift_id = ?").pluck().get(row.id) as number,
     expectedPaise: row.opening_paise + money.sales.cash - money.refunds.cash + movementTotal(movements, "in") - movementTotal(movements, "out"),
   }
 }

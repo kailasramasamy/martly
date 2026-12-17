@@ -30,6 +30,7 @@ export function listUnlisted(db: Db): UnlistedItem[] {
          WHERE r.sale_id = l.sale_id AND rl.line_no = l.line_no AND r.id NOT IN (SELECT refund_id FROM refund_undos))) AS qty
      FROM products p JOIN sale_lines l ON l.product_id = p.id JOIN sales s ON s.id = l.sale_id
      WHERE p.unlisted_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM products listed WHERE listed.barcode = p.unlisted_code)
+       AND NOT EXISTS (SELECT 1 FROM extra_barcodes x WHERE x.barcode = p.unlisted_code)
      GROUP BY p.unlisted_code ORDER BY qty DESC, lastSoldAt DESC`,
   ).all({ noName: DEFAULT_NAME }) as UnlistedItem[]
 }

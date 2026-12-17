@@ -1,9 +1,9 @@
 import type { ClockStatus } from "./clock"
 import type { BackupFile, BackupStatus, Restored, RestoreInput } from "./backup"
-import type { CashCount, CashMovement, CountResult, MovementInput, Session, ShiftReport } from "./cash"
+import type { CashCount, CashMovement, CountResult, DrawerPlace, MovementInput, Session, ShiftReport } from "./cash"
 import type { Staff, StaffChange, StaffInput } from "./staff"
 import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
-import type { CheckedItems, ItemCheck } from "./itemChecks"
+import type { CheckedItems, ItemBarcode, ItemCheck } from "./itemChecks"
 import type { Item, ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
 import type { SecondPrice } from "./mrp"
@@ -218,7 +218,12 @@ export interface PosApi {
   refund(input: RefundInput, pin: string): Promise<Refund>
   session(): Promise<Session>
   /** The very first person, when nobody has been added yet; logs them in */
-  addFirstManager(name: string, pin: string, oldPin: string): Promise<void>
+  /** Logs the first manager in; returns the recovery code to print */
+  addFirstManager(name: string, pin: string, oldPin: string): Promise<string>
+  /** For managers, with a manager's PIN: a new recovery code to print; the old one stops working */
+  newRecoveryCode(pin: string): Promise<string>
+  /** A manager who forgot their PIN sets a new one with the recovery code; returns the next code to print */
+  recoverPin(code: string, managerId: string, pin: string): Promise<string>
   logIn(staffId: string, pin: string): Promise<void>
   logOut(): Promise<void>
   /** The cashiers list, for managers only */
@@ -257,8 +262,14 @@ export interface PosApi {
   checkItems(check: ItemCheck): Promise<CheckedItems>
   /** One item as the explorer shows it */
   getItem(id: string): Promise<Item | null>
-  /** For managers: the barcode on an item's pack; the next item list from Martly keeps it while Martly has none */
-  setBarcode(productId: string, barcode: string): Promise<Product>
+  /** An item's barcodes, the main one first */
+  itemBarcodes(productId: string): Promise<ItemBarcode[]>
+  /** For managers: a pack's barcode, the main one if the item has none, else one more */
+  addBarcode(productId: string, barcode: string): Promise<Item>
+  /** For managers: one added on the counter by mistake */
+  removeBarcode(productId: string, barcode: string): Promise<Item>
+  /** The drawer was opened without a sale (F9), for the shift summary */
+  noteDrawerOpened(place: DrawerPlace): Promise<void>
   /** Writes something that went wrong on screen to the counter's log */
   logProblem(message: string): Promise<void>
   /** For managers: the newest lines of the log, newest last */

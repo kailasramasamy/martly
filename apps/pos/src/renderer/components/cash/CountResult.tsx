@@ -59,6 +59,7 @@ export function ShiftClosed({ report, onDone }: { report: ShiftReport; onDone: (
       <Row label="Card received (check the card machine)" paise={report.sales.card} />
       {report.refunds.upi !== 0 && <Row label="UPI given back" paise={report.refunds.upi} />}
       {report.refunds.card !== 0 && <Row label="Card given back" paise={report.refunds.card} />}
+      {report.drawerOpenings > 0 && <p className="text-slate-600">Drawer opened without a sale: {report.drawerOpenings}</p>}
       <p className="text-slate-600">The summary is printing. Keep it with the cash.</p>
       <button autoFocus onClick={onDone} className={`${primaryButton} w-full`}>Done (Enter)</button>
     </div>

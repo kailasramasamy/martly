@@ -29,7 +29,7 @@ export function ItemsDialog({ lines, notice, isManager, covered, onAdd, onPriceC
   const box = useRef<HTMLInputElement>(null)
   // a notice from before this window opened is about something else
   const openedWith = useRef(notice)
-  const { fixing, openFix, fixed, closeFix } = useFixes(isManager && fresh ? (selected ?? null) : null, (product) => {
+  const { fixing, openFix, fixed, changed, closeFix } = useFixes(isManager && fresh ? (selected ?? null) : null, (product) => {
     explorer.update(product)
     onPriceChanged()
   })
@@ -69,7 +69,7 @@ export function ItemsDialog({ lines, notice, isManager, covered, onAdd, onPriceC
         <KeyHint pane={pane} />
       </div>
     </div>
-    {fixing && <FixWindow fixing={fixing} onSaved={fixed} onClose={closeFix} />}
+    {fixing && <FixWindow fixing={fixing} onSaved={fixed} onChanged={changed} onClose={closeFix} />}
     </>
   )
 }

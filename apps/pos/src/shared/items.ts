@@ -22,6 +22,8 @@ export interface CatalogueItem {
 
 /** An item in the explorer (F5) */
 export interface Item extends Product {
+  /** Barcodes added on the counter beside the main one */
+  extraBarcodes: string[]
   category: string
   subcategory: string
   brand: string | null

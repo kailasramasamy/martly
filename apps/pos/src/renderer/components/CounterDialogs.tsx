@@ -39,7 +39,7 @@ export function CounterDialogs({ dialog, session, billing, refresh, onSwitch, on
   const printSlips = printAgain(pos.slipsToPrint, (slip) => billing.printMovement(slip, false), "No cash was put in or taken out yet")
   if (dialog.kind === "login") return session.isNew ? <FirstManager hadPin={session.hadPin} onDone={refresh} /> : <LoginDialog session={session} onDone={refresh} />
   if (dialog.kind === "opening" && staff) {
-    return <OpeningDialog staff={staff} onDone={refresh} onOpenDrawer={billing.openDrawer} onSwitch={onSwitch} onSettings={() => onOpen({ kind: "settings" })} onSales={openSales} />
+    return <OpeningDialog staff={staff} onDone={refresh} onOpenDrawer={() => billing.openDrawer("start")} onSwitch={onSwitch} onSettings={() => onOpen({ kind: "settings" })} onSales={openSales} />
   }
   if (dialog.kind === "itemChecks") return <ItemChecksDialog onBack={() => onOpen({ kind: "cash" })} />
   if (dialog.kind === "sales") return <SalesDialog notice={billing.notice} onPrint={billing.printSales} onClose={onClose} />
@@ -48,7 +48,7 @@ export function CounterDialogs({ dialog, session, billing, refresh, onSwitch, on
   }
   if (dialog.kind === "close" && shift) {
     return (
-      <CloseDialog shift={shift} forced={mustClose} onClosed={(report) => void billing.printShift(report)} onOpenDrawer={billing.openDrawer} onSwitch={onSwitch} onCancel={() => void refresh().then(() => onOpen({ kind: "cash" }))}
+      <CloseDialog shift={shift} forced={mustClose} onClosed={(report) => void billing.printShift(report)} onOpenDrawer={() => billing.openDrawer("count")} onSwitch={onSwitch} onCancel={() => void refresh().then(() => onOpen({ kind: "cash" }))}
         onDone={() => void refresh().then(onClose)} />
     )
   }

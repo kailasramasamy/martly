@@ -8,7 +8,7 @@ const LISTED = "p.unlisted_code IS NULL AND p.second_of IS NULL"
 const SOLD = `${LISTED} AND (p.stocked = 1 OR p.kg_price_paise IS NOT NULL)`
 const WHERE: Record<ItemCheck, string> = {
   changed: `${LISTED} AND p.price_set_here = 1`,
-  coded: `${LISTED} AND p.barcode_set_here = 1`,
+  coded: `${LISTED} AND (p.barcode_set_here = 1 OR EXISTS (SELECT 1 FROM extra_barcodes x WHERE x.product_id = p.id))`,
   barcode: `${SOLD} AND p.barcode IS NULL`,
   tax: `${SOLD} AND p.gst_rate IS NULL`,
   photo: `${SOLD} AND p.image_url IS NULL`,
@@ -27,6 +27,7 @@ interface Row {
   barcode: string | null
   price_paise: number
   mrp_paise: number | null
+  extra: string | null
   was: string | number | null
   staff_name: string | null
   changed_at: string | null
@@ -45,7 +46,8 @@ export function checkItems(db: Db, check: ItemCheck): CheckedItems {
     ? `c.${changes.was} AS was, s.name AS staff_name, c.changed_at FROM products p
        JOIN ${changes.table} c ON c.id = (SELECT MAX(id) FROM ${changes.table} WHERE product_id = p.id) JOIN staff s ON s.id = c.staff_id`
     : "NULL AS was, NULL AS staff_name, NULL AS changed_at FROM products p"
-  const rows = db.prepare(`SELECT p.id, p.name, p.barcode, p.price_paise, p.mrp_paise, ${latest}
+  const rows = db.prepare(`SELECT p.id, p.name, p.barcode, p.price_paise, p.mrp_paise,
+    (SELECT group_concat(barcode, ' ') FROM extra_barcodes x WHERE x.product_id = p.id) AS extra, ${latest}
     WHERE ${WHERE[check]} ORDER BY ${changes ? "c.id DESC" : "p.name COLLATE NOCASE"} LIMIT ${SHOWN}`).all() as Row[]
   return { items: rows.map((r) => toChecked(r, check)), total: itemCheckCounts(db)[check] }
 }
@@ -53,5 +55,5 @@ export function checkItems(db: Db, check: ItemCheck): CheckedItems {
 function toChecked(r: Row, check: ItemCheck): CheckedItem {
   const was = r.was === null ? null : check === "changed" ? `₹${formatRupees(Number(r.was))}` : String(r.was)
   const change = r.changed_at === null ? null : { was, staffName: r.staff_name ?? "", at: r.changed_at }
-  return { id: r.id, name: r.name, barcode: r.barcode, pricePaise: r.price_paise, mrpPaise: r.mrp_paise, change }
+  return { id: r.id, name: r.name, barcode: r.barcode, extraBarcodes: r.extra?.split(" ") ?? [], pricePaise: r.price_paise, mrpPaise: r.mrp_paise, change }
 }
