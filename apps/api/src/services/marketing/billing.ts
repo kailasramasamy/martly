@@ -50,7 +50,7 @@ export async function createAdOrder(prisma: PrismaClient, product: AdProduct, qu
     },
   });
   if (!online) return { order, checkout: null };
-  const razorpay = await createRazorpayOrder(Math.round(amounts.total * 100), `ad_${order.id.slice(0, 8)}`, undefined, {
+  const razorpay = await createRazorpayOrder(Math.round(amounts.total * 100), "ad", `ad_${order.id.slice(0, 8)}`, undefined, {
     adOrderId: order.id, product: product.code,
   });
   await prisma.adOrder.update({ where: { id: order.id }, data: { razorpayOrderId: razorpay.id } });

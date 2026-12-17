@@ -25,14 +25,20 @@ export function getRazorpayKeyId(): string {
   return keyId;
 }
 
-export async function createRazorpayOrder(amountInPaise: number, orderId: string, customerId?: string, notes?: Record<string, string>) {
+/** What a Martly payment is for; with the app tag it tells Martly's payments apart on the Razorpay account it shares */
+export type RazorpayPurpose = "order" | "membership" | "wallet" | "due" | "ad" | "plan";
+
+export const martlyNotes = (type: RazorpayPurpose, extra: Record<string, string> = {}) => ({ app: "martly", type, ...extra });
+
+/** A Razorpay order with a `martly_` receipt (Razorpay caps receipts at 40 characters) and Martly's notes */
+export async function createRazorpayOrder(amountInPaise: number, type: RazorpayPurpose, receipt: string, customerId?: string, notes?: Record<string, string>) {
   const rp = getRazorpay();
   return refused(() => rp.orders.create({
     amount: amountInPaise,
     currency: "INR",
-    receipt: orderId,
+    receipt: `martly_${receipt}`.slice(0, 40),
     ...(customerId ? { customer_id: customerId } : {}),
-    ...(notes ? { notes } : {}),
+    notes: martlyNotes(type, notes),
   }));
 }
 
@@ -96,7 +102,7 @@ export async function createUpiIntentPayment(input: UpiIntentInput) {
     referer: "https://martly.app",
     user_agent: input.userAgent,
     upi: { flow: "intent", expiry_time: 5 },
-    notes: {},
+    notes: martlyNotes("order"),
   }), "UPI intent payments are not enabled for this account", [400, 401]);
   if (!res.link) throw new PaymentProviderError("The payment provider returned no UPI link");
   return { paymentId: res.razorpay_payment_id, link: res.link };
@@ -138,7 +144,7 @@ export function paymentMismatch(payment: RazorpayPayment, expected: { razorpayOr
 /** A Razorpay plan billing an amount in paise (GST included) every month or every year */
 export async function createRazorpayPlan(name: string, amountInPaise: number, period: "monthly" | "yearly") {
   const plan = await providerCall(() => getRazorpay().plans.create({
-    period, interval: 1, item: { name, amount: amountInPaise, currency: "INR" },
+    period, interval: 1, item: { name, amount: amountInPaise, currency: "INR" }, notes: martlyNotes("plan"),
   }), SUBSCRIPTIONS_OFF);
   return plan.id;
 }
@@ -146,7 +152,7 @@ export async function createRazorpayPlan(name: string, amountInPaise: number, pe
 /** A subscription billing the plan every period; with startAt the mandate is set up now and the first charge waits */
 export async function createRazorpaySubscription(planId: string, notes: Record<string, string>, startAt?: Date) {
   return providerCall(() => getRazorpay().subscriptions.create({
-    plan_id: planId, total_count: notes.interval === "YEARLY" ? 10 : 120, customer_notify: 1, notes,
+    plan_id: planId, total_count: notes.interval === "YEARLY" ? 10 : 120, customer_notify: 1, notes: martlyNotes("plan", notes),
     ...(startAt ? { start_at: Math.floor(startAt.getTime() / 1000) } : {}),
   }), SUBSCRIPTIONS_OFF);
 }

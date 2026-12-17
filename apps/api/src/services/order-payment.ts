@@ -48,7 +48,7 @@ export async function prepareOrderPayment(app: FastifyInstance, orderId: string,
     if (typeof (err as { statusCode?: unknown })?.statusCode !== "number") throw err;
   }
 
-  const rpOrder = await createRazorpayOrder(amountInPaise, order.id, customerId);
+  const rpOrder = await createRazorpayOrder(amountInPaise, "order", order.id.replace(/-/g, ""), customerId, { orderId: order.id });
   await app.prisma.$transaction([
     app.prisma.paymentAttempt.create({ data: { orderId: order.id, razorpayOrderId: rpOrder.id, amount: amountInPaise } }),
     app.prisma.order.update({ where: { id: order.id }, data: { razorpayOrderId: rpOrder.id } }),

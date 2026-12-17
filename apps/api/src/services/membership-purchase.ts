@@ -41,7 +41,7 @@ export async function startMembershipPurchase(app: FastifyInstance, start: Purch
   const amountInPaise = Math.round(start.amount * 100);
   const receipt = `${start.previousMembershipId ? "mem_upg" : "mem"}_${start.userId.slice(0, 8)}_${Date.now()}`;
   const customerId = await ensureRazorpayCustomer(app.prisma, start.userId);
-  const rpOrder = await createRazorpayOrder(amountInPaise, receipt, customerId);
+  const rpOrder = await createRazorpayOrder(amountInPaise, "membership", receipt, customerId);
   await app.prisma.membershipPurchase.create({
     data: { ...start, amount: amountInPaise / 100, razorpayOrderId: rpOrder.id },
   });

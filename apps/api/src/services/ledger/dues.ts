@@ -24,7 +24,7 @@ export async function openDue(prisma: PrismaClient, organizationId: string): Pro
 export async function dueCheckout(prisma: PrismaClient, due: BalanceDue) {
   let razorpayOrderId = due.razorpayOrderId;
   if (!razorpayOrderId) {
-    const rp = await createRazorpayOrder(Math.round(Number(due.amount) * 100), `due_${due.id.slice(0, 8)}`, undefined, { balanceDueId: due.id });
+    const rp = await createRazorpayOrder(Math.round(Number(due.amount) * 100), "due", `due_${due.id.slice(0, 8)}`, undefined, { balanceDueId: due.id });
     razorpayOrderId = rp.id;
     await prisma.balanceDue.update({ where: { id: due.id }, data: { razorpayOrderId } });
   }

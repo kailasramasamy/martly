@@ -6,7 +6,7 @@ import { sendWalletNotification } from "./notification.js";
 export async function createRecharge(app: FastifyInstance, userId: string, amount: number) {
   const customerId = await ensureRazorpayCustomer(app.prisma, userId);
   const amountInPaise = Math.round(amount * 100);
-  const rpOrder = await createRazorpayOrder(amountInPaise, `w_${userId.slice(0, 8)}_${Date.now()}`, customerId);
+  const rpOrder = await createRazorpayOrder(amountInPaise, "wallet", `w_${userId.slice(0, 8)}_${Date.now()}`, customerId);
   await app.prisma.walletRecharge.create({ data: { userId, razorpayOrderId: rpOrder.id, amount: amountInPaise / 100 } });
   return { razorpayOrderId: rpOrder.id, amountInPaise, customerId };
 }

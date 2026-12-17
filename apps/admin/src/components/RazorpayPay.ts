@@ -63,6 +63,7 @@ export async function payWithRazorpay(checkout: RazorpayCheckout | RazorpaySubsc
       ...checkoutOptions(checkout),
       name: "Martly",
       description,
+      notes: { app: "martly" },
       handler: (response: RazorpayResponse) => resolve(response),
       modal: { ondismiss: () => reject(Object.assign(new Error("Payment cancelled"), { name: PAYMENT_CANCELLED })) },
     }).open();

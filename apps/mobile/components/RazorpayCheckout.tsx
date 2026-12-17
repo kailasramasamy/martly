@@ -75,6 +75,7 @@ function NativeCheckout(props: RazorpayCheckoutProps) {
       ...paymentSource(props),
       name,
       description,
+      notes: { app: "martly" },
       ...(customerId ? { customer_id: customerId } : {}),
       remember_customer: true,
       prefill: {
@@ -129,6 +130,7 @@ function WebViewCheckout(props: RazorpayCheckoutProps) {
       ...${JSON.stringify(paymentSource(props))},
       name: ${JSON.stringify(name)},
       description: ${JSON.stringify(description)},
+      notes: { app: "martly" },
       ${customerId ? `customer_id: ${JSON.stringify(customerId)},` : ""}
       remember_customer: true,
       prefill: ${JSON.stringify(prefill ?? {})},
