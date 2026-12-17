@@ -5,6 +5,7 @@ export const SITE_NAME = "Martly"
 
 export const LINKS = {
   playStore: "https://play.google.com/store/apps/details?id=com.quartex.martly",
+  appStore: "https://apps.apple.com/in/app/martly-groceries/id6820073881",
   contact: "https://www.quartex.in/contact",
   support: "https://www.quartex.in/products/martly/support",
   privacy: "https://www.quartex.in/products/martly/privacy",

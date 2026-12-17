@@ -10,18 +10,13 @@ export function AppBand() {
           <h2 id="get-app" className="text-2xl font-extrabold tracking-tight sm:text-[32px]">Shop quicker on the Martly app</h2>
           <p className="mt-2 text-base leading-relaxed text-teal-100 sm:text-[17px]">Reorder in two taps, track your delivery, and say your list in Tamil.</p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <a href={LINKS.playStore} className="flex h-14 flex-col justify-center rounded-[14px] bg-ink px-5 hover:bg-black">
-            <span className="text-[11px] uppercase tracking-wider text-slate-300">Get it on</span>
-            <span className="text-[17px] font-extrabold">Google Play</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <a href={LINKS.appStore} className="flex h-14 items-center">
+            <img src="/badges/app-store.svg" alt="Download on the App Store" width={168} height={56} loading="lazy" className="h-14 w-auto" />
           </a>
-          <span className="flex h-14 items-center gap-3 rounded-[14px] border border-white/15 px-5">
-            <Icon name="phone" size={20} className="text-teal-200" />
-            <span>
-              <span className="block text-[11px] uppercase tracking-wider text-teal-200">Coming soon on the</span>
-              <span className="block text-[17px] font-extrabold">App Store</span>
-            </span>
-          </span>
+          <a href={LINKS.playStore} className="flex h-14 items-center overflow-hidden">
+            <img src="/badges/google-play.png" alt="Get it on Google Play" width={218} height={84} loading="lazy" className="-mx-3.5 h-[84px] w-auto max-w-none" />
+          </a>
         </div>
       </div>
     </section>

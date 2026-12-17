@@ -3,6 +3,8 @@ import type { WebHome } from "@martly/shared/types"
 import { faqs } from "~/lib/content"
 import { homeJsonLd, pageHead } from "~/lib/seo"
 import { loadHomePage } from "~/lib/home-page"
+import { getTownPage, isStoreChosen } from "~/lib/api"
+import { StoreChooser } from "~/components/home/store-chooser"
 import { HomePage } from "~/components/home/home-page"
 import { ShopLayout } from "~/components/shop-layout"
 import { AppBand, OwnersBand } from "~/components/bands"
@@ -12,7 +14,8 @@ export const Route = createFileRoute("/")({
     const page = await loadHomePage()
     // The root route loads the live towns and departments
     const home = (await parentMatchPromise).loaderData as WebHome
-    return { page, jsonLd: homeJsonLd(home, faqs(home.towns.map((t) => t.name))) }
+    const chooser = page && !(await isStoreChosen()) ? await storesToChoose(page.store.town.slug) : null
+    return { page, chooser, jsonLd: homeJsonLd(home, faqs(home.towns.map((t) => t.name))) }
   },
   head: ({ loaderData }) => {
     const town = loaderData?.page?.store.town.name ?? "your town"
@@ -24,10 +27,23 @@ export const Route = createFileRoute("/")({
     })
   },
   component: () => {
-    const { page } = Route.useLoaderData()
+    const { page, chooser } = Route.useLoaderData()
+    if (chooser) return <StoreChooser page={chooser} />
     return page ? <HomePage page={page} /> : <NoStoresYet />
   },
 })
+
+/** A first visitor's town, when it has more than one store: shuffled, so no store always comes first */
+async function storesToChoose(town: string) {
+  const page = await getTownPage({ data: town })
+  if (!page || page.stores.length < 2) return null
+  const stores = [...page.stores]
+  for (let i = stores.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[stores[i], stores[j]] = [stores[j], stores[i]]
+  }
+  return { ...page, stores }
+}
 
 /** No store is on martlyshop.in right now: the app and the owner pitch, instead of an empty shop */
 function NoStoresYet() {

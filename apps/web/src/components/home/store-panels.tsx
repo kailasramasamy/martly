@@ -1,5 +1,4 @@
 import type { WebShopStore, WebStoreDelivery } from "@martly/shared/types"
-import { LINKS } from "~/lib/site"
 import { Icon } from "../icons"
 
 /** "21:30" → "9:30 PM", "10:00" → "10 AM" */
@@ -57,9 +56,9 @@ export function AppPanel({ store }: { store: WebShopStore }) {
       <img src="/brand/play-qr.svg" alt="QR code for the Martly app on Google Play" width={88} height={88} className="h-[88px] w-[88px] shrink-0 rounded-xl bg-white p-1.5" />
       <div className="min-w-0">
         <p className="text-[15px] font-extrabold leading-tight">Shop {store.name} on the app</p>
-        <p className="mt-1 text-xs font-medium opacity-80">Scan with your phone's camera</p>
-        <a href={LINKS.playStore} className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-extrabold text-ink hover:bg-white/90">
-          Google Play <Icon name="arrow" size={14} />
+        <p className="mt-1 text-xs font-medium opacity-80">Android: scan with your camera</p>
+        <a href="/app" className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-extrabold text-ink hover:bg-white/90">
+          Get the app <Icon name="arrow" size={14} />
         </a>
       </div>
     </div>

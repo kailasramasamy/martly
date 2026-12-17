@@ -1,11 +1,10 @@
 import type { WebShopStore, WebTown } from "@martly/shared/types"
-import { LINKS } from "~/lib/site"
 import { StorePicker } from "./store-picker"
 import { SearchBox } from "./search/search-box"
 
 function GetApp({ className }: { className: string }) {
   return (
-    <a href={LINKS.playStore} className={`${className} h-11 shrink-0 items-center whitespace-nowrap rounded-full bg-brand px-4 text-sm font-bold text-white hover:bg-brand-deep sm:px-5`}>
+    <a href="/app" className={`${className} h-11 shrink-0 items-center whitespace-nowrap rounded-full bg-brand px-4 text-sm font-bold text-white hover:bg-brand-deep sm:px-5`}>
       Get<span className="hidden sm:inline">&nbsp;the</span>&nbsp;app
     </a>
   )

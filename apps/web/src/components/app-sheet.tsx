@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { LINKS } from "~/lib/site"
 import { Icon } from "./icons"
 
 /** Opens the "order on the app" sheet for a product; ordering on the web comes later */
@@ -43,9 +42,9 @@ export function AppSheetProvider({ children }: { children: ReactNode }) {
           <div className="mt-6 flex items-center gap-5 rounded-2xl bg-surface p-4">
             <img src="/brand/play-qr.svg" alt="QR code for the Martly app on Google Play" width={112} height={112} className="hidden h-28 w-28 rounded-lg sm:block" />
             <div className="flex-1">
-              <p className="hidden text-sm font-semibold text-slate-600 sm:block">Scan with your phone's camera, or</p>
-              <a href={LINKS.playStore} className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-brand px-5 font-bold text-white hover:bg-brand-deep max-sm:w-full max-sm:justify-center">
-                Get it on Google Play <Icon name="arrow" size={17} />
+              <p className="hidden text-sm font-semibold text-slate-600 sm:block">Android: scan with your phone's camera, or</p>
+              <a href="/app" className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-brand px-5 font-bold text-white hover:bg-brand-deep max-sm:w-full max-sm:justify-center">
+                Get the app <Icon name="arrow" size={17} />
               </a>
             </div>
           </div>

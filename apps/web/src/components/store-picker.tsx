@@ -7,7 +7,7 @@ import { Icon } from "./icons"
 type Status = { tone: "info" | "warn"; text: string } | null
 
 /** Reprices the page from a new store, as the app's store switch does */
-function useSwitchStore(close: () => void, onChosen: () => void) {
+export function useSwitchStore(close: () => void, onChosen: () => void) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<Status>(null)
