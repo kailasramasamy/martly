@@ -296,6 +296,32 @@ export const MIGRATIONS: string[] = [
      updated_at TEXT NOT NULL
    );
    CREATE INDEX sales_buyer ON sales (buyer_gstin) WHERE buyer_gstin IS NOT NULL;`,
+  // counter customers by mobile number: on the bill, and remembered for their next one; Martly matches the number to its customer
+  `ALTER TABLE sales ADD COLUMN customer_phone TEXT;
+   ALTER TABLE sales ADD COLUMN customer_name TEXT;
+   CREATE TABLE customers (
+     phone TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   CREATE INDEX sales_customer ON sales (customer_phone) WHERE customer_phone IS NOT NULL;`,
+  // loyalty points on this counter: a row for each change, so the balance is their sum and sync can send them to Martly
+  `ALTER TABLE sales ADD COLUMN points_spent INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE sales ADD COLUMN points_earned INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE sales ADD COLUMN points_balance INTEGER;
+   ALTER TABLE refunds ADD COLUMN points_back INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE points_entries (
+     id INTEGER PRIMARY KEY,
+     phone TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('earn', 'spend', 'unearn', 'unspend')),
+     points INTEGER NOT NULL,
+     sale_id TEXT REFERENCES sales(id),
+     refund_id TEXT REFERENCES refunds(id),
+     undo_id TEXT REFERENCES refund_undos(id),
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX points_phone ON points_entries (phone);
+   CREATE INDEX points_sale ON points_entries (sale_id);`,
 ]
 
 function migrate(db: Db): void {

@@ -32,5 +32,8 @@ export function settingsProblem({ printer, store }: PosSettings): string | null 
   if (!between(store.returnDays, 0, 365)) return "Days for returns must be 0 to 365"
   if (!between(store.cashLimit, 0, 10_000)) return "The cash difference limit must be 0 to 10000 rupees"
   if (!between(store.discountLimitPct, 0, 100)) return "The discount limit must be 0 to 100%"
+  if (!between(store.pointsPerHundred, 0, 100) || !Number.isInteger(store.pointsPerHundred)) return "Points per ₹100 must be a whole number, 0 to 100"
+  if (!between(store.pointsMinSpend, 0, 100_000) || !Number.isInteger(store.pointsMinSpend)) return "The least points to spend must be a whole number"
+  if (!between(store.pointsMaxPct, 0, 90)) return "Points can pay 0 to 90% of a bill"
   return storeProblem(store)
 }

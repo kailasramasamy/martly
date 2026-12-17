@@ -60,8 +60,9 @@ export interface Refund {
   createdAt: string
   reason: string
   method: PaymentMethod
-  /** payablePaise is the money given back */
+  /** payablePaise is what the items were paid: money, and pointsBack points */
   totals: BillTotals
+  pointsBack: number
   lines: RefundLine[]
   printed: boolean
   /** Who made it, and the manager who approved; null on those from before there were logins */

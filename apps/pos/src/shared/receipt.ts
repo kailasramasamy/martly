@@ -2,6 +2,8 @@ import { formatRupees, lineTotals } from "./billing"
 import { EscPosBuilder, type MonoBitmap } from "./escpos/encoder"
 import { METHOD_LABEL, settle, type Payment } from "./payments"
 import { offPaise } from "./discounts"
+import { maskedPhone, type Customer } from "./customers"
+import { POINT_PAISE, type BillPoints } from "./points"
 import { stateText, type Buyer } from "./gstin"
 import { savedPaise } from "./mrp"
 import type { BillTotals, CartLine, PrinterConfig, StoreInfo } from "./types"
@@ -19,6 +21,8 @@ export interface ReceiptData {
   cashier?: string | null
   /** A business bill */
   buyer?: Buyer | null
+  customer?: Customer | null
+  points?: BillPoints | null
 }
 
 export interface RasterOptions {
@@ -126,6 +130,7 @@ function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])], true)
   pairLines(layout, `Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"))
   esc.line(twoColumns(data.cashier ? `Cashier: ${data.cashier}` : "", data.createdAt.toLocaleTimeString("en-IN"), width))
+  if (data.customer) wrapWords(`Customer: ${[data.customer.name, maskedPhone(data.customer.phone)].filter(Boolean).join(" ")}`, width).forEach((text) => esc.line(text))
   if (data.buyer) buyerLines(layout, data.buyer, store)
 }
 
@@ -192,12 +197,15 @@ export function totals(layout: Layout, t: BillTotals, label: string): void {
 /** Each part paid, e.g. "Cash 300.00" and "UPI 4821 208.00"; change only when cash was handed over. */
 function payments(layout: Layout, data: ReceiptData): void {
   const { esc, width } = layout
+  const spent = data.points?.spent ?? 0
+  if (spent > 0) esc.line(twoColumns(`Paid with ${spent} points`, formatRupees(spent * POINT_PAISE), width))
   for (const p of data.payments) {
     const label = p.reference ? `${METHOD_LABEL[p.method]} ${p.reference}` : METHOD_LABEL[p.method]
     esc.line(twoColumns(`Paid ${label}`, formatRupees(p.amountPaise), width))
   }
-  const { changePaise } = settle(data.totals.payablePaise, data.payments)
+  const { changePaise } = settle(data.totals.payablePaise - spent * POINT_PAISE, data.payments)
   if (data.payments.some((p) => p.method === "cash")) esc.line(twoColumns("Change", formatRupees(changePaise), width))
+  if (data.points) esc.line(twoColumns(`Points earned: ${data.points.earned}`, `Balance: ${data.points.balance}`, width))
 }
 
 export function buildReceipt(

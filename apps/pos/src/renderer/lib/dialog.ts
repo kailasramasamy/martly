@@ -9,7 +9,9 @@ export type Dialog =
   | { kind: "settings" }
   | { kind: "help" }
   | { kind: "items" }
-  | { kind: "bills" }
+  /** search: opened from Customers, with their number */
+  | { kind: "bills"; search?: string }
+  | { kind: "customers" }
   | { kind: "hold" }
   | { kind: "held" }
   | { kind: "changes" }

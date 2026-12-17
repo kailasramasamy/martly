@@ -18,6 +18,8 @@ import { registerMoneyIpc, registerReportIpc, registerStaffIpc, registerUnlisted
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { seedSampleProducts } from "./products"
+import { pointsRules } from "../shared/points"
+import { registerCustomerIpc } from "./customerIpc"
 import { findBuyer, InvalidSaleError, saveSale } from "./sales"
 import { gstinProblem } from "../shared/gstin"
 import { approvingManager } from "./staff"
@@ -50,15 +52,17 @@ function registerIpc(db: Db, thumbDir: string, backups: CounterBackups): void {
   registerReportIpc(db, session)
   registerUnlistedIpc(db, session)
   registerRecordIpc(db, session)
+  registerCustomerIpc(db, session)
   handle(IPC.saveSale, (_e, input: SaleInput) => {
     requireClock(db)
     const staff = session.requireStaff()
-    const { counterCode, discountLimitPct, gstin } = getSettings(db).store
+    const store = getSettings(db).store
+    const { counterCode, discountLimitPct, gstin } = store
     // the seller's GSTIN is what makes it a tax invoice the buyer can claim
     if (input.buyer && (!gstin || gstinProblem(gstin))) throw new InvalidSaleError("Business bills need the shop's GSTIN: set it in Settings (F11), Store")
     // a manager's discount needs no other PIN; a cashier's over the limit needs a manager's
     const approve = (pin: string) => (staff.role === "manager" ? staff.id : approvingManager(db, pin).id)
-    return saveSale(db, input, counterCode, session.stamp(), { limitPct: discountLimitPct, approve })
+    return saveSale(db, input, counterCode, session.stamp(), { limitPct: discountLimitPct, approve }, pointsRules(store))
   })
   handle(IPC.findBuyer, (_e, gstin: string) => {
     session.requireStaff()

@@ -1,3 +1,5 @@
+import type { BillPoints } from "./points"
+import type { Customer, CustomerSummary } from "./customers"
 import type { Buyer } from "./gstin"
 import type { Discount, LineOff } from "./discounts"
 import type { BillChangeInput, CounterRecord } from "./counterRecord"
@@ -66,6 +68,9 @@ export interface CheckoutExtras {
   billDiscount: Discount | null
   pin: string
   buyer: Buyer | null
+  customer: Customer | null
+  /** Points to spend */
+  points: number
 }
 
 /** Prices and totals are recomputed in the main process from its own product table. */
@@ -80,6 +85,10 @@ export interface SaleInput {
   pin?: string
   /** A business bill: the buyer's GSTIN, name and address go on it */
   buyer?: Buyer
+  /** The customer's mobile number, when they gave it */
+  customer?: Customer
+  /** Points the customer spends on this bill: taken off before cash, UPI and card */
+  pointsSpent?: number
 }
 
 export interface SavedSale {
@@ -87,6 +96,8 @@ export interface SavedSale {
   invoiceNo: string
   createdAt: string
   totals: BillTotals
+  /** Null without a customer, or with points turned off */
+  points: BillPoints | null
 }
 
 /** A line of a bill that isn't paid yet, with the name and price the cashier saw */
@@ -145,6 +156,8 @@ export interface BillSummary {
 export interface SavedBill extends BillSummary {
   /** A business bill's buyer */
   buyer: Buyer | null
+  customer: Customer | null
+  points: BillPoints | null
   lines: CartLine[]
   totals: BillTotals
   payments: Payment[]
@@ -194,6 +207,13 @@ export interface StoreInfo {
   cashLimit: number
   /** Discount on a bill, as a % of it, that a cashier may give without a manager's PIN */
   discountLimitPct: number
+  /** Payment starts with the customer's phone, which Enter skips */
+  askPhone: boolean
+  /** Loyalty points: see shared/points */
+  pointsOn: boolean
+  pointsPerHundred: number
+  pointsMinSpend: number
+  pointsMaxPct: number
 }
 
 export interface PosSettings {
@@ -307,6 +327,16 @@ export interface PosApi {
   findBuyer(gstin: string): Promise<Buyer | null>
   /** The manager whose PIN this is; a wrong one counts towards the lockout */
   checkManagerPin(pin: string): Promise<string>
+  /** A customer billed on this counter before, by mobile number */
+  findCustomer(phone: string): Promise<Customer | null>
+  /** The customer's points balance on this counter */
+  customerPoints(phone: string): Promise<number>
+  /** The Customers window: by digits of the number or part of the name; empty, the latest */
+  listCustomers(search: string): Promise<CustomerSummary[]>
+  /** Managers */
+  renameCustomer(phone: string, name: string): Promise<void>
+  /** Customers billed on this counter whose number ends in these 4 digits, latest first */
+  customersEnding(digits: string): Promise<Customer[]>
   /** Writes something that went wrong on screen to the counter's log */
   logProblem(message: string): Promise<void>
   /** For managers: the newest lines of the log, newest last */

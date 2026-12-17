@@ -89,8 +89,10 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 
 ## 3. Later
 
-- [ ] 3.1 Customers by phone number
-- [ ] 3.2 Loyalty points: earn and redeem; bring over old balances
+- [x] 3.1 Customers by phone number: F3 in payment, the whole number or its last 4 digits (pick the name from a list), on the bill as the last 4 digits, name remembered, Past bills finds them by number. In Martly after sync: match the number to the Martly customer so their history includes counter bills; loyalty (3.2) and the wallet build on it, and spending them at the counter needs a live balance check
+- [x] 3.1a Customers window (F2 on the counter): find by number, its last digits or name; points, bills, spent, last visit; Enter opens their bills; managers fix a name (F3). F2 no longer jumps to the barcode box: typing does that
+- [x] 3.2 Loyalty points on the counter: earned per ₹100 paid in money, F2 in payment spends them (1 point = ₹1, least to spend, most % of the bill, in Settings), returns and cancels give back points paid and take back points earned, undo puts them back; a ledger row per change. Each counter keeps its own balances until Martly sync: don't go live with points on more than one counter before then. With sync: Martly keeps the balance per customer per business (never mixed with other shops), and spending checks it live. Still to do: bring over old balances (needs the .sql). If PSB wants cards: a member number Martly issues, unique within the store, pointing to the phone (the phone stays the identity across Martly)
+- [ ] 3.2a Accountant: points spent are taken as a payment (GST on the full bill), as Martly does; confirm, or treat them as a discount
 - [ ] 3.3 Customer credit (khata) and payments against it (**NEW**)
 - [ ] 3.4 Offers: buy 2 get 1, combo, price by quantity (**NEW**)
 - [ ] 3.5 Weighing-scale labels with the weight or price in the barcode

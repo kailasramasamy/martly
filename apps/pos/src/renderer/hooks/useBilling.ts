@@ -4,6 +4,7 @@ import { MAX_QTY } from "../../shared/cartKeys"
 import { applyDiscounts } from "../../shared/discounts"
 import { aboveMrpText, isAboveMrp, savedPaise } from "../../shared/mrp"
 import { ipcErrorMessage } from "../../shared/errors"
+import { POINT_PAISE } from "../../shared/points"
 import { buildReceipt } from "../../shared/receipt"
 import type { SalesReport } from "../../shared/salesReport"
 import { buildSalesSlip } from "../../shared/salesSlip"
@@ -55,14 +56,15 @@ export function useBilling(settings: PosSettings | null) {
   const saved = useMemo(() => savedPaise(priced), [priced])
 
   /** Returns once the bill is saved; printing carries on after, so a slow printer never holds up the counter. */
-  const checkout = useCallback(async (payments: Payment[], { billDiscount, pin, buyer }: CheckoutExtras = { billDiscount: null, pin: "", buyer: null }) => {
+  const checkout = useCallback(async (payments: Payment[], { billDiscount, pin, buyer, customer, points }: CheckoutExtras = { billDiscount: null, pin: "", buyer: null, customer: null, points: 0 }) => {
     if (!settings) return
     const sold = lines.map((l) => ({ productId: l.product.id, qty: l.qty, byWeight: l.product.byWeight, ...(l.discount ? { discount: l.discount } : {}) }))
-    const sale = await pos.saveSale({ lines: sold, payments, ...(billDiscount ? { billDiscount } : {}), pin, ...(buyer ? { buyer } : {}) })
+    const sale = await pos.saveSale({ lines: sold, payments, ...(billDiscount ? { billDiscount } : {}), pin, ...(buyer ? { buyer } : {}), ...(customer ? { customer } : {}), ...(points ? { pointsSpent: points } : {}) })
     // from here the bill exists: empty the cart first, so nothing after this can lead to it being saved twice
     clear()
     clearLast()
-    setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise, payments })
+    // what was due in money: points paid the rest, so the change is worked out on this
+    setLastSale({ invoiceNo: sale.invoiceNo, payablePaise: sale.totals.payablePaise - (sale.points?.spent ?? 0) * POINT_PAISE, payments })
     setNotice({ tone: "info", text: `Bill ${sale.invoiceNo} saved` })
     void print({ name: `Bill ${sale.invoiceNo}`, docId: sale.id, drawer: payments.some((p) => p.method === "cash"), build: () => savedReceipt(sale.id) })
   }, [lines, settings, clear, clearLast, print])

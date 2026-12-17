@@ -124,3 +124,21 @@ test("a business bill names the buyer, their GSTIN and state, and the place of s
     assert.ok(out.every((t) => t.length <= charsPerLine), out.find((t) => t.length > charsPerLine))
   }
 })
+
+test("a customer's bill shows their name and only the last 4 digits of the number", () => {
+  const lines = [{ product, qty: 1 }]
+  const data = { invoiceNo: "C1/2627/000004", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 20000 }], customer: { phone: "9876543210", name: "Lakshmi" } }
+  const out = decodeEscPos(buildReceipt(data, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null)).flatMap((op) => (op.type === "text" ? [op.text] : [])).join("\n")
+  assert.ok(out.includes("Customer: Lakshmi XXXXXX3210"))
+  assert.ok(!out.includes("98765"), "the rest of the number isn't printed")
+})
+
+test("a bill paid partly with points shows them, the change on the money part, and the balance", () => {
+  const lines = [{ product, qty: 1 }]
+  const totals = billTotals(lines)
+  const data = { invoiceNo: "C1/2627/000005", createdAt: new Date(), lines, totals, payments: [{ method: "cash" as const, amountPaise: totals.payablePaise }], points: { spent: 10, earned: 0, balance: 4 } }
+  const out = decodeEscPos(buildReceipt(data, DEFAULT_SETTINGS.store, DEFAULT_SETTINGS.printer, null)).flatMap((op) => (op.type === "text" ? [op.text] : []))
+  assert.ok(out.some((t) => /^Paid with 10 points\s+10\.00$/.test(t)))
+  assert.ok(out.some((t) => /^Change\s+10\.00$/.test(t)), "₹10 of it was points")
+  assert.ok(out.some((t) => /^Points earned: 0\s+Balance: 4$/.test(t)))
+})

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { refundTotals, returnedQty, type Refund, type RefundInput, type RefundKind } from "../../shared/refunds"
+import { POINT_PAISE, pointsBack } from "../../shared/points"
 import type { SavedBill } from "../../shared/types"
 import { pos } from "../lib/api"
 import { useApproval } from "./useApproval"
@@ -17,6 +18,9 @@ export function useRefund(bill: SavedBill, kind: RefundKind, onSaved: (refund: R
 
   const change = (line: number, to: number) => setQty((now) => now.map((q, i) => (i === line ? Math.max(0, Math.min(left[i], to)) : q)))
   const totals = refundTotals(bill.lines, before, qty)
+  /** Paid in points goes back as points; the rest is money */
+  const points = pointsBack(bill, totals.payablePaise, kind)
+  const moneyPaise = totals.payablePaise - points * POINT_PAISE
   const lines = qty.map((q, i) => ({ lineNo: i + 1, qty: q })).filter((l) => l.qty > 0)
   const input: RefundInput = { saleId: bill.id, kind, method, reason, lines }
   const save = (request: () => Promise<Refund>) => attempt(async () => {
@@ -27,7 +31,7 @@ export function useRefund(bill: SavedBill, kind: RefundKind, onSaved: (refund: R
   /** Cash is saved at once. UPI and card money is sent by hand, so first make sure the refund will be accepted. */
   const submit = async () => {
     if (!pin) return
-    const sendFirst = method !== "cash" && totals.payablePaise > 0
+    const sendFirst = method !== "cash" && moneyPaise > 0
     const ok = await (sendFirst ? attempt(async () => { await pos.approveMoney({ action: "refund", input }, pin); setStep("send") }) : save(() => pos.refund(input, pin)))
     if (!ok) approval.setPin("")
   }
@@ -37,7 +41,7 @@ export function useRefund(bill: SavedBill, kind: RefundKind, onSaved: (refund: R
   }
   const sent = () => void save(pos.confirmMoney)
   const notSent = () => void attempt(pos.dropMoney).then((ok) => ok && goTo("refund"))
-  return { approval, before, left, qty, setQty, change, lines, step, goTo, saved, submit, sent, notSent, all: () => setQty(left), totals }
+  return { approval, before, left, qty, setQty, change, lines, step, goTo, saved, submit, sent, notSent, all: () => setQty(left), totals, points, moneyPaise }
 }
 
 export type RefundDraft = ReturnType<typeof useRefund>

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { creditNoteNumber, creditNoteSeries, REASONS, refundProblem, refundTotals, returnedQty, undoableReturn, type Refund, type RefundInput, type UndoInput } from "../shared/refunds"
+import { moneyBack, pointsBack } from "../shared/points"
 import { isCounterCode } from "../shared/settings"
 import type { Stamp } from "../shared/staff"
 import type { BillTotals, SavedBill } from "../shared/types"
 import { qtyText } from "../shared/weight"
 import { getBill } from "./bills"
 import type { Db } from "./db"
+import { pointsOnRefund, pointsOnUndo } from "./points"
 import { listingOf } from "./products"
 import { InvalidSaleError, nextInSeries } from "./sales"
 
@@ -58,6 +60,7 @@ export function saveRefund(db: Db, input: RefundInput, counterCode: string, now 
       reason: input.reason,
       method: input.method,
       totals,
+      pointsBack: pointsBack(bill, totals.payablePaise, input.kind),
       lines: qty.map((q, i) => ({ lineNo: i + 1, qty: q })).filter((l) => l.qty > 0),
       printed: false,
       by: staffName(db, by?.staffId),
@@ -65,6 +68,7 @@ export function saveRefund(db: Db, input: RefundInput, counterCode: string, now 
       undo: null,
     }
     insertRefund(db, bill, refund, by)
+    pointsOnRefund(db, bill, refund, refund.createdAt)
     return refund
   })()
 }
@@ -86,7 +90,8 @@ export function undoReturn(db: Db, input: UndoInput, now = new Date(), approvedA
     const undo = { id: randomUUID(), createdAt: now.toISOString(), reason, method, printed: false, by: staffName(db, by?.staffId), approvedBy: staffName(db, by?.approvedBy) }
     db.prepare("INSERT INTO refund_undos (id, refund_id, created_at, reason, method, staff_id, shift_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(undo.id, refundId, undo.createdAt, reason, method, ...stampColumns(by))
-    const payload = { id: undo.id, refundId, saleId, number: refund.number, createdAt: undo.createdAt, reason, method, amountPaise: refund.totals.payablePaise, ...by }
+    pointsOnUndo(db, refundId, undo.id, undo.createdAt)
+    const payload = { id: undo.id, refundId, saleId, number: refund.number, createdAt: undo.createdAt, reason, method, amountPaise: moneyBack(refund), pointsBack: refund.pointsBack, ...by }
     db.prepare("INSERT INTO outbox (event_id, kind, payload, created_at) VALUES (?, 'return.undone', ?, ?)")
       .run(randomUUID(), JSON.stringify(payload), undo.createdAt)
     return { ...refund, undo }
@@ -99,16 +104,16 @@ const staffName = (db: Db, id?: string): string | null =>
 const stampColumns = (by?: Approved) => [by?.staffId ?? null, by?.shiftId ?? null, by?.approvedBy ?? null]
 
 function insertRefund(db: Db, bill: SavedBill, refund: Refund, by?: Approved): void {
-  const { id, kind, number, createdAt, reason, method, totals: t, lines } = refund
+  const { id, kind, number, createdAt, reason, method, totals: t, lines, pointsBack: points } = refund
   db.prepare(
     `INSERT INTO refunds (id, sale_id, kind, number, created_at, reason, method, item_count, gross_paise, taxable_paise,
-       cgst_paise, sgst_paise, round_off_paise, refund_paise, staff_id, shift_id, approved_by, discount_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       cgst_paise, sgst_paise, round_off_paise, refund_paise, staff_id, shift_id, approved_by, discount_paise, points_back) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, bill.id, kind, number, createdAt, reason, method, t.itemCount, t.grossPaise, t.taxablePaise,
-    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise, ...stampColumns(by), t.discountPaise)
+    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise, ...stampColumns(by), t.discountPaise, refund.pointsBack)
   const insertLine = db.prepare("INSERT INTO refund_lines (refund_id, line_no, qty) VALUES (?, ?, ?)")
   lines.forEach((l) => insertLine.run(id, l.lineNo, l.qty))
   const payload = {
-    ...by, id, saleId: bill.id, invoiceNo: bill.invoiceNo, number, createdAt, reason, method, totals: t,
+    ...by, id, saleId: bill.id, invoiceNo: bill.invoiceNo, number, createdAt, reason, method, totals: t, pointsBack: points,
     lines: lines.map((l) => {
       const { id: productId, byWeight } = bill.lines[l.lineNo - 1].product
       return { ...l, productId, byWeight, listingId: listingOf(db, productId) }

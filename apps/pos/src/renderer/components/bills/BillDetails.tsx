@@ -2,6 +2,7 @@ import { formatRupees, lineTotals } from "../../../shared/billing"
 import { savedPaise } from "../../../shared/mrp"
 import { taxLabel } from "../../../shared/items"
 import { METHOD_LABEL, settle } from "../../../shared/payments"
+import { POINT_PAISE } from "../../../shared/points"
 import { returnedQty, type ApprovalKind, type Refund } from "../../../shared/refunds"
 import type { CartLine, SavedBill } from "../../../shared/types"
 import { lineText, qtyText } from "../../../shared/weight"
@@ -23,6 +24,7 @@ interface Props {
 export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefund }: Props) {
   if (!bill) return <div className="flex-1" />
   const { totals, payments } = bill
+  const spent = bill.points?.spent ?? 0
   const returned = returnedQty(bill)
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -30,6 +32,13 @@ export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefu
         <h3 className="text-lg font-semibold">{bill.invoiceNo}</h3>
         <span className="text-slate-500">{new Date(bill.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}{bill.cashier && ` · ${bill.cashier}`}</span>
       </div>
+      {(bill.customer ?? bill.buyer) && (
+        <p className="px-5 pb-2 text-sm text-slate-600">
+          {bill.customer && `Customer: ${[bill.customer.name, bill.customer.phone].filter(Boolean).join(", ")}`}
+          {bill.customer && bill.buyer && " · "}
+          {bill.buyer && `Business: ${bill.buyer.name}, ${bill.buyer.gstin}`}
+        </p>
+      )}
       <ItemsHeading count={bill.itemCount} active={panes.itemsActive} onClick={panes.toggle} />
       <div key={bill.id} ref={panes.itemsRef} className="min-h-0 flex-1 overflow-y-auto px-5">
         {bill.refunds.length > 0 && <RefundList bill={bill} onPrint={onPrintRefund} onUndo={() => onRefund("undo")} />}
@@ -46,8 +55,10 @@ export function BillDetails({ bill, ready, panes, onPrint, onPrintRefund, onRefu
           <span className="tabular-nums">₹{formatRupees(totals.payablePaise)}</span>
         </div>
         {savedPaise(bill.lines) > 0 && <Row label="Customer saved" paise={savedPaise(bill.lines)} />}
+        {spent > 0 && <Row label={`Paid with ${spent} points`} paise={spent * POINT_PAISE} />}
         {payments.map((p, i) => <Row key={i} label={`Paid ${METHOD_LABEL[p.method]}${p.reference ? ` · ${p.reference}` : ""}`} paise={p.amountPaise} />)}
-        {payments.some((p) => p.method === "cash") && <Row label="Change" paise={settle(totals.payablePaise, payments).changePaise} />}
+        {payments.some((p) => p.method === "cash") && <Row label="Change" paise={settle(totals.payablePaise - spent * POINT_PAISE, payments).changePaise} />}
+        {bill.points && <p className="flex justify-between text-sm text-slate-500"><span>Points earned: {bill.points.earned}</span><span>Balance then: {bill.points.balance}</span></p>}
         <BillActions bill={bill} ready={ready} onPrint={onPrint} onRefund={onRefund} />
       </div>
     </div>

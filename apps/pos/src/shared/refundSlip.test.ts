@@ -11,13 +11,13 @@ const product = { id: "p1", barcode: "1", name: "Toor Dal 1kg", nameTa: null, hs
 const lines = [{ product, qty: 3 }]
 const bill: SavedBill = {
   id: "b1", invoiceNo: "C1/2627/000001", createdAt: new Date(2026, 11, 16).toISOString(), payablePaise: 49500, itemCount: 3,
-  methods: ["cash"], printed: true, cashier: "Ravi", cancelled: false, returnedPaise: 0, buyer: null, lines, totals: billTotals(lines), payments: [], refunds: [],
+  methods: ["cash"], printed: true, cashier: "Ravi", cancelled: false, returnedPaise: 0, buyer: null, customer: null, points: null, lines, totals: billTotals(lines), payments: [], refunds: [],
 }
 
 function slip(over: Partial<Refund>, on = bill, printer = DEFAULT_SETTINGS.printer, asUndo = false): string[] {
   const refund: Refund = {
     id: "r1", kind: "return", number: "C1/CN2627/0001", createdAt: new Date(2026, 11, 17).toISOString(), reason: "Wrong item",
-    method: "upi", totals: refundTotals(lines, [0], [2]), lines: [{ lineNo: 1, qty: 2 }], printed: false, by: "Ravi", approvedBy: "Meena", undo: null, ...over,
+    method: "upi", totals: refundTotals(lines, [0], [2]), lines: [{ lineNo: 1, qty: 2 }], printed: false, by: "Ravi", approvedBy: "Meena", undo: null, pointsBack: 0, ...over,
   }
   const ops = decodeEscPos(refund.undo && asUndo
     ? buildUndoSlip(refund, refund.undo, on, DEFAULT_SETTINGS.store, printer, null)

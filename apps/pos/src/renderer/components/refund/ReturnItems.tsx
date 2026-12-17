@@ -134,10 +134,11 @@ function ReturnRow({ line, returned, qty, selected, onSelect, onStep }: RowProps
 }
 
 function Footer({ draft, onNext, onClose }: { draft: RefundDraft; onNext: () => void; onClose: () => void }) {
-  const { totals } = draft
+  const { totals, points } = draft
   return (
     <div className="space-y-5 border-t border-slate-200 px-8 py-6">
       <div className="flex justify-between text-xl font-bold"><span>Refund</span><span className="tabular-nums">₹{formatRupees(totals.payablePaise)}</span></div>
+      {points > 0 && <p className="text-slate-600">Of it, {points} points go back to the customer: they paid that much in points</p>}
       <div className="flex gap-3">
         <button tabIndex={-1} onClick={onClose} className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 hover:bg-slate-50">Close (Esc)</button>
         <button tabIndex={-1} onClick={draft.all} className="flex-1 rounded-xl border border-slate-300 px-4 py-3.5 hover:bg-slate-50">Everything (A)</button>

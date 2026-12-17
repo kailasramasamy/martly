@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { METHOD_LABEL, type PaymentMethod } from "../../../shared/payments"
+import { moneyBack } from "../../../shared/points"
 import type { Refund } from "../../../shared/refunds"
 import type { SavedBill } from "../../../shared/types"
 import { useApproval } from "../../hooks/useApproval"
@@ -26,7 +27,7 @@ export function UndoDialog({ bill, refund, onSaved, onClose }: Props) {
   const approval = useApproval("undo", refund.method)
   const [step, setStep] = useState<"approve" | "take" | "done">("approve")
   const { method, reason, pin, attempt } = approval
-  const paise = refund.totals.payablePaise
+  const paise = moneyBack(refund)
   const approve = async () => {
     if (!pin) return
     const ok = await attempt(() => pos.approveMoney({ action: "undo", input: { saleId: bill.id, refundId: refund.id, method, reason } }, pin))

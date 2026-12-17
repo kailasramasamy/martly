@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type PaymentMethod } from "../../../shared/payments"
-import { averageBillPaise, billsText, hourText, methodTotal, netPaise, type HourSales, type SalesReport } from "../../../shared/salesReport"
+import { averageBillPaise, billsText, hourText, netPaise, salesPaise, type HourSales, type SalesReport } from "../../../shared/salesReport"
 import { qtyText } from "../../../shared/weight"
 
 const METHODS = Object.keys(METHOD_LABEL) as PaymentMethod[]
@@ -37,7 +37,7 @@ function Headlines({ report }: { report: SalesReport }) {
   const average = averageBillPaise(report)
   const figures: [string, string, string][] = [
     ["Net sales", rupees(netPaise(report)), "after money given back"],
-    ["Sales", rupees(methodTotal(report.sales)), billsText(report.billCount)],
+    ["Sales", rupees(salesPaise(report)), billsText(report.billCount)],
     ["Average bill", average === null ? "–" : rupees(average), "without cancelled bills"],
     ["Returns", rupees(returns.paise - undone.paise), `${returns.count} made${undone.count > 0 ? `, ${undone.count} undone` : ""}`],
     ["Cancelled", rupees(report.cancelled.paise), billsText(report.cancelled.count)],
@@ -89,14 +89,15 @@ function Table({ columns, rows }: TableProps) {
   )
 }
 
-function Payments({ report: { sales, refunds } }: { report: SalesReport }) {
-  const rows = METHODS.map((m) => ({ key: m, cells: [METHOD_LABEL[m], rupees(sales[m]), rupees(refunds[m]), rupees(sales[m] - refunds[m])] }))
+function Payments({ report: { sales, refunds, points } }: { report: SalesReport }) {
+  const rows = METHODS.map((m) => ({ key: m as string, cells: [METHOD_LABEL[m], rupees(sales[m]), rupees(refunds[m]), rupees(sales[m] - refunds[m])] }))
+  if (points.paid + points.back > 0) rows.push({ key: "points", cells: ["Points", rupees(points.paid), rupees(points.back), rupees(points.paid - points.back)] })
   return <Panel title="Payments"><Table columns={["Paid by", "Received", "Given back", "Net"]} rows={rows} /></Panel>
 }
 
 function People({ report: { people } }: { report: SalesReport }) {
-  const rows = people.map((p) => ({ key: p.name ?? "", cells: [p.name ?? "Before logins", p.billCount, rupees(p.soldPaise), rupees(p.givenBackPaise)] }))
-  return <Panel title="Cashiers"><Table columns={["Name", "Bills", "Sales", "Given back"]} rows={rows} /></Panel>
+  const rows = people.map((p) => ({ key: p.name ?? "", cells: [p.name ?? "Before logins", p.billCount, p.phoneBills, rupees(p.soldPaise), rupees(p.givenBackPaise)] }))
+  return <Panel title="Cashiers"><Table columns={["Name", "Bills", "With phone", "Sales", "Given back"]} rows={rows} /></Panel>
 }
 
 /** Every bar has its figures beside it, so there is nothing more to point at. */

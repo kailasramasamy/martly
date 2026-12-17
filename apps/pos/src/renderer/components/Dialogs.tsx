@@ -53,7 +53,7 @@ export function Dialogs({ dialog, isManager, billing, settings, saveSettings, on
     case "items":
       return <ItemsDialog lines={billing.lines} isManager={isManager} covered={billing.question !== undefined} notice={billing.notice} onAdd={billing.add} onPriceChanged={billing.pricesChanged} onClose={onClose} />
     case "bills":
-      return <BillsDialog notice={billing.notice} returnDays={settings.store.returnDays} onPrint={billing.printPastBill} onPrintRefund={billing.printRefund} onScan={billing.refuseScan} onClose={onClose} />
+      return <BillsDialog notice={billing.notice} returnDays={settings.store.returnDays} onPrint={billing.printPastBill} onPrintRefund={billing.printRefund} onScan={billing.refuseScan} onClose={onClose} initialSearch={dialog.search} />
     case "hold":
       return <HoldDialog totals={billing.totals} missed={billing.missed} initialNote={billing.openBills.note} onHold={billing.openBills.hold} onClose={closeWhenSaved} />
     case "held":

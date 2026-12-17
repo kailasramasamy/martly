@@ -51,6 +51,13 @@ export function CounterTab({ store, setStore }: StoreProps) {
         <Field label="Days for returns (after that, the manager decides)">{num(store.returnDays, (returnDays) => setStore({ returnDays }))}</Field>
         <Field label="Cash short or extra without a manager (₹)">{num(store.cashLimit, (cashLimit) => setStore({ cashLimit }))}</Field>
         <Field label="Discount on a bill without a manager (%)">{num(store.discountLimitPct, (discountLimitPct) => setStore({ discountLimitPct }))}</Field>
+        <Check label="Ask for the customer's phone on every bill (Enter skips it)" checked={store.askPhone} onChange={(askPhone) => setStore({ askPhone })} />
+      </Group>
+      <Group title="Points (1 point = ₹1; kept on this counter until Martly sync)">
+        <Check label="Customers earn and spend points" checked={store.pointsOn} onChange={(pointsOn) => setStore({ pointsOn })} />
+        <Field label="Points for every ₹100 paid">{num(store.pointsPerHundred, (pointsPerHundred) => setStore({ pointsPerHundred }))}</Field>
+        <Field label="Least points to spend at a time">{num(store.pointsMinSpend, (pointsMinSpend) => setStore({ pointsMinSpend }))}</Field>
+        <Field label="Most of a bill paid with points (%)">{num(store.pointsMaxPct, (pointsMaxPct) => setStore({ pointsMaxPct }))}</Field>
       </Group>
     </>
   )

@@ -1,3 +1,4 @@
+import { moneyBack, POINT_PAISE, pointsBack } from "../shared/points"
 import type { MoneyRequest, PendingMoney, Refund } from "../shared/refunds"
 import type { Db } from "./db"
 import { checkRefund, checkUndo, saveRefund, undoReturn, type Approved } from "./refunds"
@@ -23,10 +24,11 @@ export function approveMoney(db: Db, request: MoneyRequest, counterCode: string,
 function amount(db: Db, request: MoneyRequest, counterCode: string, now: Date): { invoiceNo: string; paise: number } {
   if (request.action === "undo") {
     const { bill, refund } = checkUndo(db, request.input, now)
-    return { invoiceNo: bill.invoiceNo, paise: refund.totals.payablePaise }
+    return { invoiceNo: bill.invoiceNo, paise: moneyBack(refund) }
   }
+  // only the money is sent; what was paid in points goes back as points
   const { bill, totals } = checkRefund(db, request.input, counterCode, now)
-  return { invoiceNo: bill.invoiceNo, paise: totals.payablePaise }
+  return { invoiceNo: bill.invoiceNo, paise: totals.payablePaise - pointsBack(bill, totals.payablePaise, request.input.kind) * POINT_PAISE }
 }
 
 export function pendingMoney(db: Db): Waiting | null {

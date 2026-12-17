@@ -60,6 +60,7 @@ export function ShiftClosed({ report, onDone }: { report: ShiftReport; onDone: (
       {report.refunds.upi !== 0 && <Row label="UPI given back" paise={report.refunds.upi} />}
       {report.refunds.card !== 0 && <Row label="Card given back" paise={report.refunds.card} />}
       {report.drawerOpenings > 0 && <p className="text-slate-600">Drawer opened without a sale: {report.drawerOpenings}{report.changes.noSale > 0 && ` (${report.changes.noSale} with a reason)`}</p>}
+      {report.billCount > 0 && <p className="text-slate-600">Bills with the customer's phone: {report.phoneBills} of {report.billCount}</p>}
       {report.changes.takenOff > 0 && <p className="text-slate-600">Items taken off bills: {report.changes.takenOff} (₹{formatRupees(report.changes.takenOffPaise)})</p>}
       {report.changes.cleared > 0 && <p className="text-slate-600">Bills cleared: {report.changes.cleared} (₹{formatRupees(report.changes.clearedPaise)})</p>}
       <p className="text-slate-600">The summary is printing. Keep it with the cash.</p>

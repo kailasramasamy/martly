@@ -12,6 +12,11 @@ interface SaleRow {
   buyer_gstin: string | null
   buyer_name: string | null
   buyer_address: string | null
+  customer_phone: string | null
+  customer_name: string | null
+  points_spent: number
+  points_earned: number
+  points_balance: number | null
   discount_paise: number
   invoice_no: string
   created_at: string
@@ -61,6 +66,8 @@ function where(query: BillQuery): { sql: string; params: (string | number)[] } {
       return { sql: "s.created_at >= ? AND s.created_at < ?", params: [query.from.toISOString(), query.to.toISOString()] }
     case "amount":
       return { sql: "s.payable_paise = ?", params: [query.paise] }
+    case "phone":
+      return { sql: "s.customer_phone = ?", params: [query.phone] }
     case "digits":
       return { sql: "(s.invoice_no LIKE ? OR s.payable_paise = ?)", params: [`%${query.digits}`, query.paise] }
     case "billNo":
@@ -109,6 +116,8 @@ export function getBill(db: Db, id: string): SavedBill | null {
     .all(id) as (Omit<Payment, "reference"> & { reference: string | null })[]
   return {
     ...toSummary(row),
+    customer: row.customer_phone ? { phone: row.customer_phone, name: row.customer_name ?? "" } : null,
+    points: row.points_balance === null ? null : { spent: row.points_spent, earned: row.points_earned, balance: row.points_balance },
     buyer: row.buyer_gstin ? { gstin: row.buyer_gstin, name: row.buyer_name ?? "", address: row.buyer_address ?? "" } : null,
     lines: lines.map((l) => ({
       qty: l.qty,
@@ -142,6 +151,7 @@ interface RefundRow {
   round_off_paise: number
   refund_paise: number
   discount_paise: number
+  points_back: number
   printed_at: string | null
   undo_id: string | null
   undo_at: string
@@ -170,6 +180,7 @@ function refundsOf(db: Db, saleId: string): Refund[] {
       itemCount: r.item_count, grossPaise: r.gross_paise, taxablePaise: r.taxable_paise, cgstPaise: r.cgst_paise,
       sgstPaise: r.sgst_paise, roundOffPaise: r.round_off_paise, payablePaise: r.refund_paise, discountPaise: r.discount_paise,
     },
+    pointsBack: r.points_back,
     lines: lines.all(r.id) as RefundLine[],
     undo: r.undo_id === null
       ? null

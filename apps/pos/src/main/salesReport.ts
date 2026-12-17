@@ -16,10 +16,10 @@ function scopeOf({ from, to }: Days): Scope {
 /** Each bill counts for who made it, and each refund for who gave the money back. */
 function peopleOf(db: Db, { where, params }: Scope): PersonSales[] {
   return db.prepare(
-    `SELECT st.name, SUM(x.bills) AS billCount, SUM(x.sold) AS soldPaise, SUM(x.back) AS givenBackPaise FROM (
-       SELECT s.staff_id, 1 AS bills, s.payable_paise AS sold, 0 AS back FROM sales s WHERE ${where("s")}
-       UNION ALL SELECT r.staff_id, 0, 0, r.refund_paise FROM refunds r WHERE ${where("r")}
-       UNION ALL SELECT u.staff_id, 0, 0, -r.refund_paise FROM refund_undos u JOIN refunds r ON r.id = u.refund_id WHERE ${where("u")}
+    `SELECT st.name, SUM(x.bills) AS billCount, SUM(x.phones) AS phoneBills, SUM(x.sold) AS soldPaise, SUM(x.back) AS givenBackPaise FROM (
+       SELECT s.staff_id, 1 AS bills, s.customer_phone IS NOT NULL AS phones, s.payable_paise AS sold, 0 AS back FROM sales s WHERE ${where("s")}
+       UNION ALL SELECT r.staff_id, 0, 0, 0, r.refund_paise FROM refunds r WHERE ${where("r")}
+       UNION ALL SELECT u.staff_id, 0, 0, 0, -r.refund_paise FROM refund_undos u JOIN refunds r ON r.id = u.refund_id WHERE ${where("u")}
      ) x LEFT JOIN staff st ON st.id = x.staff_id GROUP BY x.staff_id ORDER BY soldPaise DESC, st.name`,
   ).all(params) as PersonSales[]
 }

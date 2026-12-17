@@ -29,7 +29,7 @@ export const ScanInput = forwardRef<HTMLInputElement, Props>(function ScanInput(
         value={box.value}
         onChange={(e) => box.setValue(e.target.value)}
         onKeyDown={box.onKeyDown}
-        placeholder="Scan barcode, or type a name or last digits  (F2)"
+        placeholder="Scan barcode, or type a name or last digits"
         className="flex-1 rounded-xl border-2 border-slate-200 px-4 py-3 text-xl tracking-wide outline-none focus:border-brand"
       />
       <button className="rounded-xl bg-slate-800 px-6 text-lg font-semibold text-white hover:bg-slate-700">Add</button>

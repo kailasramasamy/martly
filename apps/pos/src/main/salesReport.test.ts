@@ -62,9 +62,9 @@ test("cancelled bills, undone returns, hours, cashiers and top items", () => {
   assert.deepEqual([netPaise(report), averageBillPaise(report)], [45000, 22500])
   assert.deepEqual(report.hours, [{ hour: 9, billCount: 1, paise: 25000 }, { hour: 18, billCount: 1, paise: 20000 }])
   assert.deepEqual(report.people, [
-    { name: "Ravi", billCount: 2, soldPaise: 65000, givenBackPaise: 0 },
-    { name: null, billCount: 1, soldPaise: 20000, givenBackPaise: 0 },
-    { name: "Meena", billCount: 0, soldPaise: 0, givenBackPaise: 40000 },
+    { name: "Ravi", billCount: 2, phoneBills: 0, soldPaise: 65000, givenBackPaise: 0 },
+    { name: null, billCount: 1, phoneBills: 0, soldPaise: 20000, givenBackPaise: 0 },
+    { name: "Meena", billCount: 0, phoneBills: 0, soldPaise: 0, givenBackPaise: 40000 },
   ])
   assert.deepEqual(report.topByAmount.map((i) => [i.name, i.qty, i.paise]), [["Rice", 3, 30000], ["Soap", 5, 15000]])
   assert.deepEqual(report.topByQty.map((i) => i.name), ["Soap", "Rice"])

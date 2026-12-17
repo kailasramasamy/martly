@@ -21,6 +21,8 @@ interface Props {
   /** A scan while the list is open: there is nothing to add it to */
   onScan: () => void
   onClose: () => void
+  /** Opened from Customers: their number */
+  initialSearch?: string
 }
 
 const MOVES: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -PAGE_ROWS, PageDown: PAGE_ROWS }
@@ -36,8 +38,8 @@ function handleKey(e: KeyboardEvent, actions: Record<string, () => void>, panes:
 }
 
 /** Past bills (F8): search on the left, the chosen bill on the right (Tab browses its items), F10 to print it again. */
-export function BillsDialog({ notice, returnDays, onPrint, onPrintRefund, onScan, onClose }: Props) {
-  const [search, setSearch] = useState("")
+export function BillsDialog({ notice, returnDays, onPrint, onPrintRefund, onScan, onClose, initialSearch = "" }: Props) {
+  const [search, setSearch] = useState(initialSearch)
   const { bills, index, fresh, error, detail, choose, refresh } = useBills(search)
   const panes = usePanes((by) => choose(index + by))
   const openedWith = useRef(notice) // a notice from before this window opened is about something else

@@ -32,5 +32,10 @@ export const DEFAULT_SETTINGS: PosSettings = {
     returnDays: 7,
     cashLimit: 100,
     discountLimitPct: 5,
+    askPhone: true,
+    pointsOn: true,
+    pointsPerHundred: 1,
+    pointsMinSpend: 10,
+    pointsMaxPct: 50,
   },
 }

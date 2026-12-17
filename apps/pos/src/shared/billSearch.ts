@@ -1,3 +1,5 @@
+import { mobileOf } from "./customers"
+
 /** The list stops here, except for a day's bills, which are always shown in full */
 export const MAX_BILLS = 200
 
@@ -9,6 +11,8 @@ export type BillQuery =
   /** Plain digits can be the end of a bill number or a whole-rupee amount */
   | { kind: "digits"; digits: string; paise: number }
   | { kind: "billNo"; text: string }
+  /** A customer's mobile number: their bills */
+  | { kind: "phone"; phone: string }
 
 const DAY = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}|\d{2}))?$/
 
@@ -30,6 +34,8 @@ export function parseBillQuery(input: string, today = new Date()): BillQuery {
   if (!text) return { kind: "any" }
   const from = parseDay(text, today)
   if (from) return { kind: "day", from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1) }
+  const phone = mobileOf(text)
+  if (phone) return { kind: "phone", phone }
   const amount = /^(₹?)\s*(\d{1,9})(\.\d{1,2})?$/.exec(text)
   if (!amount) return { kind: "billNo", text }
   const paise = Math.round(Number(amount[2] + (amount[3] ?? "")) * 100)

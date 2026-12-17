@@ -1,4 +1,5 @@
 import { METHOD_LABEL } from "../../../shared/payments"
+import { moneyBack } from "../../../shared/points"
 import type { Refund, RefundKind } from "../../../shared/refunds"
 import type { SavedBill } from "../../../shared/types"
 import { useRefund } from "../../hooks/useRefund"
@@ -20,10 +21,11 @@ export function RefundDialog({ bill, kind, returnDays, onSaved, onClose }: Props
   const draft = useRefund(bill, kind, onSaved)
   const title = kind === "return" ? `Return items from ${bill.invoiceNo}` : `Cancel bill ${bill.invoiceNo}?`
   if (draft.saved) {
-    const { number, method, totals } = draft.saved
+    const { number, method } = draft.saved
+    const points = draft.saved.pointsBack > 0 ? `, and ${draft.saved.pointsBack} points back to the customer` : ""
     return (
       <RefundFrame title={number ? `Credit note ${number}` : `${bill.invoiceNo} is cancelled`}>
-        <MoneyDone label={method === "cash" ? "Give back in cash" : `Given back by ${METHOD_LABEL[method]}`} paise={totals.payablePaise} onClose={onClose} />
+        <MoneyDone label={`${method === "cash" ? "Give back in cash" : `Given back by ${METHOD_LABEL[method]}`}${points}`} paise={moneyBack(draft.saved)} onClose={onClose} />
       </RefundFrame>
     )
   }

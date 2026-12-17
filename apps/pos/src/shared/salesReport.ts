@@ -11,6 +11,8 @@ export interface PersonSales {
   /** Null for bills from before there were logins */
   name: string | null
   billCount: number
+  /** Of them, with the customer's phone: whether they ask */
+  phoneBills: number
   soldPaise: number
   /** On the returns and cancelled bills they made, whoever sold the items */
   givenBackPaise: number
@@ -91,7 +93,10 @@ export function daysText({ from, to }: Days): string {
 
 export const methodTotal = (amounts: ByMethod): number => amounts.cash + amounts.upi + amounts.card
 
-export const netPaise = (report: MoneyTotals): number => methodTotal(report.sales) - methodTotal(report.refunds)
+/** Everything sold, money and points */
+export const salesPaise = (report: MoneyTotals): number => methodTotal(report.sales) + report.points.paid
+
+export const netPaise = (report: MoneyTotals): number => salesPaise(report) - methodTotal(report.refunds) - report.points.back
 
 /** Of the bills made then that weren't cancelled, then or later; null when there are none */
 export function averageBillPaise({ hours }: Pick<SalesReport, "hours">): number | null {

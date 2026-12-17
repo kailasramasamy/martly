@@ -1,34 +1,113 @@
 import { useEffect } from "react"
 
-const KEYS: [string, string][] = [
-  ["Scan / type + Enter", "Add item (type a name or last digits of a barcode to search)"],
-  ["Scan, then 6 * Enter", "Set the scanned (highlighted) item's quantity to 6 (1–9999)"],
-  ["6 * then scan", "Add 6 of the scanned item"],
-  ["↑ ↓  PgUp PgDn  Home End", "Move the highlight (↑ ↓ choose in the search list when it's open)"],
-  ["+ / −", "One more / one less of the highlighted line"],
-  ["Delete", "Remove the highlighted line"],
-  ["Space", "Show the highlighted item's photo"],
-  ["%", "Discount on the highlighted item: 10% or rupees"],
-  ["Esc", "Clear the box, then back to the last scanned item"],
-  ["Enter on a red row", "Bill an item that isn't in the list: type its price"],
-  ["1.250 * then scan", "Add 1.250 kg of an item sold by weight (without it, the weight is asked for)"],
-  ["Enter on a weighed row", "Change its weight"],
-  ["1 / 2", "Which MRP is on the pack, when it asks"],
-  ["F2", "Go to the barcode box"],
-  ["F3 / F4", "Hold this bill for later / bring a held bill back"],
-  ["F5", "All items: browse by category or brand, scan to see a price, Enter to add; managers: F2 change price, F3 sell by weight, F4 second MRP, F8 barcodes"],
-  ["F6", "Cash drawer: 1 put cash in, 2 take cash out, 3 count it and end the shift; for managers also 5 sales, 6 items to add to the list"],
-  ["F7", "Switch cashier: the bill on screen stays"],
-  ["F8", "Past bills: find by number, amount or date; print again (F10), return items (F6), undo a return (F4), cancel (F3)"],
-  ["F9", "Clear the whole bill"],
-  ["F10", "Reprint the last bill"],
-  ["F11", "Settings, cashiers, backups (managers only)"],
-  ["F12", "Pay: cash, UPI, card or a mix; F8 there for a discount on the whole bill"],
-  ["F5 / F6 / F7 (in payment)", "Switch to Cash / UPI / Card"],
-  ["Enter (in payment)", "Take the amount; a part leaves the rest due, the last part saves and prints"],
+type Keys = [string, string][]
+
+interface Group {
+  title: string
+  keys: Keys
+}
+
+/** Three columns: building the bill, paying and the windows, then what the windows hold */
+const COLUMNS: Group[][] = [
+  [
+    {
+      title: "Adding items",
+      keys: [
+        ["Scan", "Add the item"],
+        ["Type + Enter", "Search by name or last digits of a barcode"],
+        ["6 * then scan", "Add 6 of it"],
+        ["Scan, then 6 * Enter", "Make the scanned item 6"],
+        ["1.250 * then scan", "1.250 kg of an item sold by weight"],
+        ["1 / 2", "Which MRP is on the pack, when it asks"],
+        ["Enter on a red row", "Bill an item not in the list: type its price"],
+      ],
+    },
+    {
+      title: "The highlighted line",
+      keys: [
+        ["↑ ↓ PgUp PgDn", "Move the highlight (Home, End: first, last)"],
+        ["+ / −", "One more / one less"],
+        ["%", "Discount on it: 10% or rupees"],
+        ["Delete", "Take it off the bill"],
+        ["Enter on a weighed row", "Change its weight"],
+        ["Space", "Its photo"],
+        ["Esc", "Clear the box, then back to the last scanned item"],
+      ],
+    },
+  ],
+  [
+    {
+      title: "The bill",
+      keys: [
+        ["F12", "Pay"],
+        ["F3", "Hold it for later"],
+        ["F4", "Bring a held bill back"],
+        ["F9", "Clear the whole bill"],
+        ["F10", "Reprint the last bill"],
+      ],
+    },
+    {
+      title: "In payment (F12)",
+      keys: [
+        ["F5 / F6 / F7", "Cash / UPI / Card"],
+        ["Enter", "Take the amount: a part leaves the rest due"],
+        ["F3", "Customer's phone (or its last 4 digits)"],
+        ["F2", "Pay with the customer's points"],
+        ["F8", "Discount on the whole bill"],
+        ["F4", "Business bill: the buyer's GSTIN"],
+      ],
+    },
+    {
+      title: "Windows",
+      keys: [
+        ["F2", "Customers"],
+        ["F5", "All items and prices"],
+        ["F6", "Cash, shift, sales"],
+        ["F7", "Switch cashier: the bill stays"],
+        ["F8", "Past bills"],
+        ["F11", "Settings (managers)"],
+      ],
+    },
+  ],
+  [
+    {
+      title: "Past bills (F8)",
+      keys: [
+        ["Type", "Bill number, amount, date or mobile number"],
+        ["F10", "Print again"],
+        ["F6", "Return items"],
+        ["F4", "Undo a return"],
+        ["F3", "Cancel the bill"],
+      ],
+    },
+    {
+      title: "Cash (F6)",
+      keys: [
+        ["1 / 2", "Put cash in / take cash out"],
+        ["3", "Count it and end the shift"],
+        ["4", "Print the last shift's summary"],
+        ["5", "Open the drawer, no sale"],
+        ["6 – 9", "Managers: sales, items to add, item checks, counter record"],
+      ],
+    },
+    {
+      title: "Customers (F2)",
+      keys: [
+        ["Enter", "Their bills"],
+        ["F3", "Change the name (managers)"],
+      ],
+    },
+    {
+      title: "All items (F5), managers",
+      keys: [
+        ["F2 / F3", "Change price / sell by weight"],
+        ["F4 / F8", "Second MRP / barcodes"],
+      ],
+    },
+  ],
 ]
 
-/** Every key on the billing screen; F1 or Esc closes it. */
+/** Every key on the billing screen, grouped to fit one screen; F1, Esc or a click closes it. */
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -42,20 +121,35 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div onClick={onClose} className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50">
-      <div className="w-[640px] rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="mb-4 text-xl font-semibold">Keyboard keys</h2>
-        <table className="w-full text-left">
-          <tbody>
-            {KEYS.map(([key, action]) => (
-              <tr key={key} className="border-b border-slate-100">
-                <td className="whitespace-nowrap py-2 pr-6 font-mono text-sm font-semibold">{key}</td>
-                <td className="py-2 text-slate-600">{action}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-4 text-center text-xs text-slate-400">Press F1 or Esc to close</p>
+      <div className="flex max-h-[94vh] w-[1180px] max-w-[96vw] flex-col rounded-2xl bg-white shadow-xl">
+        <div className="flex items-baseline justify-between border-b border-slate-200 px-6 py-4">
+          <h2 className="text-xl font-semibold">Keyboard keys</h2>
+          <span className="text-sm text-slate-400">F1 or Esc to close</span>
+        </div>
+        <div className="grid grid-cols-3 gap-6 overflow-y-auto px-6 py-3">
+          {COLUMNS.map((groups, i) => (
+            <div key={i} className="space-y-3">
+              {groups.map((g) => <KeyGroup key={g.title} group={g} />)}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
+  )
+}
+
+function KeyGroup({ group }: { group: Group }) {
+  return (
+    <section>
+      <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-brand">{group.title}</h3>
+      <dl className="text-sm">
+        {group.keys.map(([key, action]) => (
+          <div key={key} className="flex gap-3 border-b border-slate-100 py-0.5">
+            <dt className="w-32 shrink-0 font-mono text-xs font-semibold leading-5">{key}</dt>
+            <dd className="leading-5 text-slate-600">{action}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }

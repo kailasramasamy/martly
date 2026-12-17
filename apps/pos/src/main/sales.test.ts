@@ -2,8 +2,9 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { openDatabase } from "./db"
 import { listProducts, seedSampleProducts } from "./products"
-import { findBuyer, InvalidSaleError, saveSale } from "./sales"
-import { getBill } from "./bills"
+import { customersEnding, findBuyer, findCustomer, InvalidSaleError, saveSale } from "./sales"
+import { getBill, listBills } from "./bills"
+import { salesReport } from "./salesReport"
 import { addStaff } from "./staff"
 
 const db = openDatabase(":memory:")
@@ -89,4 +90,41 @@ test("a business bill keeps its buyer as given, and remembers them by GSTIN for 
   assert.equal(getBill(db, sale.id)!.buyer?.name, "Sri Murugan Traders", "an old bill keeps what it was printed with")
   assert.throws(() => saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, buyer: { gstin: "27AAPFU0939F1ZX", name: "X", address: "" } }, "C1"), /is wrong/)
   assert.equal(getBill(db, saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay }, "C1").id)!.buyer, null)
+})
+
+test("a customer's phone goes on the bill, finds their bills, and a name given once fills in next time", () => {
+  const db = openDatabase(":memory:")
+  seedSampleProducts(db)
+  const item = listProducts(db)[0]
+  const pay = [{ method: "cash" as const, amountPaise: Math.round(item.pricePaise / 100) * 100 + 100 }]
+  const sell = (customer?: { phone: string; name: string }) => saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, ...(customer ? { customer } : {}) }, "C1")
+  const first = sell({ phone: "+91 98765-43210", name: " Lakshmi " })
+  assert.deepEqual(getBill(db, first.id)!.customer, { phone: "9876543210", name: "Lakshmi" })
+  sell({ phone: "9876543210", name: "" })
+  assert.equal(findCustomer(db, "98765 43210")?.name, "Lakshmi", "no name given keeps the one before")
+  const other = sell({ phone: "9876543210", name: "Someone else" })
+  assert.equal(getBill(db, other.id)!.customer?.name, "Lakshmi", "only a manager renames a known customer")
+  assert.equal(findCustomer(db, "9876543210")?.name, "Lakshmi")
+  sell()
+  assert.equal(listBills(db, "98765 43210").length, 3)
+  assert.throws(() => sell({ phone: "12345", name: "" }), /10 digits/)
+  const event = db.prepare("SELECT payload FROM outbox WHERE kind = 'sale.created' ORDER BY id LIMIT 1").pluck().get() as string
+  assert.equal(JSON.parse(event).customer.phone, "9876543210", "Martly gets the number to match the customer")
+})
+
+test("the last 4 digits find the customers whose number ends in them, the latest billed first", () => {
+  const db = openDatabase(":memory:")
+  seedSampleProducts(db)
+  const item = listProducts(db)[0]
+  const pay = [{ method: "cash" as const, amountPaise: Math.round(item.pricePaise / 100) * 100 + 100 }]
+  for (const customer of [{ phone: "9876543210", name: "Lakshmi" }, { phone: "9123403210", name: "Ravi" }, { phone: "9000011111", name: "Other" }]) {
+    saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, customer }, "C1")
+  }
+  assert.deepEqual(customersEnding(db, "3210").map((c) => c.name).sort(), ["Lakshmi", "Ravi"])
+  assert.deepEqual(customersEnding(db, "321"), [], "only 4 digits")
+  assert.deepEqual(customersEnding(db, "%%%%"), [])
+  saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay }, "C1")
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  const day = salesReport(db, { from: ymd(new Date(Date.now() - 2 * 86_400_000)), to: ymd(new Date(Date.now() + 86_400_000)) })
+  assert.deepEqual([day.billCount, day.phoneBills, day.people[0].phoneBills], [4, 3, 3], "the owner sees whether cashiers ask")
 })

@@ -1,7 +1,6 @@
-import { useEffect, useRef, type KeyboardEvent } from "react"
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type Payment, type PaymentMethod } from "../../../shared/payments"
-import type { Buyer } from "../../../shared/gstin"
 import type { StoreInfo } from "../../../shared/types"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { keepFocus } from "../../lib/focus"
@@ -10,16 +9,14 @@ import { PaidParts } from "./PaidParts"
 import { usePaymentDraft, type PaymentDraft } from "./usePaymentDraft"
 
 interface Props {
+  /** In money: what points pay is already taken off */
   payablePaise: number
-  /** Taken off the items, shown above the amounts */
-  discountPaise: number
   /** What has to happen before it can be paid */
   warning: string | null
-  /** F8, before any part is paid; null while it is open */
-  onDiscount: (() => void) | null
-  /** F4: a business bill, before any part is paid */
-  onBuyer: (() => void) | null
-  buyer: Buyer | null
+  /** Shown above the amounts; canChange until a part is paid */
+  extras: (canChange: boolean) => ReactNode
+  /** Keys that change the bill before any part is paid; null while one of their windows is open */
+  extraKeys: Record<string, () => void> | null
   store: StoreInfo
   onConfirm: (payments: Payment[]) => Promise<void>
   onCancel: () => void
@@ -28,7 +25,7 @@ interface Props {
 const METHOD_KEYS: Record<string, PaymentMethod> = { F5: "cash", F6: "upi", F7: "card" }
 const AMOUNT_LABEL: Record<PaymentMethod, string> = { cash: "Cash received", upi: "UPI amount", card: "Card amount" }
 
-export function PaymentDialog({ payablePaise: billPaise, discountPaise, warning, onDiscount, onBuyer, buyer, store, onConfirm, onCancel }: Props) {
+export function PaymentDialog({ payablePaise: billPaise, warning, extras, extraKeys, store, onConfirm, onCancel }: Props) {
   const draft = usePaymentDraft(billPaise, onConfirm)
   useScanGuard(true, draft.rejectScan)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -45,7 +42,7 @@ export function PaymentDialog({ payablePaise: billPaise, discountPaise, warning,
   const onKeyDown = (e: KeyboardEvent) => {
     const method = METHOD_KEYS[e.key]
     if (method) draft.choose(method)
-    else if ((e.key === "F8" || e.key === "F4") && draft.parts.length === 0 && !draft.busy) (e.key === "F8" ? onDiscount : onBuyer)?.()
+    else if (extraKeys && e.key in extraKeys && draft.parts.length === 0 && !draft.busy) extraKeys[e.key]()
     else if (e.key === "Escape") cancel()
     else if (e.key !== "Enter" || !e.repeat) return
     e.preventDefault() // handled here; the cart must not act on it too
@@ -58,7 +55,7 @@ export function PaymentDialog({ payablePaise: billPaise, discountPaise, warning,
           <h2 className="text-xl font-semibold">Payment</h2>
           <span className="text-3xl font-bold tabular-nums">₹{formatRupees(draft.payablePaise)}</span>
         </div>
-        <Extras discountPaise={discountPaise} buyer={buyer} canChange={draft.parts.length === 0} />
+        {extras(draft.parts.length === 0)}
         {warning && <p className="font-semibold text-red-600">{warning}</p>}
         <MethodTabs active={draft.method} onPick={draft.choose} />
         <PaidParts parts={draft.parts} duePaise={draft.duePaise} onRemove={draft.removePart} />
@@ -67,22 +64,6 @@ export function PaymentDialog({ payablePaise: billPaise, discountPaise, warning,
         {(draft.error ?? (draft.amount && draft.problem)) && <p className="text-sm text-red-600">{draft.error ?? draft.problem}</p>}
         <Actions draft={draft} blocked={warning !== null} onCancel={cancel} />
       </form>
-    </div>
-  )
-}
-
-/** The discount and the business buyer, and the keys that change them before anything is paid */
-function Extras({ discountPaise, buyer, canChange }: { discountPaise: number; buyer: Buyer | null; canChange: boolean }) {
-  return (
-    <div className="space-y-1 text-sm text-slate-500">
-      <p className="flex justify-between">
-        {discountPaise > 0 ? <span className="font-semibold text-emerald-700">Discount ₹{formatRupees(discountPaise)} taken off</span> : <span />}
-        {canChange && <span>Discount on the bill (F8)</span>}
-      </p>
-      <p className="flex justify-between">
-        {buyer ? <span className="font-semibold text-slate-800">Business bill: {buyer.name}, {buyer.gstin}</span> : <span />}
-        {canChange && <span>Business bill (F4)</span>}
-      </p>
     </div>
   )
 }

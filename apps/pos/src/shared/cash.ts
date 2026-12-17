@@ -61,6 +61,10 @@ export type ByMethod = Record<PaymentMethod, number>
 /** Money received and given back, over a shift or some days */
 export interface MoneyTotals {
   billCount: number
+  /** Of them, the bills with the customer's phone */
+  phoneBills: number
+  /** Paid with points, and given back as points: not money, so not in sales and refunds by method */
+  points: { paid: number; back: number }
   sales: ByMethod
   returns: { count: number; paise: number }
   cancelled: { count: number; paise: number }

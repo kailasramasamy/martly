@@ -29,7 +29,7 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
   useTypeToFocus(scanRef, idle)
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
-    F2: () => idle && scanRef.current?.focus(),
+    F2: () => idle && setDialog({ kind: "customers" }),
     F3: () => idle && !billing.isEmpty && onHold(),
     F4: () => idle && onHeld(),
     F5: () => idle && setDialog({ kind: "items" }),

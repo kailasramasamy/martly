@@ -32,9 +32,9 @@ test("typed dates", () => {
 test("the printed summary fits the paper and adds up", () => {
   const item = { productId: "p", name: "Aashirvaad Superior MP Sharbati Whole Wheat Atta 10 kg", byWeight: false, qty: 12, paise: 660000 }
   const report: SalesReport = {
-    days: { from: "2026-12-01", to: "2026-12-16" }, madeAt: new Date(2026, 11, 16, 21).toISOString(), billCount: 4, sales: { cash: 500000, upi: 200000, card: 0 },
+    days: { from: "2026-12-01", to: "2026-12-16" }, madeAt: new Date(2026, 11, 16, 21).toISOString(), billCount: 4, phoneBills: 1, points: { paid: 0, back: 0 }, sales: { cash: 500000, upi: 200000, card: 0 },
     returns: { count: 2, paise: 20000 }, undone: { count: 1, paise: 5000 }, cancelled: { count: 1, paise: 10000 }, refunds: { cash: 25000, upi: 0, card: 0 },
-    people: [{ name: "Ravi", billCount: 4, soldPaise: 700000, givenBackPaise: 25000 }], hours: [{ hour: 9, billCount: 3, paise: 690000 }], topByAmount: [item], topByQty: [item],
+    people: [{ name: "Ravi", billCount: 4, phoneBills: 1, soldPaise: 700000, givenBackPaise: 25000 }], hours: [{ hour: 9, billCount: 3, paise: 690000 }], topByAmount: [item], topByQty: [item],
   }
   const { store, printer } = DEFAULT_SETTINGS
   for (const charsPerLine of [32, 48]) {
