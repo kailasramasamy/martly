@@ -6,6 +6,7 @@ import type { Dialog } from "../lib/dialog"
 import { CashDialog } from "./cash/CashDialog"
 import { CloseDialog } from "./cash/CloseDialog"
 import { OpeningDialog } from "./cash/OpeningDialog"
+import { SalesDialog } from "./sales/SalesDialog"
 import { FirstManager } from "./staff/FirstManager"
 import { LoginDialog } from "./staff/LoginDialog"
 
@@ -22,17 +23,26 @@ interface Props {
 /** The windows about who is at the counter and the cash in the drawer. */
 export function CounterDialogs({ dialog, session, billing, refresh, onSwitch, onOpen, onClose }: Props) {
   const { staff, shift, mustClose } = session
-  const printLast = () =>
-    void pos.shiftsToPrint().then(
-      (reports) => (reports.length > 0 ? reports.forEach((report) => void billing.printShift(report)) : billing.setNotice({ tone: "info", text: "No shift has been closed on this counter yet" })),
+  const openSales = () => onOpen({ kind: "sales" })
+  /** Paper asked for again: `print` for each one found, unless some is still on its way */
+  const printAgain = <T,>(find: () => Promise<T[]>, print: (found: T) => Promise<void>, none: string) => () =>
+    void find().then(
+      (found) => {
+        if (billing.refuseIfPrinting()) return
+        if (found.length === 0) billing.setNotice({ tone: "info", text: none })
+        found.forEach((one) => void print(one))
+      },
       (err: unknown) => billing.setNotice({ tone: "error", text: ipcErrorMessage(err) }),
     )
+  const printLast = printAgain(pos.shiftsToPrint, billing.printShift, "No shift has been closed on this counter yet")
+  const printSlips = printAgain(pos.slipsToPrint, (slip) => billing.printMovement(slip, false), "No cash was put in or taken out yet")
   if (dialog.kind === "login") return session.isNew ? <FirstManager hadPin={session.hadPin} onDone={refresh} /> : <LoginDialog session={session} onDone={refresh} />
   if (dialog.kind === "opening" && staff) {
-    return <OpeningDialog staff={staff} onDone={refresh} onOpenDrawer={billing.openDrawer} onSwitch={onSwitch} onSettings={() => onOpen({ kind: "settings" })} />
+    return <OpeningDialog staff={staff} onDone={refresh} onOpenDrawer={billing.openDrawer} onSwitch={onSwitch} onSettings={() => onOpen({ kind: "settings" })} onSales={openSales} />
   }
+  if (dialog.kind === "sales") return <SalesDialog notice={billing.notice} onPrint={billing.printSales} onClose={onClose} />
   if (dialog.kind === "cash" && shift) {
-    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onClose={onClose} />
+    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m, true)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onPrintSlips={printSlips} onSales={staff?.role === "manager" ? openSales : null} onClose={onClose} />
   }
   if (dialog.kind === "close" && shift) {
     return (

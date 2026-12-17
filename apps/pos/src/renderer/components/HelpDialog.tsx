@@ -12,7 +12,7 @@ const KEYS: [string, string][] = [
   ["F2", "Go to the barcode box"],
   ["F3 / F4", "Hold this bill for later / bring a held bill back"],
   ["F5", "All items: browse by category or brand, scan to see a price, Enter to add"],
-  ["F6", "Cash drawer: 1 put cash in, 2 take cash out, 3 count it and end the shift"],
+  ["F6", "Cash drawer: 1 put cash in, 2 take cash out, 3 count it and end the shift; 5 sales, for managers"],
   ["F7", "Switch cashier: the bill on screen stays"],
   ["F8", "Past bills: find by number, amount or date; print again (F10), return items (F6), undo a return (F4), cancel (F3)"],
   ["F9", "Clear the whole bill"],

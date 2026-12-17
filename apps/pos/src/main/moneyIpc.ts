@@ -2,13 +2,15 @@ import { ipcMain } from "electron"
 import type { CashCount, MovementInput } from "../shared/cash"
 import { IPC } from "../shared/ipc"
 import type { MoneyRequest, RefundInput } from "../shared/refunds"
+import type { Days } from "../shared/salesReport"
 import type { StaffChange, StaffInput } from "../shared/staff"
 import type { Db } from "./db"
 import { approveMoney, confirmMoney, dropMoney, pendingMoney } from "./pendingMoney"
 import { saveRefund, type Approved } from "./refunds"
+import { salesReport } from "./salesReport"
 import type { CounterSession } from "./session"
 import { getSettings } from "./settings"
-import { cashMovement, cashMovements, closeShift, countShift, moveCash, openShift, ShiftError, shiftReport, shiftsToPrint, startShift } from "./shifts"
+import { cashMovement, cashMovements, closeShift, countShift, moveCash, openShift, ShiftError, shiftReport, shiftsToPrint, slipsToPrint, startShift } from "./shifts"
 import { addFirstManager, addStaff, approvingManager, changeStaff, listStaff, StaffError } from "./staff"
 
 /** Logging in, and the list of cashiers. Changing the list asks for a manager's PIN again, as one may have left the counter logged in. */
@@ -76,11 +78,21 @@ export function registerMoneyIpc(db: Db, session: CounterSession): void {
   })
   ipcMain.handle(IPC.cashMovements, () => cashMovements(db, session.stamp().shiftId))
   ipcMain.handle(IPC.cashMovement, (_e, id: string) => cashMovement(db, id))
+}
+
+/** Figures to read and print: closed shifts for everyone, sales for managers. */
+export function registerReportIpc(db: Db, session: CounterSession): void {
   ipcMain.handle(IPC.shiftReport, (_e, id: string) => {
     const report = shiftReport(db, id)
     // it says what should be in the drawer, which isn't told before the count
     if (!report?.closedAt) throw new ShiftError("This shift isn't closed yet")
     return report
   })
+  ipcMain.handle(IPC.slipsToPrint, () => slipsToPrint(db))
   ipcMain.handle(IPC.shiftsToPrint, () => shiftsToPrint(db))
+  ipcMain.handle(IPC.salesReport, (_e, days: Days) => {
+    // a cashier could work out what should be in the drawer from it, before counting
+    session.requireManager()
+    return salesReport(db, days)
+  })
 }

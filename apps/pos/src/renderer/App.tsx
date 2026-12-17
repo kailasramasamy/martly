@@ -52,6 +52,7 @@ function Counter({ settings, saveSettings, session, refresh, logOut }: CounterPr
         onItems={() => setDialog({ kind: "items" })}
         onBills={() => setDialog({ kind: "bills" })}
         cashier={session.staff?.name ?? ""}
+        isManager={session.staff?.role === "manager"}
         onCash={() => setDialog({ kind: "cash" })}
         onSwitch={switchCashier}
         onSettings={openSettings}

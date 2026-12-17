@@ -15,9 +15,10 @@ export function useCashPaper(printAndSay: (job: PrintJob) => Promise<void>) {
         return buildShiftSlip(latest, store, printer, rasterizeText)
       },
     })
-  const printMovement = (movement: CashMovement): Promise<void> =>
+  /** opensDrawer: the cash is being moved now; a later copy only prints */
+  const printMovement = (movement: CashMovement, opensDrawer: boolean): Promise<void> =>
     printAndSay({
-      name: "Cash slip", docId: movement.id, drawer: true,
+      name: "Cash slip", docId: movement.id, drawer: opensDrawer,
       build: async () => {
         const [latest, { store, printer }] = await Promise.all([pos.cashMovement(movement.id), pos.getSettings()])
         return buildMovementSlip(latest, store, printer, rasterizeText)

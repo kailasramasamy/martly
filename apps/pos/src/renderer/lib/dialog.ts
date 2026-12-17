@@ -21,6 +21,7 @@ export type Dialog =
   | { kind: "opening" }
   | { kind: "cash" }
   | { kind: "close" }
+  | { kind: "sales" }
 
 export const NO_DIALOG: Dialog = { kind: "none" }
 
@@ -39,6 +40,7 @@ export function topDialog({ session, pending, hasChanges, opened }: Waiting): Di
   // a counter that isn't set up yet is set up before its first shift
   if (opened.kind === "settings" || opened.kind === "close") return opened
   if (session.mustClose) return { kind: "close" }
-  if (!session.shift) return { kind: "opening" }
+  // a manager can look at the sales without opening the drawer
+  if (!session.shift) return opened.kind === "sales" ? opened : { kind: "opening" }
   return opened.kind === "none" && hasChanges ? { kind: "changes" } : opened
 }

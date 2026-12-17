@@ -57,7 +57,18 @@ export interface Shift {
 
 export type ByMethod = Record<PaymentMethod, number>
 
-export interface ShiftReport extends Shift {
+/** Money received and given back, over a shift or some days */
+export interface MoneyTotals {
+  billCount: number
+  sales: ByMethod
+  returns: { count: number; paise: number }
+  cancelled: { count: number; paise: number }
+  undone: { count: number; paise: number }
+  /** Given back for returns and cancelled bills, less what was taken back for undone returns */
+  refunds: ByMethod
+}
+
+export interface ShiftReport extends Shift, MoneyTotals {
   /** Null while the shift is open */
   closedAt: string | null
   closedBy: string | null
@@ -66,13 +77,6 @@ export interface ShiftReport extends Shift {
   countedPaise: number | null
   /** Every total that was counted, in order: more than one means it was counted again */
   counts: number[]
-  billCount: number
-  sales: ByMethod
-  returns: { count: number; paise: number }
-  cancelled: { count: number; paise: number }
-  undone: { count: number; paise: number }
-  /** Given back for returns and cancelled bills, less what was taken back for undone returns */
-  refunds: ByMethod
   movements: CashMovement[]
   /** What should be in the drawer */
   expectedPaise: number

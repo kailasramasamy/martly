@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
 import {
   countTotal, isCash, MOVEMENT_REASONS, movementTotal, NOTES,
-  type ByMethod, type CashCount, type CashMovement, type CountResult, type MovementInput, type Shift, type ShiftReport,
+  type CashCount, type CashMovement, type CountResult, type MovementInput, type Shift, type ShiftReport,
 } from "../shared/cash"
-import type { PaymentMethod } from "../shared/payments"
 import type { Stamp } from "../shared/staff"
 import type { Db } from "./db"
+import { inShift, moneyTotals } from "./totals"
 
 export class ShiftError extends Error {}
 
@@ -85,46 +85,13 @@ export function cashMovements(db: Db, shiftId: string): CashMovement[] {
   return (db.prepare(`${SELECT_MOVEMENTS} WHERE m.shift_id = ? ORDER BY m.rowid`).all(shiftId) as MovementRow[]).map(toMovement)
 }
 
-const none = (): ByMethod => ({ cash: 0, upi: 0, card: 0 })
-
-/** Cash is what was kept, not what was handed over: the bills' totals less their UPI and card parts. */
-function salesOf(db: Db, shiftId: string): { billCount: number; sales: ByMethod } {
-  const { n, total } = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(payable_paise), 0) AS total FROM sales WHERE shift_id = ?").get(shiftId) as { n: number; total: number }
-  const parts = db
-    .prepare(`SELECT p.method, SUM(p.amount_paise) AS paise FROM sale_payments p JOIN sales s ON s.id = p.sale_id
-              WHERE s.shift_id = ? AND p.method <> 'cash' GROUP BY p.method`)
-    .all(shiftId) as { method: PaymentMethod; paise: number }[]
-  const sales = none()
-  for (const { method, paise } of parts) sales[method] = paise
-  sales.cash = total - sales.upi - sales.card
-  return { billCount: n, sales }
-}
-
-/** Each refund or undo counts on the shift it was made in, whichever shift sold the items. */
-function refundsOf(db: Db, shiftId: string): Pick<ShiftReport, "returns" | "cancelled" | "undone" | "refunds"> {
-  const rows = db
-    .prepare(`SELECT kind, method, COUNT(*) AS count, SUM(refund_paise) AS paise FROM refunds WHERE shift_id = ? GROUP BY kind, method
-              UNION ALL SELECT 'undo', u.method, COUNT(*), SUM(r.refund_paise) FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
-              WHERE u.shift_id = ? GROUP BY u.method`)
-    .all(shiftId, shiftId) as { kind: "return" | "cancel" | "undo"; method: PaymentMethod; count: number; paise: number }[]
-  const refunds = none()
-  const sum = { return: { count: 0, paise: 0 }, cancel: { count: 0, paise: 0 }, undo: { count: 0, paise: 0 } }
-  for (const { kind, method, count, paise } of rows) {
-    sum[kind].count += count
-    sum[kind].paise += paise
-    refunds[method] += kind === "undo" ? -paise : paise
-  }
-  return { returns: sum.return, cancelled: sum.cancel, undone: sum.undo, refunds }
-}
-
 function report(db: Db, row: ShiftRow): ShiftReport {
-  const { billCount, sales } = salesOf(db, row.id)
-  const given = refundsOf(db, row.id)
+  const money = moneyTotals(db, inShift(row.id))
   const movements = cashMovements(db, row.id)
   return {
     ...toShift(row), closedAt: row.closed_at, closedBy: row.closed_by_name, approvedBy: row.approved_by_name, countedPaise: row.counted_paise,
-    counts: JSON.parse(row.counts) as number[], billCount, sales, ...given, movements, printed: row.printed_at !== null,
-    expectedPaise: row.opening_paise + sales.cash - given.refunds.cash + movementTotal(movements, "in") - movementTotal(movements, "out"),
+    counts: JSON.parse(row.counts) as number[], ...money, movements, printed: row.printed_at !== null,
+    expectedPaise: row.opening_paise + money.sales.cash - money.refunds.cash + movementTotal(movements, "in") - movementTotal(movements, "out"),
   }
 }
 
@@ -139,6 +106,13 @@ export function shiftsToPrint(db: Db): ShiftReport[] {
   if (missed.length > 0) return missed.map((row) => report(db, row))
   const row = db.prepare(`${SELECT} WHERE sh.closed_at IS NOT NULL ORDER BY sh.rowid DESC LIMIT 1`).get() as ShiftRow | undefined
   return row ? [report(db, row)] : []
+}
+
+/** Cash slips that never came out, or else the latest one again. */
+export function slipsToPrint(db: Db): CashMovement[] {
+  const missed = db.prepare(`${SELECT_MOVEMENTS} WHERE m.printed_at IS NULL ORDER BY m.rowid`).all() as MovementRow[]
+  const rows = missed.length > 0 ? missed : (db.prepare(`${SELECT_MOVEMENTS} ORDER BY m.rowid DESC LIMIT 1`).all() as MovementRow[])
+  return rows.map(toMovement)
 }
 
 const requireOpen = (db: Db): ShiftRow => {

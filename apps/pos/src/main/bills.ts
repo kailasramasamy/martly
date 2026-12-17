@@ -173,7 +173,7 @@ export function markPrinted(db: Db, id: string): void {
   for (const table of ["sales", "refunds", "refund_undos", "shifts", "cash_movements"]) db.prepare(`UPDATE ${table} SET printed_at = ? WHERE id = ? AND printed_at IS NULL`).run(now, id)
 }
 
-/** Recent bills, refunds and shift summaries that never printed, e.g. because the POS was closed while the printer was off. */
+/** Recent bills, refunds, shift summaries and cash slips that never printed, e.g. because the POS was closed while the printer was off. */
 export function unprintedBills(db: Db): string[] {
   const since = new Date(Date.now() - REMIND_DAYS * 86_400_000).toISOString()
   const rows = db
@@ -189,8 +189,11 @@ export function unprintedBills(db: Db): string[] {
        UNION ALL
        SELECT st.name || '''s shift summary (F6)', sh.closed_at FROM shifts sh JOIN staff st ON st.id = sh.staff_id
          WHERE sh.printed_at IS NULL AND sh.closed_at >= ?
+       UNION ALL
+       SELECT 'cash slip for ₹' || printf('%.2f', amount_paise / 100.0) || ' (F6, then F10)', created_at FROM cash_movements
+         WHERE printed_at IS NULL AND created_at >= ?
        ORDER BY created_at`,
     )
-    .all(since, since, since, since) as { name: string }[]
+    .all(since, since, since, since, since) as { name: string }[]
   return rows.map((r) => r.name)
 }

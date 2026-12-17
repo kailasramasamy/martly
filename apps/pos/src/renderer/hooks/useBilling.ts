@@ -3,6 +3,8 @@ import { billTotals } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
 import { ipcErrorMessage } from "../../shared/errors"
 import { buildReceipt } from "../../shared/receipt"
+import type { SalesReport } from "../../shared/salesReport"
+import { buildSalesSlip } from "../../shared/salesSlip"
 import { buildRefundSlip, buildUndoSlip } from "../../shared/refundSlip"
 import { refundName, type Refund } from "../../shared/refunds"
 import type { Payment } from "../../shared/payments"
@@ -72,7 +74,7 @@ export function useBilling(settings: PosSettings | null) {
     const drawer = opensDrawer && method === "cash" && refund.totals.payablePaise > 0
     return receipts.printAndSay({ name: refundName(refund, bill), docId: id, drawer, build: () => refundSlip(bill.id, id) })
   }
-  return { ...cart, ...cashPaper, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
+  return { ...cart, ...cashPaper, printSales: receipts.printSales, refuseIfPrinting: receipts.refuseIfPrinting, openBills, totals, notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
 }
 
 /** Paper for a saved bill. The bill and the settings are read just before printing: it may have printed, or they may have changed, since. */
@@ -80,6 +82,11 @@ async function savedReceipt(saleId: string): Promise<Uint8Array> {
   const [bill, { store, printer }] = await Promise.all([pos.getBill(saleId), pos.getSettings()])
   if (!bill) throw new Error("Bill not found")
   return buildReceipt({ ...bill, createdAt: new Date(bill.createdAt), duplicate: bill.printed }, store, printer, rasterizeText)
+}
+
+async function salesSlip(report: SalesReport): Promise<Uint8Array> {
+  const { store, printer } = await pos.getSettings()
+  return buildSalesSlip(report, store, printer, rasterizeText)
 }
 
 /** docId: a refund, or the undoing of one */
@@ -110,7 +117,11 @@ function useReceipts(setNotice: (notice: Notice) => void) {
     if (retryFailed() || !last) return
     void printAndSay({ name: last.name, docId: last.docId, drawer: false, build: last.build })
   }
-  return { last, clearLast, print, printAndSay, refuseIfPrinting, reprint }
+  /** Printed from the figures on screen, as only a manager may read them again */
+  const printSales = (report: SalesReport) => {
+    if (!refuseIfPrinting()) void printAndSay({ name: "Sales summary", drawer: false, once: true, build: () => salesSlip(report) })
+  }
+  return { last, clearLast, print, printAndSay, refuseIfPrinting, reprint, printSales }
 }
 
 /** The cart as scans and keys use it: says so when an item isn't found or a quantity is too large. */

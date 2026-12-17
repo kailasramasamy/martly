@@ -9,6 +9,7 @@ interface Props {
   blocked: boolean
   heldCount: number
   cashier: string
+  isManager: boolean
   onCash: () => void
   onSwitch: () => void
   onHeld: () => void
@@ -25,7 +26,7 @@ const PRINTER_LABEL: Record<PrinterConfig["transport"], string> = {
   cups: "Print queue",
 }
 
-export function TopBar({ store, printer, notice, blocked, heldCount, cashier, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
+export function TopBar({ store, printer, notice, blocked, heldCount, cashier, isManager, onCash, onSwitch, onHeld, onItems, onBills, onSettings, onHelp }: Props) {
   return (
     <header inert={blocked} className="bg-slate-900 text-white">
       <div className="flex items-center gap-4 whitespace-nowrap px-5 py-3">
@@ -40,7 +41,7 @@ export function TopBar({ store, printer, notice, blocked, heldCount, cashier, on
           Items (F5)
         </button>
         <button onClick={onCash} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
-          Cash / End shift (F6)
+          {isManager ? "Cash / Shift / Sales" : "Cash / End shift"} (F6)
         </button>
         <button onClick={onSwitch} title="Switch cashier" className="max-w-40 truncate rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20">
           {cashier} (F7)

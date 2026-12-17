@@ -7,6 +7,7 @@ import { useBills } from "../../hooks/useBills"
 import { usePanes } from "../../hooks/usePanes"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { keepFocus } from "../../lib/focus"
+import { NoticeBar } from "../NoticeBar"
 import { RefundDialog } from "../refund/RefundDialog"
 import { UndoDialog } from "../refund/UndoDialog"
 import { BillDetails } from "./BillDetails"
@@ -109,8 +110,4 @@ function SearchBar({ search, onSearch, onClose }: { search: string; onSearch: (t
       <button onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 hover:bg-slate-50">Close (Esc)</button>
     </div>
   )
-}
-
-function NoticeBar({ notice }: { notice: Notice }) {
-  return <p className={`px-4 py-2 text-white ${notice.tone === "error" ? "bg-red-500" : "bg-emerald-600"}`}>{notice.text}</p>
 }

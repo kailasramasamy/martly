@@ -13,10 +13,11 @@ interface Props {
   onOpenDrawer: () => Promise<void>
   onSwitch: () => void
   onSettings: () => void
+  onSales: () => void
 }
 
 /** Before the first bill of a shift: the cash that is in the drawer already. */
-export function OpeningDialog({ staff, onDone, onOpenDrawer, onSwitch, onSettings }: Props) {
+export function OpeningDialog({ staff, onDone, onOpenDrawer, onSwitch, onSettings, onSales }: Props) {
   const [text, setText] = useState("")
   const { busy, error, setError, attempt } = useAttempt()
   useScanGuard(true, () => { setText(""); setError("That was a barcode scan. Enter the opening cash first.") })
@@ -27,7 +28,7 @@ export function OpeningDialog({ staff, onDone, onOpenDrawer, onSwitch, onSetting
   const openDrawer = () => void attempt(onOpenDrawer)
   const isManager = staff.role === "manager"
   return (
-    <Window title={`Start ${staff.name}'s shift`} solid width="w-[620px]" keys={{ F7: onSwitch, F9: openDrawer, ...(isManager ? { F11: onSettings } : {}) }}>
+    <Window title={`Start ${staff.name}'s shift`} solid width="w-[720px]" keys={{ F7: onSwitch, F9: openDrawer, ...(isManager ? { F6: onSales, F11: onSettings } : {}) }}>
       <form className="space-y-6 p-8" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         <label className="block">
           <span className="text-slate-600">Cash in the drawer now (₹), for change. Enter 0 if it's empty.</span>
@@ -39,6 +40,7 @@ export function OpeningDialog({ staff, onDone, onOpenDrawer, onSwitch, onSetting
         <div className="flex gap-3 text-sm">
           <button type="button" tabIndex={-1} onClick={onSwitch} className={`${plainButton} flex-1 whitespace-nowrap`}>Switch cashier (F7)</button>
           <button type="button" tabIndex={-1} onClick={openDrawer} className={`${plainButton} flex-1 whitespace-nowrap`}>Open drawer (F9)</button>
+          {isManager && <button type="button" tabIndex={-1} onClick={onSales} className={`${plainButton} flex-1 whitespace-nowrap`}>Sales (F6)</button>}
           {isManager && <button type="button" tabIndex={-1} onClick={onSettings} className={`${plainButton} flex-1 whitespace-nowrap`}>Settings (F11)</button>}
         </div>
       </form>

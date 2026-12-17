@@ -10,7 +10,7 @@ import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
 import { exploreItems, itemSales } from "./items"
 import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
-import { registerMoneyIpc, registerStaffIpc } from "./moneyIpc"
+import { registerMoneyIpc, registerReportIpc, registerStaffIpc } from "./moneyIpc"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { findByBarcode, listProducts, seedSampleProducts } from "./products"
@@ -39,6 +39,7 @@ function registerIpc(db: Db, thumbDir: string): void {
   const session = counterSession(db)
   registerStaffIpc(db, session)
   registerMoneyIpc(db, session)
+  registerReportIpc(db, session)
   ipcMain.handle(IPC.findByBarcode, (_e, barcode: string) => findByBarcode(db, barcode))
   ipcMain.handle(IPC.saveSale, (_e, input: SaleInput) => saveSale(db, input, getSettings(db).store.counterCode, session.stamp()))
   ipcMain.handle(IPC.getSettings, () => getSettings(db))

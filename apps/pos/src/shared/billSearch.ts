@@ -13,8 +13,8 @@ export type BillQuery =
 const DAY = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}|\d{2}))?$/
 
 /** "15/12", "15/12/26" or "15-12-2026"; a day without a year is the latest one that isn't in the future. */
-function parseDay(text: string, today: Date): BillQuery | null {
-  const match = DAY.exec(text)
+export function parseDay(text: string, today = new Date()): Date | null {
+  const match = DAY.exec(text.trim())
   if (!match) return null
   const [day, month] = [Number(match[1]), Number(match[2])]
   const typedYear = match[3] && (match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]))
@@ -22,14 +22,14 @@ function parseDay(text: string, today: Date): BillQuery | null {
   if (!typedYear && from > today) from = new Date(today.getFullYear() - 1, month - 1, day)
   // 31/02 would silently become 3 March
   if (from.getDate() !== day || from.getMonth() !== month - 1) return null
-  return { kind: "day", from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1) }
+  return from
 }
 
 export function parseBillQuery(input: string, today = new Date()): BillQuery {
   const text = input.trim()
   if (!text) return { kind: "any" }
-  const day = parseDay(text, today)
-  if (day) return day
+  const from = parseDay(text, today)
+  if (from) return { kind: "day", from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1) }
   const amount = /^(₹?)\s*(\d{1,9})(\.\d{1,2})?$/.exec(text)
   if (!amount) return { kind: "billNo", text }
   const paise = Math.round(Number(amount[2] + (amount[3] ?? "")) * 100)

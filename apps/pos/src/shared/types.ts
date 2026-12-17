@@ -3,6 +3,7 @@ import type { Staff, StaffChange, StaffInput } from "./staff"
 import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
 import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
+import type { Days, SalesReport } from "./salesReport"
 
 /** Money is always integer paise; selling prices are GST-inclusive (MRP-style). */
 export interface Product {
@@ -190,10 +191,14 @@ export interface PosApi {
   /** Cash put in and taken out on the open shift */
   cashMovements(): Promise<CashMovement[]>
   cashMovement(id: string): Promise<CashMovement>
+  /** Cash slips that never printed, or else the latest one */
+  slipsToPrint(): Promise<CashMovement[]>
   /** A closed shift */
   shiftReport(id: string): Promise<ShiftReport>
   /** Summaries that never printed, or else the latest one */
   shiftsToPrint(): Promise<ShiftReport[]>
+  /** What this counter sold, for managers only */
+  salesReport(days: Days): Promise<SalesReport>
   /** Numbers of recent bills and refunds whose paper never printed */
   unprintedBills(): Promise<string[]>
   /** The item explorer (F5) */

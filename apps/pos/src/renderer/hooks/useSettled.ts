@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent } from "react"
 
 /** Longer than between the two presses of a double Enter */
-const SETTLE_MS = 600
+export const SETTLE_MS = 600
 
 /** False for a key that was meant for the step before: held down since then, or pressed the moment this one appeared. */
 export function useSettled(): (e: KeyboardEvent) => boolean {

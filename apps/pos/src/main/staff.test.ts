@@ -9,7 +9,7 @@ import { listProducts, seedSampleProducts } from "./products"
 import { saveRefund, undoReturn } from "./refunds"
 import { saveSale } from "./sales"
 import { counterSession } from "./session"
-import { closeShift, countShift, moveCash, openShift, shiftReport, shiftsToPrint, startShift } from "./shifts"
+import { closeShift, countShift, moveCash, openShift, shiftReport, shiftsToPrint, slipsToPrint, startShift } from "./shifts"
 import { addFirstManager, addStaff, approvingManager, changeStaff, listStaff, logIn } from "./staff"
 
 function setup() {
@@ -208,4 +208,16 @@ test("cash moved after a count keeps the manager's name, and its slip is marked 
   assert.deepEqual([moved.staffName, moved.approvedBy, moved.printed], ["Ravi", "Meena", false])
   markPrinted(db, moved.id)
   assert.equal(shiftReport(db, by.shiftId)?.movements[0].printed, true)
+})
+
+test("a cash slip that never printed is brought up, and can be printed, until it has", () => {
+  const { db, ravi } = setup()
+  startShift(db, ravi.id, 50000)
+  assert.deepEqual(slipsToPrint(db), [])
+  const by = { staffId: ravi.id, shiftId: openShift(db)?.id ?? "" }
+  const [first, second] = [25000, 30050].map((amountPaise) => moveCash(db, { kind: "out", amountPaise, reason: "Paid a supplier" }, by))
+  markPrinted(db, second.id)
+  assert.deepEqual([unprintedBills(db), slipsToPrint(db).map((s) => s.id)], [["cash slip for ₹250.00 (F6, then F10)"], [first.id]])
+  markPrinted(db, first.id)
+  assert.deepEqual([unprintedBills(db), slipsToPrint(db).map((s) => [s.id, s.printed])], [[], [[second.id, true]]])
 })

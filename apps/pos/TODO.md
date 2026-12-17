@@ -12,7 +12,7 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.4 Returns against the original bill, with refund and credit note; undo a return the same day (undo asked 16 Dec)
 - [x] 1.5 Cancel a wrong bill the same day, keeping its number and the reason (**NEW**)
 - [x] 1.6 End of day: cash, UPI and card totals, expected against counted cash
-- [ ] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
+- [x] 1.36 Sales data on the counter: today, yesterday, this week, this month or any dates; sales, bills, average bill, and cash/UPI/card split (asked 15 Dec)
 - [x] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
 - [ ] 1.38 On a real counter PC with the packaged app: pull the plug mid-bill and check the bill comes back; close the POS and open it again straight away
 - [x] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
