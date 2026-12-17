@@ -263,6 +263,39 @@ export const MIGRATIONS: string[] = [
      added_at TEXT NOT NULL
    );
    ALTER TABLE barcode_changes ADD COLUMN action TEXT NOT NULL DEFAULT 'set';`,
+  // the drawer opened from F6 with no sale (place no-sale): why, and the manager who allowed it for a cashier.
+  // bill_changes: what came off a bill before it was paid, so a short drawer can be looked into
+  `ALTER TABLE drawer_openings ADD COLUMN reason TEXT;
+   ALTER TABLE drawer_openings ADD COLUMN approved_by TEXT REFERENCES staff(id);
+   CREATE TABLE bill_changes (
+     id INTEGER PRIMARY KEY,
+     kind TEXT NOT NULL,
+     staff_id TEXT NOT NULL REFERENCES staff(id),
+     shift_id TEXT REFERENCES shifts(id),
+     what TEXT NOT NULL,
+     qty_text TEXT NOT NULL,
+     amount_paise INTEGER NOT NULL,
+     at TEXT NOT NULL
+   );
+   CREATE INDEX bill_changes_at ON bill_changes (at);
+   CREATE INDEX drawer_openings_at ON drawer_openings (opened_at);`,
+  // discounts: paise off each line (its own and its share of the bill's), and in all; gross_paise is after them.
+  // discount_approved_by: the manager whose PIN let a cashier go over the limit
+  `ALTER TABLE sale_lines ADD COLUMN discount_paise INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE sales ADD COLUMN discount_paise INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE sales ADD COLUMN discount_approved_by TEXT REFERENCES staff(id);
+   ALTER TABLE refunds ADD COLUMN discount_paise INTEGER NOT NULL DEFAULT 0;`,
+  // business bills: the buyer as printed on this bill; buyers remembers each by GSTIN for the next bill
+  `ALTER TABLE sales ADD COLUMN buyer_gstin TEXT;
+   ALTER TABLE sales ADD COLUMN buyer_name TEXT;
+   ALTER TABLE sales ADD COLUMN buyer_address TEXT;
+   CREATE TABLE buyers (
+     gstin TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     address TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   CREATE INDEX sales_buyer ON sales (buyer_gstin) WHERE buyer_gstin IS NOT NULL;`,
 ]
 
 function migrate(db: Db): void {

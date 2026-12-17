@@ -50,6 +50,7 @@ export function CounterTab({ store, setStore }: StoreProps) {
       <Group title="Rules">
         <Field label="Days for returns (after that, the manager decides)">{num(store.returnDays, (returnDays) => setStore({ returnDays }))}</Field>
         <Field label="Cash short or extra without a manager (₹)">{num(store.cashLimit, (cashLimit) => setStore({ cashLimit }))}</Field>
+        <Field label="Discount on a bill without a manager (%)">{num(store.discountLimitPct, (discountLimitPct) => setStore({ discountLimitPct }))}</Field>
       </Group>
     </>
   )

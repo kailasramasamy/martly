@@ -6,6 +6,7 @@ import { pos } from "../../lib/api"
 import { Window } from "../Window"
 import { CashMenu } from "./CashMenu"
 import { MovementForm } from "./MovementForm"
+import { NoSaleForm } from "./NoSaleForm"
 
 interface Props {
   shift: Shift
@@ -20,12 +21,17 @@ interface Props {
   onUnlisted: (() => void) | null
   /** Items to fix in Martly; managers only */
   onChecks: (() => void) | null
+  /** What came off bills, and no-sale openings; managers only */
+  onRecord: (() => void) | null
+  /** Records it, then opens the drawer; a cashier gives a manager's PIN */
+  onNoSale: (reason: string, pin: string) => Promise<void>
+  isManager: boolean
   onClose: () => void
 }
 
 /** The cash drawer (F6): first what to do, so an amount is never typed into the wrong box, and the shift's list beside it. */
-export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips, onSales, onUnlisted, onChecks, onClose }: Props) {
-  const [moving, setMoving] = useState<MovementKind | null>(null)
+export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips, onSales, onUnlisted, onChecks, onRecord, onNoSale, isManager, onClose }: Props) {
+  const [moving, setMoving] = useState<MovementKind | "no-sale" | null>(null)
   const [movements, setMovements] = useState<CashMovement[]>([])
   const { error, attempt } = useAttempt()
   useEffect(() => void attempt(async () => setMovements(await pos.cashMovements())), [])
@@ -40,14 +46,18 @@ export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips,
     { label: MOVEMENT_LABEL.out, run: () => setMoving("out") },
     { label: "Count cash and end the shift", run: onCount },
     { label: "Print the last shift's summary", run: onPrintLast },
+    { label: "Open the drawer, no sale", run: () => setMoving("no-sale") },
     ...(onSales ? [{ label: "Sales: today, this week, any dates", run: onSales }] : []),
     ...(onUnlisted ? [{ label: "Items to add to the list", run: onUnlisted }] : []),
     ...(onChecks ? [{ label: "Item checks: prices changed, no GST…", run: onChecks }] : []),
+    ...(onRecord ? [{ label: "Counter record: items taken off, no sale", run: onRecord }] : []),
   ]
   return (
     <Window title="Cash drawer and end of shift" width="w-[960px]" keys={moving ? { Escape: back } : { Escape: onClose, F10: onPrintSlips }}>
       <div className="flex min-h-0">
-        {moving ? <MovementForm kind={moving} needsManager={shift.isCounted} onMoved={moved} onBack={back} /> : <CashMenu choices={choices} error={error} onClose={onClose} />}
+        {moving === "no-sale" ? <NoSaleForm needsManager={!isManager} onOpen={onNoSale} onDone={back} onBack={back} />
+          : moving ? <MovementForm kind={moving} needsManager={shift.isCounted} onMoved={moved} onBack={back} />
+          : <CashMenu choices={choices} error={error} onClose={onClose} />}
         <MovementList shift={shift} movements={movements} onPrint={moving ? null : onPrintSlips} />
       </div>
     </Window>

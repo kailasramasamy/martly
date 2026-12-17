@@ -24,6 +24,9 @@ export function buildShiftSlip(report: ShiftReport, store: StoreInfo, printer: P
   counted(layout, "Returns", report.returns)
   counted(layout, "Returns undone", report.undone)
   counted(layout, "Bills cancelled", report.cancelled)
+  // taken off before payment: never money, but worth a look when the drawer is short
+  counted(layout, "Items taken off", { count: report.changes.takenOff, paise: report.changes.takenOffPaise })
+  counted(layout, "Bills cleared", { count: report.changes.cleared, paise: report.changes.clearedPaise })
   drawer(layout, report)
   if (report.closedBy && report.closedBy !== report.staffName) esc.line(`Counted by: ${report.closedBy}`)
   if (report.approvedBy) esc.line(`Accepted by manager: ${report.approvedBy}`)
@@ -59,6 +62,7 @@ function drawer(layout: Layout, report: ShiftReport): void {
     wrapWords(`${sign}${formatRupees(m.amountPaise)} ${m.reason} (${m.staffName}${m.approvedBy ? `, after counting, approved by ${m.approvedBy}` : ""})`, width - 4).forEach((text) => esc.line(`    ${text}`))
   }
   if (report.drawerOpenings > 0) esc.line(`  Opened without a sale: ${report.drawerOpenings}`)
+  if (report.changes.noSale > 0) esc.line(`    No sale, with a reason: ${report.changes.noSale}`)
   esc.bold(true)
   row("Should be there", report.expectedPaise)
   if (report.countedPaise !== null) {

@@ -12,9 +12,10 @@ import { HelpDialog } from "./HelpDialog"
 import { ChangesDialog } from "./hold/ChangesDialog"
 import { HeldDialog } from "./hold/HeldDialog"
 import { HoldDialog } from "./hold/HoldDialog"
+import { DiscountDialog } from "./DiscountDialog"
 import { ImageViewer } from "./ImageViewer"
 import { ItemsDialog } from "./items/ItemsDialog"
-import { PaymentDialog } from "./payment/PaymentDialog"
+import { Checkout } from "./payment/Checkout"
 import { PendingDialog } from "./refund/PendingDialog"
 import { SettingsDialog } from "./settings/SettingsDialog"
 
@@ -46,7 +47,7 @@ export function Dialogs({ dialog, isManager, billing, settings, saveSettings, on
 
   switch (dialog.kind) {
     case "pay":
-      return <PaymentDialog payablePaise={billing.totals.payablePaise} store={settings.store} onCancel={onClose} onConfirm={async (payments) => { await billing.checkout(payments); onClose() }} />
+      return <Checkout lines={billing.lines} store={settings.store} isManager={isManager} onCancel={onClose} onConfirm={async (payments, extras) => { await billing.checkout(payments, extras); onClose() }} />
     case "settings":
       return <SettingsDialog initial={settings} onClose={onClose} onTestPrint={testPrint} onSave={async (s) => { await saveSettings(s); billing.setNotice({ tone: "info", text: "Settings saved" }); onClose() }} />
     case "items":
@@ -65,13 +66,15 @@ export function Dialogs({ dialog, isManager, billing, settings, saveSettings, on
       return <HelpDialog onClose={onClose} />
     case "zoom":
       return <ImageViewer product={dialog.product} onClose={onClose} />
+    case "discount":
+      return <DiscountDialog line={dialog.line} onSave={(d) => { billing.setDiscount(dialog.line.product.id, d); onClose() }} onCancel={onClose} />
     case "clear":
       return (
         <ConfirmDialog
           title="Clear the whole bill?"
           detail={`${billing.totals.itemCount} items worth ₹${formatRupees(billing.totals.payablePaise)} will be removed.${billing.missed.length > 0 ? ` Also ${missedText(billing.missed)}.` : ""}`}
           confirmLabel="Clear bill"
-          onConfirm={confirmAndClose(() => { billing.clear(); billing.setNotice(null) })}
+          onConfirm={confirmAndClose(() => { billing.clearBill(); billing.setNotice(null) })}
           onCancel={onClose}
         />
       )
@@ -81,7 +84,7 @@ export function Dialogs({ dialog, isManager, billing, settings, saveSettings, on
           title={`Remove ${dialog.line.product.name}?`}
           detail={`Quantity ${qtyText(dialog.line.product, dialog.line.qty)} will be taken off the bill.`}
           confirmLabel="Remove"
-          onConfirm={confirmAndClose(() => billing.setQty(dialog.line.product.id, 0))}
+          onConfirm={confirmAndClose(() => billing.takeOff(dialog.line))}
           onCancel={onClose}
         />
       )

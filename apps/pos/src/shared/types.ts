@@ -1,3 +1,6 @@
+import type { Buyer } from "./gstin"
+import type { Discount, LineOff } from "./discounts"
+import type { BillChangeInput, CounterRecord } from "./counterRecord"
 import type { ClockStatus } from "./clock"
 import type { BackupFile, BackupStatus, Restored, RestoreInput } from "./backup"
 import type { CashCount, CashMovement, CountResult, DrawerPlace, MovementInput, Session, ShiftReport } from "./cash"
@@ -33,6 +36,10 @@ export interface CartLine {
   product: Product
   /** Pieces, or grams of an item sold by weight */
   qty: number
+  /** The item's own discount, as typed (%) */
+  discount?: Discount
+  /** Paise off, with the bill's discount shared in; what GST and returns go by */
+  off?: LineOff
 }
 
 export interface LineTotals {
@@ -50,14 +57,29 @@ export interface BillTotals {
   sgstPaise: number
   roundOffPaise: number
   payablePaise: number
+  /** Taken off the items' prices: grossPaise is after it */
+  discountPaise: number
+}
+
+/** Besides the payments: a discount on the whole bill, a manager's PIN for one over the limit, and a business buyer */
+export interface CheckoutExtras {
+  billDiscount: Discount | null
+  pin: string
+  buyer: Buyer | null
 }
 
 /** Prices and totals are recomputed in the main process from its own product table. */
 export interface SaleInput {
   /** byWeight: how the cashier saw it, so grams are never taken for pieces */
-  lines: { productId: string; qty: number; byWeight?: boolean }[]
+  lines: { productId: string; qty: number; byWeight?: boolean; discount?: Discount }[]
   /** One or more parts (cash, UPI, card) that together cover the bill */
   payments: Payment[]
+  /** Off the whole bill, shared over its lines */
+  billDiscount?: Discount
+  /** A manager's PIN, when a cashier's discount is over the limit */
+  pin?: string
+  /** A business bill: the buyer's GSTIN, name and address go on it */
+  buyer?: Buyer
 }
 
 export interface SavedSale {
@@ -74,6 +96,7 @@ export interface OpenBillLine {
   qty: number
   pricePaise: number
   byWeight: boolean
+  discount?: Discount
 }
 
 /** A bill that isn't paid yet, with the scans on it that found no item */
@@ -120,6 +143,8 @@ export interface BillSummary {
 
 /** A saved bill in full, with each product as it was when sold */
 export interface SavedBill extends BillSummary {
+  /** A business bill's buyer */
+  buyer: Buyer | null
   lines: CartLine[]
   totals: BillTotals
   payments: Payment[]
@@ -167,6 +192,8 @@ export interface StoreInfo {
   returnDays: number
   /** Rupees short or extra at the end of a shift that need no manager */
   cashLimit: number
+  /** Discount on a bill, as a % of it, that a cashier may give without a manager's PIN */
+  discountLimitPct: number
 }
 
 export interface PosSettings {
@@ -270,6 +297,16 @@ export interface PosApi {
   removeBarcode(productId: string, barcode: string): Promise<Item>
   /** The drawer was opened without a sale (F9), for the shift summary */
   noteDrawerOpened(place: DrawerPlace): Promise<void>
+  /** Records the drawer opened with no sale; a cashier needs a manager's PIN. The drawer itself is opened by printing */
+  openNoSale(reason: string, pin: string): Promise<void>
+  /** Something taken off the bill before it was paid */
+  noteBillChange(input: BillChangeInput): Promise<void>
+  /** For managers: a day of the counter's record ("2026-12-17") */
+  counterRecord(day: string): Promise<CounterRecord>
+  /** A business buyer billed on this counter before, by GSTIN */
+  findBuyer(gstin: string): Promise<Buyer | null>
+  /** The manager whose PIN this is; a wrong one counts towards the lockout */
+  checkManagerPin(pin: string): Promise<string>
   /** Writes something that went wrong on screen to the counter's log */
   logProblem(message: string): Promise<void>
   /** For managers: the newest lines of the log, newest last */

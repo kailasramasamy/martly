@@ -20,8 +20,10 @@ export type Dialog =
   | { kind: "removeMissed"; barcode: string }
   | { kind: "unlistedList" }
   | { kind: "itemChecks" }
+  | { kind: "record" }
   | { kind: "ask" }
   | { kind: "zoom"; product: Product }
+  | { kind: "discount"; line: CartLine }
   | { kind: "login" }
   | { kind: "opening" }
   | { kind: "cash" }

@@ -40,7 +40,8 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 1.43 Credit notes: confirm the layout and numbering (`C1/CN2627/0001`), and that one made by mistake may be cancelled the same day, keeping its number
 - [ ] 1.21 CGST and SGST can differ by 1 paisa on a line: acceptable? (**NEW**)
 - [x] 1.22 FSSAI number, phone and return policy on the receipt (**NEW**)
-- [ ] 1.23 Is e-invoicing needed for PSB's business customers? (**NEW**)
+- [ ] 1.23 Is e-invoicing needed for PSB's business customers?: only above ₹5 crore turnover a year
+- [ ] 1.47 Accountant: a business buyer from another state, taking goods at the counter, gets CGST + SGST (place of supply Tamil Nadu, IGST Act s.10(1)(c)): confirm
 
 ### Checks
 - [ ] 1.24 Scan the UPI QR with a real phone and check name and amount
@@ -68,17 +69,17 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [ ] 2.3 Show sync status and unsent bills on the counter (**NEW**)
 - [ ] 2.4 Each counter signs in to Martly with its own key; refuse two counters with the same code (**NEW**)
 - [ ] 2.5 A login for each cashier (asked 16 Dec). Built with 1.6 and 1.7: own name and PIN, cashier and manager roles, names on bills, receipts and returns, cash counted per shift, works offline. Still to do: lock the screen when left alone; one cashier list for all four counters (each has its own now)
-- [ ] 2.6 Manager approval for discounts, price changes, returns and cancelled bills (returns and cancelling already need the counter's manager PIN)
-- [ ] 2.7 Discounts on an item or the whole bill
-- [ ] 2.8 Record of removed items, cleared bills and drawer openings, to spot theft (**NEW**)
-- [ ] 2.9 Open the drawer without a sale, with a reason (**NEW**)
-- [ ] 2.10 Business bills with the customer's name and GSTIN, including IGST (**NEW**)
+- [x] 2.6 Manager approval for discounts, price changes, returns and cancelled bills: a cashier's discount over the limit (Settings, default 5%) needs a manager's PIN
+- [x] 2.7 Discounts on an item (%) or the whole bill (F8 in payment); GST on what is left, returns give back what was paid
+- [x] 2.8 Record of removed items, cleared bills and drawer openings, to spot theft: F6 Counter record, and on the shift summary
+- [x] 2.9 Open the drawer without a sale, with a reason: F6, a cashier needs a manager's PIN
+- [x] 2.10 Business bills with the customer's name and GSTIN (F4 in payment): CGST + SGST, place of supply Tamil Nadu. No IGST: PSB doesn't send goods to other states; revisit if they ever do (the buyer's state is saved)
 - [ ] 2.11 Sales data for the whole shop in Martly admin: today, yesterday, this week and so on, by counter, item and payment type, online and counter together (asked 15 Dec)
-- [ ] 2.12 GST report for the accountant (GSTR-1 data) (**NEW**)
+- [ ] 2.12 GST report for the accountant (GSTR-1 data): in Martly admin, for the whole shop (all counters and online), once sales sync (2.1, 2.2); each sale already queues HSN, rates, discounts and the buyer's GSTIN
 - [ ] 2.13 Over-the-air releases: publish a new POS version once and every counter gets it without a visit (asked 16 Dec; needs 1.29). Download in the background and install only when the POS is closed or restarted, never during a bill; signed updates; back up the counter's data before the update; try it on one counter first; go back to the old version if it fails; show the version on the counter and which version each counter runs
-- [ ] 2.15 Stock position: counter sales reduce the stock shown in Martly admin, and cashiers can look up an item's stock on the counter (asked 15 Dec; needs 2.1 and 2.2)
-- [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec)
-- [ ] 2.17 Analytics: best and slow sellers, busy hours, sales by category, subcategory and brand, profit margin, comparison with earlier periods (asked 15 Dec)
+- [ ] 2.15 Stock position: counter sales reduce the stock shown in Martly admin, and cashiers can look up an item's stock on the counter (asked 15 Dec; needs 2.1 and 2.2). Decided 17 Dec: stock is kept in Martly only; every counter and online see the same latest count once sync is on; the POS shows it (F5) and never keeps a count of its own
+- [ ] 2.16 Low stock and out of stock (OOS): lists and alerts that include counter sales, with a low-stock level per item. Martly admin counts both today at one fixed level of 5 (asked 15 Dec). Decided 17 Dec: levels, lists and alerts in Martly admin; the POS gets Low and OOS filters in F5 and a warning (not a block) when billing an item that is out of stock, with sync
+- [ ] 2.17 Analytics: best and slow sellers, busy hours, sales by category, subcategory and brand, profit margin, comparison with earlier periods (asked 15 Dec). Decided 17 Dec: in Martly admin for the whole shop, after sync; margin needs cost prices in Martly (check they are recorded)
 - [ ] 2.14 Return an item at a different counter from the one that sold it (**NEW**)
 - [ ] 2.18 App icon for Martly POS (asked 17 Dec)
 - [ ] 2.19 Martly logo somewhere in the app (asked 17 Dec)

@@ -102,9 +102,9 @@ function insertRefund(db: Db, bill: SavedBill, refund: Refund, by?: Approved): v
   const { id, kind, number, createdAt, reason, method, totals: t, lines } = refund
   db.prepare(
     `INSERT INTO refunds (id, sale_id, kind, number, created_at, reason, method, item_count, gross_paise, taxable_paise,
-       cgst_paise, sgst_paise, round_off_paise, refund_paise, staff_id, shift_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       cgst_paise, sgst_paise, round_off_paise, refund_paise, staff_id, shift_id, approved_by, discount_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(id, bill.id, kind, number, createdAt, reason, method, t.itemCount, t.grossPaise, t.taxablePaise,
-    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise, ...stampColumns(by))
+    t.cgstPaise, t.sgstPaise, t.roundOffPaise, t.payablePaise, ...stampColumns(by), t.discountPaise)
   const insertLine = db.prepare("INSERT INTO refund_lines (refund_id, line_no, qty) VALUES (?, ?, ?)")
   lines.forEach((l) => insertLine.run(id, l.lineNo, l.qty))
   const payload = {

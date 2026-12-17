@@ -9,6 +9,10 @@ const REMIND_DAYS = 2
 
 interface SaleRow {
   id: string
+  buyer_gstin: string | null
+  buyer_name: string | null
+  buyer_address: string | null
+  discount_paise: number
   invoice_no: string
   created_at: string
   gross_paise: number
@@ -92,6 +96,7 @@ interface LineRow {
   gst_rate: number | null
   by_weight: number
   mrp_paise: number | null
+  discount_paise: number
 }
 
 /** A bill as it was sold: names, GST rates and prices come from the bill, not from today's product list. */
@@ -104,8 +109,10 @@ export function getBill(db: Db, id: string): SavedBill | null {
     .all(id) as (Omit<Payment, "reference"> & { reference: string | null })[]
   return {
     ...toSummary(row),
+    buyer: row.buyer_gstin ? { gstin: row.buyer_gstin, name: row.buyer_name ?? "", address: row.buyer_address ?? "" } : null,
     lines: lines.map((l) => ({
       qty: l.qty,
+      ...(l.discount_paise > 0 ? { off: { paise: l.discount_paise, ofQty: l.qty } } : {}),
       product: {
         id: l.product_id, barcode: l.barcode, name: l.name, nameTa: l.name_ta,
         hsn: l.hsn, gstRate: l.gst_rate, pricePaise: l.price_paise, byWeight: l.by_weight === 1, mrpPaise: l.mrp_paise, second: null,
@@ -113,7 +120,7 @@ export function getBill(db: Db, id: string): SavedBill | null {
     })),
     totals: {
       itemCount: row.item_count, grossPaise: row.gross_paise, taxablePaise: row.taxable_paise, cgstPaise: row.cgst_paise,
-      sgstPaise: row.sgst_paise, roundOffPaise: row.round_off_paise, payablePaise: row.payable_paise,
+      sgstPaise: row.sgst_paise, roundOffPaise: row.round_off_paise, payablePaise: row.payable_paise, discountPaise: row.discount_paise,
     },
     payments: payments.map((p) => ({ ...p, reference: p.reference ?? undefined })),
     refunds: refundsOf(db, id),
@@ -134,6 +141,7 @@ interface RefundRow {
   sgst_paise: number
   round_off_paise: number
   refund_paise: number
+  discount_paise: number
   printed_at: string | null
   undo_id: string | null
   undo_at: string
@@ -160,7 +168,7 @@ function refundsOf(db: Db, saleId: string): Refund[] {
     by: r.by, approvedBy: r.approved_by_name,
     totals: {
       itemCount: r.item_count, grossPaise: r.gross_paise, taxablePaise: r.taxable_paise, cgstPaise: r.cgst_paise,
-      sgstPaise: r.sgst_paise, roundOffPaise: r.round_off_paise, payablePaise: r.refund_paise,
+      sgstPaise: r.sgst_paise, roundOffPaise: r.round_off_paise, payablePaise: r.refund_paise, discountPaise: r.discount_paise,
     },
     lines: lines.all(r.id) as RefundLine[],
     undo: r.undo_id === null

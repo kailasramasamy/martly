@@ -56,6 +56,7 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
       else if (!line) return
       else if (action.type === "remove" || takesLast) setDialog({ kind: "remove", line })
       else if (action.type === "qty") billing.changeQty(line.product, action.delta)
+      else if (action.type === "discount") setDialog({ kind: "discount", line })
       else setDialog({ kind: "zoom", product: line.product })
     },
   })

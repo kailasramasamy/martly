@@ -27,8 +27,17 @@ export function useCashPaper(printAndSay: (job: PrintJob) => Promise<void>) {
   /** Not a print job: one that failed must not open the drawer later, when nobody is counting */
   const openDrawer = async (place: DrawerPlace): Promise<void> => {
     await pos.noteDrawerOpened(place)
-    const result = await pos.print(withDrawerKick(new Uint8Array()))
-    if (result === "pending") throw new Error("The printer isn't ready: check its paper and cable. The drawer opens by itself once it is")
+    await kickDrawer()
   }
-  return { printShift, printMovement, openDrawer }
+  /** From F6, with a reason; recorded first, so a refused PIN never opens it */
+  const openNoSale = async (reason: string, pin: string): Promise<void> => {
+    await pos.openNoSale(reason, pin)
+    await kickDrawer()
+  }
+  return { printShift, printMovement, openDrawer, openNoSale }
+}
+
+async function kickDrawer(): Promise<void> {
+  const result = await pos.print(withDrawerKick(new Uint8Array()))
+  if (result === "pending") throw new Error("The printer isn't ready: check its paper and cable. The drawer opens by itself once it is")
 }

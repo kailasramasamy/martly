@@ -1,4 +1,5 @@
 import { formatRupees } from "./billing"
+import { offPaise } from "./discounts"
 import type { CartLine, Product } from "./types"
 
 /** Packs of the same item with another MRP, e.g. old stock, and what they sell for */
@@ -28,8 +29,9 @@ export const showsMrp = ({ id, mrpPaise, pricePaise, second }: Product): boolean
   mrpPaise !== null && (mrpPaise > pricePaise || second !== null || isSecond(id))
 
 /** How much less than the MRPs the bill costs */
+/** Below the MRP, and the discounts */
 export const savedPaise = (lines: CartLine[]): number =>
-  lines.reduce((sum, { product, qty }) => sum + Math.max(0, (product.mrpPaise ?? product.pricePaise) - product.pricePaise) * qty, 0)
+  lines.reduce((sum, l) => sum + Math.max(0, (l.product.mrpPaise ?? l.product.pricePaise) - l.product.pricePaise) * l.qty + offPaise(l), 0)
 
 /** Why these can't be the item's other MRP and price, or null */
 /** A price and MRP typed on the counter: why they can't be used, or null */

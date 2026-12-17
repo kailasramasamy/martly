@@ -178,3 +178,23 @@ test("credit note numbers stay within 16 characters; days are counted by the cal
   assert.equal(daysSince(new Date(2026, 11, 9, 23, 50).toISOString(), new Date(2026, 11, 16, 0, 10)), 7)
   assert.equal(refundTotals([], [], []).payablePaise, 0)
 })
+
+test("a discounted bill gives back what was paid: part of a line gets its share of the discount", () => {
+  const db = openDatabase(":memory:")
+  seedSampleProducts(db)
+  const [a, b] = listProducts(db)
+  db.prepare("UPDATE products SET price_paise = 1000, gst_rate = 5 WHERE id = ?").run(a.id)
+  db.prepare("UPDATE products SET price_paise = 2000, gst_rate = 18 WHERE id = ?").run(b.id)
+  const sale = saveSale(db, { lines: [{ productId: a.id, qty: 3, discount: { pct: 10 } }, { productId: b.id, qty: 1 }], billDiscount: { paise: 200 }, payments: [{ method: "cash", amountPaise: 5000 }] }, "C1")
+  assert.equal(sale.totals.discountPaise, 300 + 200)
+  assert.equal(sale.totals.payablePaise, 4500)
+  const bill = getBill(db, sale.id)!
+  assert.equal(bill.totals.discountPaise, 500)
+  const give = (lines: { lineNo: number; qty: number }[]) => saveRefund(db, { saleId: sale.id, kind: "return", lines, method: "cash", reason: "Other reason" }, "C1")
+  const first = give([{ lineNo: 1, qty: 1 }])
+  const rest = give([{ lineNo: 1, qty: 2 }, { lineNo: 2, qty: 1 }])
+  assert.ok(first.totals.grossPaise < 1000, "one of three, after its share of the discounts")
+  assert.equal(first.totals.grossPaise + rest.totals.grossPaise, sale.totals.grossPaise)
+  assert.equal(first.totals.discountPaise + rest.totals.discountPaise, 500)
+  assert.equal(getBill(db, sale.id)!.refunds[0].totals.discountPaise, first.totals.discountPaise, "kept with the return")
+})

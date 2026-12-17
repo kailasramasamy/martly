@@ -7,6 +7,7 @@ import type { OpenBill, PosSettings, SaleInput } from "../shared/types"
 import { registerItemIpc } from "./itemIpc"
 import { logError, startLog, writeLog } from "./log"
 import { registerLogIpc } from "./logIpc"
+import { registerRecordIpc } from "./recordIpc"
 import { counterClock, requireClock } from "./clock"
 import { counterBackups, type CounterBackups } from "./backup"
 import { registerBackupIpc, startDailyBackup } from "./backupIpc"
@@ -17,7 +18,9 @@ import { registerMoneyIpc, registerReportIpc, registerStaffIpc, registerUnlisted
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { seedSampleProducts } from "./products"
-import { saveSale } from "./sales"
+import { findBuyer, InvalidSaleError, saveSale } from "./sales"
+import { gstinProblem } from "../shared/gstin"
+import { approvingManager } from "./staff"
 import { counterSession } from "./session"
 import { getSettings, saveSettings } from "./settings"
 import { handle } from "./handle"
@@ -46,9 +49,20 @@ function registerIpc(db: Db, thumbDir: string, backups: CounterBackups): void {
   registerLogIpc(db, session, backups)
   registerReportIpc(db, session)
   registerUnlistedIpc(db, session)
+  registerRecordIpc(db, session)
   handle(IPC.saveSale, (_e, input: SaleInput) => {
     requireClock(db)
-    return saveSale(db, input, getSettings(db).store.counterCode, session.stamp())
+    const staff = session.requireStaff()
+    const { counterCode, discountLimitPct, gstin } = getSettings(db).store
+    // the seller's GSTIN is what makes it a tax invoice the buyer can claim
+    if (input.buyer && (!gstin || gstinProblem(gstin))) throw new InvalidSaleError("Business bills need the shop's GSTIN: set it in Settings (F11), Store")
+    // a manager's discount needs no other PIN; a cashier's over the limit needs a manager's
+    const approve = (pin: string) => (staff.role === "manager" ? staff.id : approvingManager(db, pin).id)
+    return saveSale(db, input, counterCode, session.stamp(), { limitPct: discountLimitPct, approve })
+  })
+  handle(IPC.findBuyer, (_e, gstin: string) => {
+    session.requireStaff()
+    return findBuyer(db, gstin)
   })
   handle(IPC.clockStatus, () => counterClock(db))
   handle(IPC.getSettings, () => getSettings(db))

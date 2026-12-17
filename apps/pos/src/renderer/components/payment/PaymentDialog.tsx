@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react"
 import { formatRupees } from "../../../shared/billing"
 import { METHOD_LABEL, type Payment, type PaymentMethod } from "../../../shared/payments"
+import type { Buyer } from "../../../shared/gstin"
 import type { StoreInfo } from "../../../shared/types"
 import { useScanGuard } from "../../hooks/useScanGuard"
 import { keepFocus } from "../../lib/focus"
@@ -10,6 +11,15 @@ import { usePaymentDraft, type PaymentDraft } from "./usePaymentDraft"
 
 interface Props {
   payablePaise: number
+  /** Taken off the items, shown above the amounts */
+  discountPaise: number
+  /** What has to happen before it can be paid */
+  warning: string | null
+  /** F8, before any part is paid; null while it is open */
+  onDiscount: (() => void) | null
+  /** F4: a business bill, before any part is paid */
+  onBuyer: (() => void) | null
+  buyer: Buyer | null
   store: StoreInfo
   onConfirm: (payments: Payment[]) => Promise<void>
   onCancel: () => void
@@ -18,7 +28,7 @@ interface Props {
 const METHOD_KEYS: Record<string, PaymentMethod> = { F5: "cash", F6: "upi", F7: "card" }
 const AMOUNT_LABEL: Record<PaymentMethod, string> = { cash: "Cash received", upi: "UPI amount", card: "Card amount" }
 
-export function PaymentDialog({ payablePaise: billPaise, store, onConfirm, onCancel }: Props) {
+export function PaymentDialog({ payablePaise: billPaise, discountPaise, warning, onDiscount, onBuyer, buyer, store, onConfirm, onCancel }: Props) {
   const draft = usePaymentDraft(billPaise, onConfirm)
   useScanGuard(true, draft.rejectScan)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -35,6 +45,7 @@ export function PaymentDialog({ payablePaise: billPaise, store, onConfirm, onCan
   const onKeyDown = (e: KeyboardEvent) => {
     const method = METHOD_KEYS[e.key]
     if (method) draft.choose(method)
+    else if ((e.key === "F8" || e.key === "F4") && draft.parts.length === 0 && !draft.busy) (e.key === "F8" ? onDiscount : onBuyer)?.()
     else if (e.key === "Escape") cancel()
     else if (e.key !== "Enter" || !e.repeat) return
     e.preventDefault() // handled here; the cart must not act on it too
@@ -42,18 +53,36 @@ export function PaymentDialog({ payablePaise: billPaise, store, onConfirm, onCan
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/50" onMouseDown={keepFocus} onKeyDown={onKeyDown}>
-      <form className="w-[560px] space-y-4 rounded-2xl bg-white p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); void draft.accept() }}>
+      <form className="w-[560px] space-y-4 rounded-2xl bg-white p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); if (!warning) void draft.accept() }}>
         <div className="flex items-baseline justify-between">
           <h2 className="text-xl font-semibold">Payment</h2>
           <span className="text-3xl font-bold tabular-nums">₹{formatRupees(draft.payablePaise)}</span>
         </div>
+        <Extras discountPaise={discountPaise} buyer={buyer} canChange={draft.parts.length === 0} />
+        {warning && <p className="font-semibold text-red-600">{warning}</p>}
         <MethodTabs active={draft.method} onPick={draft.choose} />
         <PaidParts parts={draft.parts} duePaise={draft.duePaise} onRemove={draft.removePart} />
         <AmountFields draft={draft} amountRef={amountRef} />
         <MethodPanel draft={draft} store={store} />
         {(draft.error ?? (draft.amount && draft.problem)) && <p className="text-sm text-red-600">{draft.error ?? draft.problem}</p>}
-        <Actions draft={draft} onCancel={cancel} />
+        <Actions draft={draft} blocked={warning !== null} onCancel={cancel} />
       </form>
+    </div>
+  )
+}
+
+/** The discount and the business buyer, and the keys that change them before anything is paid */
+function Extras({ discountPaise, buyer, canChange }: { discountPaise: number; buyer: Buyer | null; canChange: boolean }) {
+  return (
+    <div className="space-y-1 text-sm text-slate-500">
+      <p className="flex justify-between">
+        {discountPaise > 0 ? <span className="font-semibold text-emerald-700">Discount ₹{formatRupees(discountPaise)} taken off</span> : <span />}
+        {canChange && <span>Discount on the bill (F8)</span>}
+      </p>
+      <p className="flex justify-between">
+        {buyer ? <span className="font-semibold text-slate-800">Business bill: {buyer.name}, {buyer.gstin}</span> : <span />}
+        {canChange && <span>Business bill (F4)</span>}
+      </p>
     </div>
   )
 }
@@ -90,14 +119,15 @@ function AmountFields({ draft, amountRef }: { draft: PaymentDraft; amountRef: Re
   )
 }
 
-function Actions({ draft, onCancel }: { draft: PaymentDraft; onCancel: () => void }) {
+/** blocked: nothing may be taken yet, not even a part, as it could then not be changed */
+function Actions({ draft, blocked, onCancel }: { draft: PaymentDraft; blocked: boolean; onCancel: () => void }) {
   const label = draft.busy ? "Saving…" : draft.settles ? "Save & print (Enter)" : draft.problem ? "Enter an amount, or F5 / F6 / F7" : `Take part, ₹${formatRupees(draft.duePaise - draft.current.amountPaise)} left (Enter)`
   return (
     <div className="flex gap-3">
       <button type="button" disabled={draft.busy} onClick={onCancel} className="disabled:text-slate-300 flex-1 rounded-xl border border-slate-200 py-3 hover:bg-slate-50">
         Cancel (Esc)
       </button>
-      <button disabled={!!draft.problem || draft.busy} className="flex-[2] rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark disabled:bg-slate-300">
+      <button disabled={!!draft.problem || draft.busy || blocked} className="flex-[2] rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark disabled:bg-slate-300">
         {label}
       </button>
     </div>

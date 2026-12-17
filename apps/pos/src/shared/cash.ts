@@ -1,3 +1,4 @@
+import type { ShiftChanges } from "./counterRecord"
 import { formatRupees } from "./billing"
 import type { PaymentMethod } from "./payments"
 import type { Staff } from "./staff"
@@ -81,8 +82,10 @@ export interface ShiftReport extends Shift, MoneyTotals {
   /** Every total that was counted, in order: more than one means it was counted again */
   counts: number[]
   movements: CashMovement[]
-  /** Times the drawer was opened without a sale (F9) */
+  /** Times the drawer was opened without a sale (F9, and F6 no sale) */
   drawerOpenings: number
+  /** What came off bills before they were paid, and the drawer opened with no sale */
+  changes: ShiftChanges
   /** What should be in the drawer */
   expectedPaise: number
   printed: boolean

@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { billTotals } from "./billing"
 import { DEFAULT_SETTINGS } from "./defaults"
+import { applyDiscounts } from "./discounts"
 import { decodeEscPos } from "./escpos/decoder"
 import { buildReceipt, dottedDivider, itemRow, twoColumns, withDrawerKick, wrapWords } from "./receipt"
 
@@ -96,4 +97,30 @@ test("a bill shows the shop's phone, email, website and FSSAI number, and its ow
   const text = Buffer.from(buildReceipt({ invoiceNo: "C1/2627/000002", createdAt: new Date(), lines: [{ product, qty: 1 }], totals: billTotals([{ product, qty: 1 }]), payments: [{ method: "cash", amountPaise: 20000 }] }, store, DEFAULT_SETTINGS.printer, null)).toString("latin1")
   for (const part of ["Ph: 04342 123456 | psb@gmail.com", "psbstores.in", "FSSAI Lic. No: 12345678901234", "Returns within 7 days with this bill", "Come again soon"]) assert.ok(text.includes(part), part)
   assert.ok(!text.includes("Visit again"))
+})
+
+test("a discounted item shows its full amount, then the discount; the totals show it and You saved counts it", () => {
+  const lines = applyDiscounts([{ product, qty: 2, discount: { pct: 10 } }], null)
+  const data = { invoiceNo: "C1/2627/000002", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 30000 }] }
+  const { printer, store } = DEFAULT_SETTINGS
+  for (const charsPerLine of [32, 48]) {
+    const out = decodeEscPos(buildReceipt(data, store, { ...printer, charsPerLine }, null)).flatMap((op) => (op.type === "text" ? [op.text] : []))
+    assert.ok(out.some((t) => /330\.00$/.test(t)), "2 × 165.00 before the discount")
+    assert.ok(out.some((t) => /^\s+Discount\s+-33\.00$/.test(t)))
+    assert.ok(out.some((t) => /^Discount\s+-33\.00$/.test(t)))
+    assert.ok(out.some((t) => /^You saved\s+33\.00$/.test(t)))
+    assert.ok(out.every((t) => t.length <= charsPerLine))
+  }
+})
+
+test("a business bill names the buyer, their GSTIN and state, and the place of supply", () => {
+  const lines = [{ product, qty: 1 }]
+  const buyer = { gstin: "27AAPFU0939F1ZV", name: "Sri Murugan Traders", address: "12 Market Road, Pune" }
+  const data = { invoiceNo: "C1/2627/000003", createdAt: new Date(), lines, totals: billTotals(lines), payments: [{ method: "cash" as const, amountPaise: 20000 }], buyer }
+  const { printer, store } = DEFAULT_SETTINGS
+  for (const charsPerLine of [32, 48]) {
+    const out = decodeEscPos(buildReceipt(data, { ...store, gstin: "33AAACR4849R1ZS" }, { ...printer, charsPerLine }, null)).flatMap((op) => (op.type === "text" ? [op.text] : []))
+    for (const part of ["Bill to: Sri Murugan Traders", "12 Market Road", "GSTIN: 27AAPFU0939F1ZV", "Maharashtra (27)", "Place of supply: Tamil Nadu (33)"]) assert.ok(out.some((t) => t.includes(part)), part)
+    assert.ok(out.every((t) => t.length <= charsPerLine), out.find((t) => t.length > charsPerLine))
+  }
 })

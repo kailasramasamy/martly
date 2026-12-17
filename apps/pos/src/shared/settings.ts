@@ -1,3 +1,4 @@
+import { gstinProblem } from "./gstin"
 import type { PosSettings } from "./types"
 
 /** Up to 4 characters, so "C1/2627/000123" stays inside the 16-character GST invoice limit. */
@@ -10,11 +11,12 @@ const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 const isWebsite = (s: string) => /^(https?:\/\/)?[^\s/.]+\.[^\s]+$/i.test(s)
 
 /** What is wrong with the shop's details: each one may be left empty */
-function storeProblem({ phone, email, website, fssai }: PosSettings["store"]): string | null {
+function storeProblem({ phone, email, website, fssai, gstin }: PosSettings["store"]): string | null {
   if (phone && !isPhone(phone)) return "The phone number has only digits, spaces, - and + (e.g. 04342 123456)"
   if (email && !isEmail(email)) return "The email doesn't look right (e.g. psbstores@gmail.com)"
   if (website && !isWebsite(website)) return "The website doesn't look right (e.g. psbstores.in)"
   if (fssai && !/^\d{14}$/.test(fssai)) return "The FSSAI licence number has 14 digits"
+  if (gstin && gstinProblem(gstin)) return `The shop's GSTIN: ${gstinProblem(gstin)}`
   return null
 }
 
@@ -29,5 +31,6 @@ export function settingsProblem({ printer, store }: PosSettings): string | null 
   if (printer.transport === "tcp" && !between(printer.port, 1, 65535)) return "Printer port must be 1 to 65535"
   if (!between(store.returnDays, 0, 365)) return "Days for returns must be 0 to 365"
   if (!between(store.cashLimit, 0, 10_000)) return "The cash difference limit must be 0 to 10000 rupees"
+  if (!between(store.discountLimitPct, 0, 100)) return "The discount limit must be 0 to 100%"
   return storeProblem(store)
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { formatRupees, lineTotals } from "../../shared/billing"
+import { offPaise } from "../../shared/discounts"
 import { aboveMrpText, isAboveMrp, showsMrp } from "../../shared/mrp"
 import { taxLabel } from "../../shared/items"
 import type { CartLine, Product } from "../../shared/types"
@@ -87,7 +88,10 @@ function CartRow({ index, line, highlighted, pendingQty, onChangeQty, onZoom }: 
         {product.byWeight ? <WeightCell grams={qty} pending={pendingQty} onChange={() => onChangeQty(product, 0)} />
           : <QtyStepper qty={qty} pending={pendingQty} onChange={(delta) => onChangeQty(product, delta)} />}
       </td>
-      <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRupees(lineTotals(line).amountPaise)}</td>
+      <td className="px-4 py-3 text-right font-semibold tabular-nums">
+        {formatRupees(lineTotals(line).amountPaise)}
+        {offPaise(line) > 0 && <div className="text-sm font-normal text-emerald-700">−₹{formatRupees(offPaise(line))}{line.discount && "pct" in line.discount && ` (${line.discount.pct}%)`}</div>}
+      </td>
     </tr>
   )
 }

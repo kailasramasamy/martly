@@ -8,6 +8,7 @@ const KEYS: [string, string][] = [
   ["+ / −", "One more / one less of the highlighted line"],
   ["Delete", "Remove the highlighted line"],
   ["Space", "Show the highlighted item's photo"],
+  ["%", "Discount on the highlighted item: 10% or rupees"],
   ["Esc", "Clear the box, then back to the last scanned item"],
   ["Enter on a red row", "Bill an item that isn't in the list: type its price"],
   ["1.250 * then scan", "Add 1.250 kg of an item sold by weight (without it, the weight is asked for)"],
@@ -22,7 +23,7 @@ const KEYS: [string, string][] = [
   ["F9", "Clear the whole bill"],
   ["F10", "Reprint the last bill"],
   ["F11", "Settings, cashiers, backups (managers only)"],
-  ["F12", "Pay: cash, UPI, card or a mix"],
+  ["F12", "Pay: cash, UPI, card or a mix; F8 there for a discount on the whole bill"],
   ["F5 / F6 / F7 (in payment)", "Switch to Cash / UPI / Card"],
   ["Enter (in payment)", "Take the amount; a part leaves the rest due, the last part saves and prints"],
 ]

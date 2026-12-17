@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react"
 import { addToCart, setLineQty } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
+import { withDiscount, type Discount } from "../../shared/discounts"
 import type { CartLine, Product } from "../../shared/types"
 import { addMissed, setMissedQty, type MissedScan } from "../../shared/unlisted"
 
@@ -27,6 +28,8 @@ export function useCart() {
     setLines((current) => addToCart(current, product, qty))
   }, [target])
   const setQty = useCallback((productId: string, qty: number) => setLines((current) => setLineQty(current, productId, qty)), [])
+  /** The item's own discount; none takes it away */
+  const setDiscount = useCallback((productId: string, discount: Discount | null) => setLines((current) => withDiscount(current, productId, discount)), [])
   const changeQty = useCallback((productId: string, delta: number) => {
     setLines((current) => setLineQty(current, productId, (current.find((l) => l.product.id === productId)?.qty ?? 0) + delta))
   }, [])
@@ -50,7 +53,7 @@ export function useCart() {
   }, [setMissed])
 
   return {
-    lines, missed, isEmpty: rows.length === 0, rowCount: rows.length, billTurn, add, setQty, changeQty, miss, changeMissed: missedScans.change, setMissed: missedScans.set, clear, restore, dropTarget, highlighted,
+    lines, missed, isEmpty: rows.length === 0, rowCount: rows.length, billTurn, add, setQty, setDiscount, changeQty, miss, changeMissed: missedScans.change, setMissed: missedScans.set, clear, restore, dropTarget, highlighted,
     highlightedLine: lines[highlighted] as CartLine | undefined,
     highlightedMissed: missed[highlighted - lines.length] as MissedScan | undefined,
     lastAdded: lines.find((l) => l.product.id === lastAddedId),

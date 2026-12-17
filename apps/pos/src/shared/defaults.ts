@@ -31,5 +31,6 @@ export const DEFAULT_SETTINGS: PosSettings = {
     upiId: "",
     returnDays: 7,
     cashLimit: 100,
+    discountLimitPct: 5,
   },
 }

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { billTotals } from "../../shared/billing"
 import { MAX_QTY } from "../../shared/cartKeys"
+import { applyDiscounts } from "../../shared/discounts"
 import { aboveMrpText, isAboveMrp, savedPaise } from "../../shared/mrp"
 import { ipcErrorMessage } from "../../shared/errors"
 import { buildReceipt } from "../../shared/receipt"
@@ -10,11 +11,12 @@ import { buildRefundSlip, buildUndoSlip } from "../../shared/refundSlip"
 import { refundName, type Refund } from "../../shared/refunds"
 import type { Payment } from "../../shared/payments"
 import { isFullBarcode } from "../../shared/searchSelection"
-import type { BillSummary, PosSettings, Product, SavedBill } from "../../shared/types"
+import type { BillSummary, CheckoutExtras, PosSettings, Product, SavedBill } from "../../shared/types"
 import { billedAlready, missedText } from "../../shared/unlisted"
 import { kilosText, MAX_LINE_GRAMS, typedQty } from "../../shared/weight"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
+import { useBillRecord } from "./useBillRecord"
 import { useCart } from "./useCart"
 import { useCashPaper } from "./useCashPaper"
 import { useOpenBills } from "./useOpenBills"
@@ -47,13 +49,16 @@ export function useBilling(settings: PosSettings | null) {
     setLastSale(null) // F10 repeats this slip now, not the last bill
     return receipts.printAndSay(job)
   })
-  const totals = useMemo(() => billTotals(lines), [lines])
-  const saved = useMemo(() => savedPaise(lines), [lines])
+  /** With each item's own discount taken off; the bill's discount is added in the payment window */
+  const priced = useMemo(() => applyDiscounts(lines, null), [lines])
+  const totals = useMemo(() => billTotals(priced), [priced])
+  const saved = useMemo(() => savedPaise(priced), [priced])
 
   /** Returns once the bill is saved; printing carries on after, so a slow printer never holds up the counter. */
-  const checkout = useCallback(async (payments: Payment[]) => {
+  const checkout = useCallback(async (payments: Payment[], { billDiscount, pin, buyer }: CheckoutExtras = { billDiscount: null, pin: "", buyer: null }) => {
     if (!settings) return
-    const sale = await pos.saveSale({ lines: lines.map((l) => ({ productId: l.product.id, qty: l.qty, byWeight: l.product.byWeight })), payments })
+    const sold = lines.map((l) => ({ productId: l.product.id, qty: l.qty, byWeight: l.product.byWeight, ...(l.discount ? { discount: l.discount } : {}) }))
+    const sale = await pos.saveSale({ lines: sold, payments, ...(billDiscount ? { billDiscount } : {}), pin, ...(buyer ? { buyer } : {}) })
     // from here the bill exists: empty the cart first, so nothing after this can lead to it being saved twice
     clear()
     clearLast()
@@ -82,7 +87,7 @@ export function useBilling(settings: PosSettings | null) {
     const drawer = opensDrawer && method === "cash" && refund.totals.payablePaise > 0
     return receipts.printAndSay({ name: refundName(refund, bill), docId: id, drawer, build: () => refundSlip(bill.id, id) })
   }
-  return { ...cart, ...cashPaper, printSales: receipts.printSales, refuseIfPrinting: receipts.refuseIfPrinting, openBills, totals, savedPaise: saved, priceTurn, pricesChanged: () => setPriceTurn((turn) => turn + 1), notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
+  return { ...cart, lines: priced, ...cashPaper, printSales: receipts.printSales, refuseIfPrinting: receipts.refuseIfPrinting, openBills, totals, savedPaise: saved, priceTurn, pricesChanged: () => setPriceTurn((turn) => turn + 1), notice, setNotice, lastSale, lastPrintout: receipts.last, checkout, reprint: receipts.reprint, refuseScan, printPage, printPastBill, printRefund }
 }
 
 /** Paper for a saved bill. The bill and the settings are read just before printing: it may have printed, or they may have changed, since. */
@@ -137,6 +142,8 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   const cart = useCart()
   const { lines, missed, add: addLine, changeQty: changeLine, dropTarget, miss } = cart
   const { question, ask, next } = useQuestions()
+  const { noteLess, takeOff, clearBill } = useBillRecord({ lines, setQty: cart.setQty, clear: cart.clear, setNotice })
+  const lineOf = (productId: string) => lines.find((l) => l.product.id === productId)
 
   const refuse = (text: string) => setNotice({ tone: "error", text })
   const fits = (product: Product, extra: number) => {
@@ -177,17 +184,25 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
     const product = line?.product ?? { name: "This item", byWeight: false }
     const qty = typedQty(product, typed)
     if (typeof qty === "string") return refuse(qty)
-    if (line) cart.setQty(line.product.id, qty)
-    else if (row) cart.setMissed(row.barcode, qty)
+    if (line) {
+      noteLess(line, qty)
+      cart.setQty(line.product.id, qty)
+    } else if (row) cart.setMissed(row.barcode, qty)
     setNotice(null)
   }
   const changeQty = (product: Product, delta: number) => {
     if (product.byWeight) ask("weight", product, { replaces: true })
-    else if (fits(product, delta)) changeLine(product.id, delta)
+    else if (fits(product, delta)) {
+      const line = lineOf(product.id)
+      if (line) noteLess(line, line.qty + delta)
+      changeLine(product.id, delta)
+    }
   }
   /** The weight was typed */
   const weighed = (grams: number): null => {
     if (!question) return null
+    const line = lineOf(question.product.id)
+    if (question.replaces && line) noteLess(line, grams)
     if (question.replaces) cart.setQty(question.product.id, grams)
     // a red row stays until its item is really billed
     else if (addQty(question.product, grams) && question.missed) cart.setMissed(question.missed, 0)
@@ -254,5 +269,5 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
     if (missed.length > 0) refuse(`${missedText(missed)}: press Enter to type the price, or Delete to remove it`)
     else refuse(`${lines[aboveMrp].product.name} can't be billed: ${aboveMrpText(lines[aboveMrp].product)}. Press Delete to take it off, and tell a manager`)
   }
-  return { ...cart, add, setTyped, changeQty, question, weighed, choseMrp, noAnswer, scan, scansDone, billMissed, cannotPay, pointToProblem }
+  return { ...cart, takeOff, clearBill, add, setTyped, changeQty, question, weighed, choseMrp, noAnswer, scan, scansDone, billMissed, cannotPay, pointToProblem }
 }

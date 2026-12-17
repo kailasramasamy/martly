@@ -2,7 +2,9 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { openDatabase } from "./db"
 import { listProducts, seedSampleProducts } from "./products"
-import { InvalidSaleError, saveSale } from "./sales"
+import { findBuyer, InvalidSaleError, saveSale } from "./sales"
+import { getBill } from "./bills"
+import { addStaff } from "./staff"
 
 const db = openDatabase(":memory:")
 seedSampleProducts(db)
@@ -53,4 +55,38 @@ test("a counter without a code can't bill, and a free bill needs no payment", ()
   assert.throws(() => saveSale(db, { lines, payments: [{ method: "cash", amountPaise: bill }] }, ""), /no code yet/)
   db.prepare("UPDATE products SET price_paise = 0 WHERE id = ?").run(product.id)
   assert.equal(saveSale(db, { lines, payments: [] }, "C1").totals.payablePaise, 0)
+})
+
+test("a discount over the limit needs the rule's approval, and the approver is kept with the bill", () => {
+  // its own counter: an earlier test sets the price to 0
+  const db = openDatabase(":memory:")
+  seedSampleProducts(db)
+  const meena = addStaff(db, { name: "Meena", role: "manager", pin: "1111" })
+  const pay = (pct: number) => [{ method: "cash" as const, amountPaise: Math.round((bill - Math.round((bill * pct) / 100)) / 100) * 100 }]
+  const input = { lines, billDiscount: { pct: 10 }, payments: pay(10) }
+  const refuse = () => { throw new InvalidSaleError("Wrong PIN") }
+  assert.throws(() => saveSale(db, input, "C1", undefined, { limitPct: 5, approve: refuse }), /Wrong PIN/)
+  const within = saveSale(db, { ...input, billDiscount: { pct: 5 }, payments: pay(5) }, "C1", undefined, { limitPct: 5, approve: refuse })
+  assert.equal(within.totals.discountPaise, Math.round(bill / 20))
+  let pin = ""
+  const over = saveSale(db, { ...input, pin: "1111" }, "C1", undefined, { limitPct: 5, approve: (p) => ((pin = p), meena.id) })
+  assert.equal(pin, "1111")
+  const row = db.prepare("SELECT discount_paise, discount_approved_by FROM sales WHERE id = ?").get(over.id)
+  assert.deepEqual(row, { discount_paise: Math.round(bill / 10), discount_approved_by: meena.id })
+  assert.throws(() => saveSale(db, { ...input, billDiscount: { pct: 150 } }, "C1"), /Bad discount on the bill/)
+})
+
+test("a business bill keeps its buyer as given, and remembers them by GSTIN for the next bill", () => {
+  const db = openDatabase(":memory:")
+  seedSampleProducts(db)
+  const item = listProducts(db)[0]
+  const pay = [{ method: "cash" as const, amountPaise: Math.round(item.pricePaise / 100) * 100 + 100 }]
+  const sale = saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, buyer: { gstin: " 27aapfu0939f1zv", name: " Sri Murugan Traders ", address: "Pune" } }, "C1")
+  assert.deepEqual(getBill(db, sale.id)!.buyer, { gstin: "27AAPFU0939F1ZV", name: "Sri Murugan Traders", address: "Pune" })
+  assert.equal(findBuyer(db, "27AAPFU0939F1ZV")?.name, "Sri Murugan Traders")
+  saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, buyer: { gstin: "27AAPFU0939F1ZV", name: "Murugan Traders Pvt Ltd", address: "Pune" } }, "C1")
+  assert.equal(findBuyer(db, "27AAPFU0939F1ZV")?.name, "Murugan Traders Pvt Ltd", "a new name replaces the old")
+  assert.equal(getBill(db, sale.id)!.buyer?.name, "Sri Murugan Traders", "an old bill keeps what it was printed with")
+  assert.throws(() => saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay, buyer: { gstin: "27AAPFU0939F1ZX", name: "X", address: "" } }, "C1"), /is wrong/)
+  assert.equal(getBill(db, saveSale(db, { lines: [{ productId: item.id, qty: 1 }], payments: pay }, "C1").id)!.buyer, null)
 })

@@ -5,6 +5,7 @@ import {
 } from "../shared/cash"
 import type { Stamp } from "../shared/staff"
 import type { Db } from "./db"
+import { shiftChanges } from "./counterRecord"
 import { inShift, moneyTotals } from "./totals"
 
 export class ShiftError extends Error {}
@@ -49,6 +50,7 @@ export function startShift(db: Db, staffId: string, openingPaise: number, now = 
   db.transaction(() => {
     db.prepare("INSERT INTO shifts (id, staff_id, opened_at, opening_paise) VALUES (?, ?, ?, ?)").run(id, staffId, now.toISOString(), openingPaise)
     db.prepare("UPDATE drawer_openings SET shift_id = ? WHERE shift_id IS NULL").run(id)
+    db.prepare("UPDATE bill_changes SET shift_id = ? WHERE shift_id IS NULL").run(id)
     addEvent(db, "shift.opened", { id, staffId, openingPaise, openedAt: now.toISOString() }, now.toISOString())
   })()
 }
@@ -98,6 +100,7 @@ function report(db: Db, row: ShiftRow): ShiftReport {
     ...toShift(row), closedAt: row.closed_at, closedBy: row.closed_by_name, approvedBy: row.approved_by_name, countedPaise: row.counted_paise,
     counts: JSON.parse(row.counts) as number[], ...money, movements, printed: row.printed_at !== null,
     drawerOpenings: db.prepare("SELECT COUNT(*) FROM drawer_openings WHERE shift_id = ?").pluck().get(row.id) as number,
+    changes: shiftChanges(db, row.id),
     expectedPaise: row.opening_paise + money.sales.cash - money.refunds.cash + movementTotal(movements, "in") - movementTotal(movements, "out"),
   }
 }

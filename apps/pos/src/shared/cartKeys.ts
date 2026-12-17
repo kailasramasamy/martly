@@ -20,6 +20,7 @@ export type CartKeyAction =
   | { type: "qty"; delta: 1 | -1 }
   | { type: "remove" }
   | { type: "zoom" }
+  | { type: "discount" }
   | { type: "resetHighlight" }
 
 const MOVES: Record<string, (index: number, count: number) => number> = {
@@ -47,6 +48,7 @@ export function cartKeyAction(key: string, boxEmpty: boolean, highlighted: numbe
   if (key === "-") return { type: "qty", delta: -1 }
   if (key === "Delete") return { type: "remove" }
   if (key === " ") return { type: "zoom" }
+  if (key === "%") return { type: "discount" }
   if (key === "Escape") return { type: "resetHighlight" }
   return null
 }

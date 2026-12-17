@@ -30,6 +30,8 @@ test("editing keys act on the cart only while the barcode box is empty", () => {
   assert.deepEqual(cartKeyAction("-", true, 0, 2), { type: "qty", delta: -1 })
   assert.deepEqual(cartKeyAction("Delete", true, 0, 2), { type: "remove" })
   assert.deepEqual(cartKeyAction(" ", true, 0, 2), { type: "zoom" })
+  assert.deepEqual(cartKeyAction("%", true, 0, 2), { type: "discount" })
+  assert.equal(cartKeyAction("%", false, 0, 2), null, "a % typed in the box stays text")
   for (const key of ["+", "-", "Delete", " ", "Home", "End", "Escape"]) assert.equal(cartKeyAction(key, false, 0, 2), null, key)
 })
 

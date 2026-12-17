@@ -1,6 +1,6 @@
 import { EscPosBuilder } from "./escpos/encoder"
 import { METHOD_LABEL } from "./payments"
-import { items, pairLines, shopHeader, totals, twoColumns, type Layout, type Rasterize } from "./receipt"
+import { buyerLines, items, pairLines, shopHeader, totals, twoColumns, type Layout, type Rasterize } from "./receipt"
 import type { Refund, RefundUndo } from "./refunds"
 import type { PrinterConfig, SavedBill, StoreInfo } from "./types"
 
@@ -39,6 +39,7 @@ function buildSlip(words: Wording, refund: Refund, bill: SavedBill, layout: Layo
   pairLines(layout, refund.number ? `No: ${refund.number}` : "", at.toLocaleDateString("en-IN"))
   esc.line(twoColumns("", at.toLocaleTimeString("en-IN"), width))
   pairLines(layout, `Bill: ${bill.invoiceNo}`, new Date(bill.createdAt).toLocaleDateString("en-IN"))
+  if (bill.buyer) buyerLines(layout, bill.buyer, store)
   items(layout, refund.lines.map((l) => ({ ...bill.lines[l.lineNo - 1], qty: l.qty })))
   totals(layout, refund.totals, words.total)
   esc.line(words.money).line(`Reason: ${words.reason}`)

@@ -51,8 +51,8 @@ test("a bill is unprinted until its first print, which is remembered", () => {
 })
 
 test("a busy day is listed in full; other lists stop at the latest 200", () => {
-  const insert = db.prepare(`INSERT INTO sales SELECT ?, ?, '2026-01-05T06:00:00.000Z', gross_paise, taxable_paise, cgst_paise, sgst_paise,
-    round_off_paise, payable_paise, tendered_paise, printed_at, staff_id, shift_id FROM sales WHERE id = ?`)
+  const columns = "gross_paise, taxable_paise, cgst_paise, sgst_paise, round_off_paise, payable_paise, tendered_paise, printed_at, staff_id, shift_id"
+  const insert = db.prepare(`INSERT INTO sales (id, invoice_no, created_at, ${columns}) SELECT ?, ?, '2026-01-05T06:00:00.000Z', ${columns} FROM sales WHERE id = ?`)
   for (let i = 1; i <= 320; i++) insert.run(`busy-${i}`, `C1/2526/${String(i).padStart(6, "0")}`, second.id)
   assert.equal(listBills(db, "5/1/2026").length, 320)
   assert.equal(listBills(db, "").length, 200)

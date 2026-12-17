@@ -1,6 +1,8 @@
 import { formatRupees, lineTotals } from "./billing"
 import { EscPosBuilder, type MonoBitmap } from "./escpos/encoder"
 import { METHOD_LABEL, settle, type Payment } from "./payments"
+import { offPaise } from "./discounts"
+import { stateText, type Buyer } from "./gstin"
 import { savedPaise } from "./mrp"
 import type { BillTotals, CartLine, PrinterConfig, StoreInfo } from "./types"
 import { qtyText } from "./weight"
@@ -15,6 +17,8 @@ export interface ReceiptData {
   duplicate?: boolean
   cancelled?: boolean
   cashier?: string | null
+  /** A business bill */
+  buyer?: Buyer | null
 }
 
 export interface RasterOptions {
@@ -122,6 +126,17 @@ function header(layout: Layout, store: StoreInfo, data: ReceiptData): void {
   shopHeader(layout, store, "TAX INVOICE", [...(data.cancelled ? ["CANCELLED"] : []), ...(data.duplicate ? ["DUPLICATE"] : [])], true)
   pairLines(layout, `Bill: ${data.invoiceNo}`, data.createdAt.toLocaleDateString("en-IN"))
   esc.line(twoColumns(data.cashier ? `Cashier: ${data.cashier}` : "", data.createdAt.toLocaleTimeString("en-IN"), width))
+  if (data.buyer) buyerLines(layout, data.buyer, store)
+}
+
+/** Who a business bill is for. Goods taken from the counter are supplied in the shop's state, whatever the buyer's */
+export function buyerLines({ esc, width }: Layout, buyer: Buyer, store: StoreInfo): void {
+  esc.line("-".repeat(width))
+  wrapWords(`Bill to: ${buyer.name}`, width).forEach((text) => esc.bold(true).line(text).bold(false))
+  if (buyer.address) wrapWords(buyer.address, width).forEach((text) => esc.line(text))
+  esc.line(`GSTIN: ${buyer.gstin}`)
+  wrapWords(`State: ${stateText(buyer.gstin)}`, width).forEach((text) => esc.line(text))
+  if (store.gstin) wrapWords(`Place of supply: ${stateText(store.gstin)}`, width).forEach((text) => esc.line(text))
 }
 
 /** The name, with the MRP at the right of its last line when it fits, or on one more */
@@ -150,10 +165,13 @@ export function items(layout: Layout, lines: CartLine[]): void {
     const indentDots = Math.round((printer.paperDots / width) * INDENT.length)
     rasterLine(layout, product.nameTa, 22, { align: "left", wrapIndentDots: indentDots })
     const taxCode = product.gstRate === null ? `${INDENT}GST not set` : `${INDENT}HSN ${product.hsn.replace(/\s+/g, "") || "-"} ${product.gstRate}%`
-    const numbers = [qtyText(product, line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise)] as const
+    // the amount before its discount, so qty × rate adds up; the discount comes off on the next line
+    const numbers = [qtyText(product, line.qty), formatRupees(product.pricePaise), formatRupees(lineTotals(line).amountPaise + offPaise(line))] as const
     const fits = taxCode.length + numberCells(...numbers).length <= width
     if (!fits) esc.line(taxCode)
     esc.line(itemRow(fits ? taxCode : "", ...numbers, width))
+    // its own discount and its share of the bill's, as kept with the bill
+    if (offPaise(line) > 0) esc.line(twoColumns(`${INDENT}Discount`, `-${formatRupees(offPaise(line))}`, width))
   })
   esc.line("-".repeat(width))
 }
@@ -162,6 +180,7 @@ export function totals(layout: Layout, t: BillTotals, label: string): void {
   const { esc, width } = layout
   const row = (name: string, paise: number) => esc.line(twoColumns(name, formatRupees(paise), width))
   esc.line(twoColumns(`Items: ${t.itemCount}`, "", width))
+  if (t.discountPaise > 0) row("Discount", -t.discountPaise)
   row("Taxable value", t.taxablePaise)
   row("CGST", t.cgstPaise)
   row("SGST", t.sgstPaise)
