@@ -1,18 +1,20 @@
 import { formatRupees } from "../../../shared/billing"
 import type { BillTotals, HeldBill } from "../../../shared/types"
+import { missedText, type MissedScan } from "../../../shared/unlisted"
 import type { usePanes } from "../../hooks/usePanes"
 import { ItemsHeading } from "../ItemsHeading"
 
 interface Props {
   bill: HeldBill
   onScreen: BillTotals
+  missedOnScreen: MissedScan[]
   panes: ReturnType<typeof usePanes>
   onResume: () => void
 }
 
 /** The chosen held bill's items, and the one thing to do with it. */
-export function HeldDetails({ bill, onScreen, panes, onResume }: Props) {
-  const swaps = onScreen.itemCount > 0
+export function HeldDetails({ bill, onScreen, missedOnScreen, panes, onResume }: Props) {
+  const swaps = onScreen.itemCount > 0 || missedOnScreen.length > 0
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <ItemsHeading count={bill.itemCount} active={panes.itemsActive} onClick={panes.toggle} />
@@ -26,6 +28,12 @@ export function HeldDetails({ bill, onScreen, panes, onResume }: Props) {
                 <td className="py-2 text-right font-medium tabular-nums">{formatRupees(line.qty * line.pricePaise)}</td>
               </tr>
             ))}
+            {bill.missed.map((m) => (
+              <tr key={m.barcode} className="border-b border-slate-100 text-red-600">
+                <td className="py-2 pr-3 font-medium" colSpan={2}>Not billed: {m.barcode}</td>
+                <td className="py-2 text-right tabular-nums">× {m.qty}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -36,7 +44,7 @@ export function HeldDetails({ bill, onScreen, panes, onResume }: Props) {
         </div>
         {swaps && (
           <p className="text-sm text-slate-500">
-            The bill on screen ({onScreen.itemCount} {onScreen.itemCount === 1 ? "item" : "items"}, ₹{formatRupees(onScreen.payablePaise)}) will go on hold.
+            The bill on screen ({onScreen.itemCount} {onScreen.itemCount === 1 ? "item" : "items"}, ₹{formatRupees(onScreen.payablePaise)}{missedOnScreen.length > 0 && `, ${missedText(missedOnScreen)}`}) will go on hold.
           </p>
         )}
         <button onClick={onResume} className="w-full rounded-xl bg-brand py-3 text-lg font-bold text-white hover:bg-brand-dark">

@@ -10,11 +10,13 @@ export interface ProductRow {
   hsn: string
   gst_rate: number | null
   price_paise: number
+  /** What was scanned, for an item that isn't in the list */
+  unlisted_code: string | null
 }
 
 export const toProduct = (r: ProductRow): Product => ({
   id: r.id,
-  barcode: r.barcode,
+  barcode: r.barcode ?? r.unlisted_code,
   name: r.name,
   nameTa: r.name_ta,
   hsn: r.hsn,

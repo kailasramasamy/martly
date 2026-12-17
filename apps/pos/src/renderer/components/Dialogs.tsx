@@ -1,6 +1,7 @@
 import { formatRupees } from "../../shared/billing"
 import { buildTestPage } from "../../shared/testPage"
 import type { PosSettings } from "../../shared/types"
+import { missedText } from "../../shared/unlisted"
 import type { useBilling } from "../hooks/useBilling"
 import type { Dialog } from "../lib/dialog"
 import { rasterizeText } from "../lib/raster"
@@ -51,9 +52,9 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnsw
     case "bills":
       return <BillsDialog notice={billing.notice} returnDays={settings.store.returnDays} onPrint={billing.printPastBill} onPrintRefund={billing.printRefund} onScan={billing.refuseScan} onClose={onClose} />
     case "hold":
-      return <HoldDialog totals={billing.totals} initialNote={billing.openBills.note} onHold={billing.openBills.hold} onClose={closeWhenSaved} />
+      return <HoldDialog totals={billing.totals} missed={billing.missed} initialNote={billing.openBills.note} onHold={billing.openBills.hold} onClose={closeWhenSaved} />
     case "held":
-      return <HeldDialog held={billing.openBills.held} onScreen={billing.totals} onResume={billing.openBills.resume} onClose={closeWhenSaved} />
+      return <HeldDialog held={billing.openBills.held} onScreen={billing.totals} missedOnScreen={billing.missed} onResume={billing.openBills.resume} onClose={closeWhenSaved} />
     case "changes":
       return <ChangesDialog changes={billing.openBills.changes} onClose={billing.openBills.dismissChanges} />
     case "pending":
@@ -66,9 +67,9 @@ export function Dialogs({ dialog, billing, settings, saveSettings, onPendingAnsw
       return (
         <ConfirmDialog
           title="Clear the whole bill?"
-          detail={`${billing.totals.itemCount} items worth ₹${formatRupees(billing.totals.payablePaise)} will be removed.`}
+          detail={`${billing.totals.itemCount} items worth ₹${formatRupees(billing.totals.payablePaise)} will be removed.${billing.missed.length > 0 ? ` Also ${missedText(billing.missed)}.` : ""}`}
           confirmLabel="Clear bill"
-          onConfirm={confirmAndClose(billing.clear)}
+          onConfirm={confirmAndClose(() => { billing.clear(); billing.setNotice(null) })}
           onCancel={onClose}
         />
       )

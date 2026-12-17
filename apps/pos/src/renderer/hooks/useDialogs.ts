@@ -4,6 +4,7 @@ import { settingsProblem } from "../../shared/settings"
 import type { PosSettings } from "../../shared/types"
 import { NO_DIALOG, topDialog, type Dialog } from "../lib/dialog"
 import type { useBilling } from "./useBilling"
+import { useMissed } from "./useMissed"
 import { usePendingMoney } from "./usePendingMoney"
 
 interface Options {
@@ -17,7 +18,8 @@ interface Options {
 export function useDialogs({ billing, settings, session, logOut }: Options) {
   const [opened, setDialog] = useState<Dialog>(NO_DIALOG)
   const money = usePendingMoney(billing, session.staff?.id)
-  const dialog = topDialog({ session, pending: money.pending, hasChanges: billing.openBills.changes.length > 0, opened })
+  const { refused, billMissed } = useMissed(billing, opened, setDialog)
+  const dialog = topDialog({ session, pending: money.pending, hasChanges: billing.openBills.changes.length > 0, opened: refused ? NO_DIALOG : opened })
   const closeDialog = useCallback(() => setDialog(NO_DIALOG), [])
   const isManager = session.staff?.role === "manager"
   // a counter that can't bill yet (no counter code) starts in Settings
@@ -29,7 +31,7 @@ export function useDialogs({ billing, settings, session, logOut }: Options) {
   // these act on the whole bill, so they wait for a scan that is still being looked up
   const openAfterScans = (kind: "pay" | "hold" | "held") => () => void billing.scansDone().then(() => setDialog({ kind }))
   return {
-    dialog, setDialog, closeDialog, answerPending: money.answer,
+    dialog, setDialog, closeDialog, billMissed, answerPending: money.answer,
     openPayment: openAfterScans("pay"),
     openHold: openAfterScans("hold"),
     openHeld: openAfterScans("held"),

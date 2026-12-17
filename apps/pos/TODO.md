@@ -16,8 +16,8 @@ Tick an item only when it is built, reviewed, tested by hand and committed.
 - [x] 1.37 Item explorer on the counter: browse and search all items with photo, barcode, price, GST and units sold; add one to the bill. Browse by category, subcategory and brand, using the same ones as Martly; also filter by veg/non-veg and price (asked 15 Dec). Stock, low and OOS filters join it with 2.15 and 2.16
 - [ ] 1.38 On a real counter PC with the packaged app: pull the plug mid-bill and check the bill comes back; close the POS and open it again straight away
 - [x] 1.7 Opening cash, and cash put in or taken out during the day (**NEW**)
-- [ ] 1.8 Error sound when a scan fails or is refused; cashiers look at the goods, not the screen (**NEW**)
-- [ ] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
+- [x] 1.8 A scan that isn't in the list stays on the bill as a red row, and payment waits until it's billed or removed. No error sound: counters don't have speakers (decided 17 Dec; optional later) (**NEW**)
+- [x] 1.9 Item not in the list: bill it with a typed name, price and GST, and keep a list to fix later (**NEW**)
 - [ ] 1.10 Loose items sold by weight: typed weight, e.g. 0.750 kg (quantities are whole numbers today)
 - [ ] 1.11 MRP separate from selling price, and "You saved" on the receipt (**NEW**)
 - [ ] 1.12 One barcode with two MRPs (old and new stock): ask which one (**NEW**)

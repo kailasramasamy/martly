@@ -206,6 +206,13 @@ export const MIGRATIONS: string[] = [
   // cash moved after a count needs a manager; later copies of its slip are marked
   `ALTER TABLE cash_movements ADD COLUMN approved_by TEXT REFERENCES staff(id);
    ALTER TABLE cash_movements ADD COLUMN printed_at TEXT;`,
+  // items that aren't in the list, billed at a typed price: unlisted_code is what was scanned (barcode stays empty, so scans don't find them);
+  // open bills also keep the scans that found nothing
+  `ALTER TABLE products ADD COLUMN unlisted_code TEXT;
+   ALTER TABLE products ADD COLUMN entered_by TEXT REFERENCES staff(id);
+   ALTER TABLE products ADD COLUMN approved_by TEXT REFERENCES staff(id);
+   CREATE INDEX products_unlisted ON products(unlisted_code) WHERE unlisted_code IS NOT NULL;
+   ALTER TABLE open_bills ADD COLUMN missed TEXT NOT NULL DEFAULT '[]';`,
 ]
 
 function migrate(db: Db): void {

@@ -4,6 +4,7 @@ import type { MoneyRequest, PendingMoney, Refund, RefundInput } from "./refunds"
 import type { ItemQuery, ItemResults, ItemSales } from "./items"
 import type { Payment, PaymentMethod } from "./payments"
 import type { Days, SalesReport } from "./salesReport"
+import type { MissedScan, UnlistedInput, UnlistedItem } from "./unlisted"
 
 /** Money is always integer paise; selling prices are GST-inclusive (MRP-style). */
 export interface Product {
@@ -62,23 +63,29 @@ export interface OpenBillLine {
   pricePaise: number
 }
 
+/** A bill that isn't paid yet, with the scans on it that found no item */
+export interface OpenBill {
+  lines: OpenBillLine[]
+  missed: MissedScan[]
+}
+
 /** An unpaid bill brought back at today's prices; changes are sentences for the cashier */
 export interface RestoredBill {
   /** From when it was held, kept in case it is held again */
   note: string | null
   lines: CartLine[]
+  missed: MissedScan[]
   itemCount: number
   changes: string[]
 }
 
 /** A bill put aside while the next customer is served */
-export interface HeldBill {
+export interface HeldBill extends OpenBill {
   id: string
   note: string | null
   savedAt: string
   itemCount: number
   payablePaise: number
-  lines: OpenBillLine[]
 }
 
 /** A saved bill in the Past bills list */
@@ -147,18 +154,22 @@ export interface PosSettings {
 /** The API the preload script exposes to the renderer as window.pos */
 export interface PosApi {
   findByBarcode(barcode: string): Promise<Product | null>
+  /** Makes a product of an item that isn't in the list, for this bill only; a high price needs a manager's PIN */
+  addUnlisted(input: UnlistedInput, pin: string): Promise<Product>
+  /** Sold items that still aren't in the list, for managers */
+  listUnlisted(): Promise<UnlistedItem[]>
   saveSale(input: SaleInput): Promise<SavedSale>
   getSettings(): Promise<PosSettings>
   saveSettings(settings: PosSettings): Promise<void>
   /** docId: the bill, refund or undone return this is the paper of, so it's remembered as printed */
   print(bytes: Uint8Array, docId?: string): Promise<PrintResult>
   /** The bill on screen, saved after every change so a power cut loses nothing */
-  saveCurrentBill(lines: OpenBillLine[]): Promise<void>
+  saveCurrentBill(bill: OpenBill): Promise<void>
   loadCurrentBill(): Promise<RestoredBill | null>
-  holdBill(lines: OpenBillLine[], note: string): Promise<void>
+  holdBill(bill: OpenBill, note: string): Promise<void>
   listHeldBills(): Promise<HeldBill[]>
   /** Puts the bill on screen (if any) on hold in its place; null, with nothing changed, when it's no longer held */
-  resumeHeldBill(id: string, onScreen: OpenBillLine[]): Promise<RestoredBill | null>
+  resumeHeldBill(id: string, onScreen: OpenBill): Promise<RestoredBill | null>
   /** Latest bills, or those matching a bill number, amount or date */
   listBills(search: string): Promise<BillSummary[]>
   getBill(id: string): Promise<SavedBill | null>

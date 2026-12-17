@@ -38,7 +38,7 @@ function baseSql(query: ItemQuery, params: Params): string {
   params.from = from * 100
   const under = to === Infinity ? "1" : "price_paise < @to"
   if (to !== Infinity) params.to = to * 100
-  return [textSql(query.text, params), FOOD_SQL[query.food], MISSING_SQL[query.missing], query.stockedOnly ? "stocked = 1" : "1", "price_paise >= @from", under].join(" AND ")
+  return ["unlisted_code IS NULL", textSql(query.text, params), FOOD_SQL[query.food], MISSING_SQL[query.missing], query.stockedOnly ? "stocked = 1" : "1", "price_paise >= @from", under].join(" AND ")
 }
 
 /** The item explorer's list, with the categories and brands still to choose from. */

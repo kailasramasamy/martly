@@ -1,15 +1,18 @@
-import { useState, type KeyboardEvent } from "react"
+import { useRef, useState, type KeyboardEvent } from "react"
 import { parseQtyPrefix } from "../../shared/cartKeys"
+import { createScanDetector, scannedBarcode } from "../../shared/scanner"
 import { defaultSelection, isFullBarcode, moveSelection } from "../../shared/searchSelection"
 import type { Product } from "../../shared/types"
 import { useProductSearch } from "./useProductSearch"
 
 export interface ScanBoxActions {
-  /** Resolves to false when no item has that barcode */
-  onBarcode: (barcode: string, qty: number) => Promise<boolean>
+  /** scanned: it came from the scanner, not from typing. Resolves to false when no item has that barcode */
+  onBarcode: (barcode: string, qty: number, scanned: boolean) => Promise<boolean>
   onPick: (product: Product, qty: number) => void
   /** "6*" on its own: set the highlighted cart line to 6 */
   onSetQty: (qty: number) => void
+  /** Enter in the empty box */
+  onEnter: () => void
 }
 
 /**
@@ -17,7 +20,7 @@ export interface ScanBoxActions {
  * "6*" + scan (or search) adds 6. Everything else is a normal barcode or search.
  * Only keys the box actually uses are prevented; the rest go on to the cart keys.
  */
-export function useScanBox({ onBarcode, onPick, onSetQty }: ScanBoxActions) {
+export function useScanBox({ onBarcode, onPick, onSetQty, onEnter }: ScanBoxActions) {
   const [value, setValue] = useState("")
   const { qty, rest } = parseQtyPrefix(value)
   const { results, fresh } = useProductSearch(rest)
@@ -30,13 +33,18 @@ export function useScanBox({ onBarcode, onPick, onSetQty }: ScanBoxActions) {
     onPick(product, qty ?? 1)
     setValue("")
   }
+  const detector = useRef(createScanDetector())
+  const scanned = useRef<string | null>(null)
   const submit = async () => {
     setValue("")
+    const code = scanned.current
+    scanned.current = null
+    if (code) return void (await onBarcode(scannedBarcode(rest, code), qty ?? 1, true))
     // a row chosen with the arrows is meant as seen; the pre-selected one only counts if it's for this text
     const picked = listOpen && (fresh || choice?.list === results) ? results[selected] : undefined
     if (picked) return onPick(picked, qty ?? 1)
-    if (!rest) return qty ? onSetQty(qty) : undefined
-    const found = await onBarcode(rest, qty ?? 1)
+    if (!rest) return qty ? onSetQty(qty) : onEnter()
+    const found = await onBarcode(rest, qty ?? 1, false)
     if (!found && !fresh && !isFullBarcode(rest)) bringBack(value)
   }
   /** Enter came before the search ran: show the matches after all, selected so a new scan replaces the text. */
@@ -48,6 +56,7 @@ export function useScanBox({ onBarcode, onPick, onSetQty }: ScanBoxActions) {
     })
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    scanned.current = detector.current.push(e.key, e.timeStamp)
     if (listOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault()
       setChoice({ list: results, index: moveSelection(selected, e.key === "ArrowDown" ? 1 : -1, results.length) })

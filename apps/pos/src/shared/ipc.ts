@@ -1,5 +1,7 @@
 export const IPC = {
   findByBarcode: "pos:find-by-barcode",
+  addUnlisted: "pos:add-unlisted",
+  listUnlisted: "pos:list-unlisted",
   saveSale: "pos:save-sale",
   saveCurrentBill: "pos:save-current-bill",
   loadCurrentBill: "pos:load-current-bill",

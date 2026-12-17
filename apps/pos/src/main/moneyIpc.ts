@@ -4,6 +4,7 @@ import { IPC } from "../shared/ipc"
 import type { MoneyRequest, RefundInput } from "../shared/refunds"
 import type { Days } from "../shared/salesReport"
 import type { StaffChange, StaffInput } from "../shared/staff"
+import { needsApproval, type UnlistedInput } from "../shared/unlisted"
 import type { Db } from "./db"
 import { approveMoney, confirmMoney, dropMoney, pendingMoney } from "./pendingMoney"
 import { saveRefund, type Approved } from "./refunds"
@@ -12,6 +13,7 @@ import type { CounterSession } from "./session"
 import { getSettings } from "./settings"
 import { cashMovement, cashMovements, closeShift, countShift, moveCash, openShift, ShiftError, shiftReport, shiftsToPrint, slipsToPrint, startShift } from "./shifts"
 import { addFirstManager, addStaff, approvingManager, changeStaff, listStaff, StaffError } from "./staff"
+import { addUnlisted, listUnlisted } from "./unlisted"
 
 /** Logging in, and the list of cashiers. Changing the list asks for a manager's PIN again, as one may have left the counter logged in. */
 export function registerStaffIpc(db: Db, session: CounterSession): void {
@@ -94,5 +96,18 @@ export function registerReportIpc(db: Db, session: CounterSession): void {
     // a cashier could work out what should be in the drawer from it, before counting
     session.requireManager()
     return salesReport(db, days)
+  })
+}
+
+/** Items billed at a typed price, as the list doesn't have them. */
+export function registerUnlistedIpc(db: Db, session: CounterSession): void {
+  ipcMain.handle(IPC.addUnlisted, (_e, input: UnlistedInput, pin: string) => {
+    const { staffId } = session.stamp()
+    const approvedBy = needsApproval(input.pricePaise) ? approvingManager(db, pin).id : null
+    return addUnlisted(db, input, staffId, approvedBy)
+  })
+  ipcMain.handle(IPC.listUnlisted, () => {
+    session.requireManager()
+    return listUnlisted(db)
   })
 }

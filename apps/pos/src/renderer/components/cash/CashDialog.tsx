@@ -16,11 +16,13 @@ interface Props {
   onPrintSlips: () => void
   /** Managers only */
   onSales: (() => void) | null
+  /** Items billed at a typed price; managers only */
+  onUnlisted: (() => void) | null
   onClose: () => void
 }
 
 /** The cash drawer (F6): first what to do, so an amount is never typed into the wrong box, and the shift's list beside it. */
-export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips, onSales, onClose }: Props) {
+export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips, onSales, onUnlisted, onClose }: Props) {
   const [moving, setMoving] = useState<MovementKind | null>(null)
   const [movements, setMovements] = useState<CashMovement[]>([])
   const { error, attempt } = useAttempt()
@@ -37,6 +39,7 @@ export function CashDialog({ shift, onMoved, onCount, onPrintLast, onPrintSlips,
     { label: "Count cash and end the shift", run: onCount },
     { label: "Print the last shift's summary", run: onPrintLast },
     ...(onSales ? [{ label: "Sales: today, this week, any dates", run: onSales }] : []),
+    ...(onUnlisted ? [{ label: "Items to add to the list", run: onUnlisted }] : []),
   ]
   return (
     <Window title="Cash drawer and end of shift" width="w-[960px]" keys={moving ? { Escape: back } : { Escape: onClose, F10: onPrintSlips }}>

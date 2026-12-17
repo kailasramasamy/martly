@@ -25,7 +25,7 @@ export function searchProducts(db: Db, query: string, limit = 8): Product[] {
   const rows = db
     .prepare(
       `SELECT * FROM products
-       WHERE (${nameClauses.join(" AND ")}) ${barcodeClause}
+       WHERE unlisted_code IS NULL AND ((${nameClauses.join(" AND ")}) ${barcodeClause})
        ORDER BY CASE
          WHEN barcode = @whole THEN 0
          WHEN barcode LIKE '%' || @first ESCAPE '\\' THEN 1

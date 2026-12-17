@@ -4,6 +4,7 @@ import type { PosSettings } from "../shared/types"
 import { CounterDialogs } from "./components/CounterDialogs"
 import { Dialogs } from "./components/Dialogs"
 import { ScannerSimulator } from "./components/ScannerSimulator"
+import { MissedDialogs } from "./components/unlisted/MissedDialogs"
 import { TopBar } from "./components/TopBar"
 import { Workspace } from "./components/Workspace"
 import { useBilling } from "./hooks/useBilling"
@@ -58,9 +59,10 @@ function Counter({ settings, saveSettings, session, refresh, logOut }: CounterPr
         onSettings={openSettings}
         onHelp={() => setDialog({ kind: "help" })}
       />
-      <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} onHold={openHold} blocked={dialog.kind !== "none"} />
+      <Workspace billing={billing} printer={settings.printer} scanRef={scanRef} setDialog={setDialog} onPay={openPayment} onHold={openHold} onBillMissed={dialogs.billMissed} blocked={dialog.kind !== "none"} />
       {import.meta.env.DEV && <ScannerSimulator />}
       <Dialogs dialog={dialog} billing={billing} settings={settings} saveSettings={saveSettings} onPendingAnswer={dialogs.answerPending} onClose={closeDialog} />
+      <MissedDialogs dialog={dialog} billing={billing} onClose={closeDialog} />
       <CounterDialogs dialog={dialog} session={session} billing={billing} refresh={refresh} onSwitch={switchCashier} onOpen={setDialog} onClose={closeDialog} />
     </div>
   )

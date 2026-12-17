@@ -8,7 +8,9 @@ import { buildSalesSlip } from "../../shared/salesSlip"
 import { buildRefundSlip, buildUndoSlip } from "../../shared/refundSlip"
 import { refundName, type Refund } from "../../shared/refunds"
 import type { Payment } from "../../shared/payments"
+import { isFullBarcode } from "../../shared/searchSelection"
 import type { BillSummary, PosSettings, Product, SavedBill } from "../../shared/types"
+import { billedAlready, missedText } from "../../shared/unlisted"
 import { pos } from "../lib/api"
 import { rasterizeText } from "../lib/raster"
 import { useCart } from "./useCart"
@@ -32,8 +34,8 @@ export function useBilling(settings: PosSettings | null) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [lastSale, setLastSale] = useState<LastSale | null>(null)
   const cart = useLimitedCart(setNotice)
-  const { lines, clear, restore } = cart
-  const openBills = useOpenBills({ lines, clear, restore, setNotice })
+  const { lines, missed, clear, restore } = cart
+  const openBills = useOpenBills({ lines, missed, clear, restore, setNotice })
   const receipts = useReceipts(setNotice)
   const { print, clearLast } = receipts
   const cashPaper = useCashPaper((job) => {
@@ -127,7 +129,7 @@ function useReceipts(setNotice: (notice: Notice) => void) {
 /** The cart as scans and keys use it: says so when an item isn't found or a quantity is too large. */
 function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   const cart = useCart()
-  const { lines, add: addLine, changeQty: changeLine, dropTarget } = cart
+  const { lines, missed, add: addLine, changeQty: changeLine, dropTarget, miss } = cart
 
   const fits = (productId: string, extra: number) => {
     const qty = lines.find((l) => l.product.id === productId)?.qty ?? 0
@@ -144,24 +146,31 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   const changeQty = (productId: string, delta: number) => {
     if (fits(productId, delta)) changeLine(productId, delta)
   }
-  const lookUp = async (barcode: string, qty = 1): Promise<boolean> => {
-    const code = barcode.trim()
-    const product = await pos.findByBarcode(code)
+  /** Only a barcode becomes a red row, not a search that was typed */
+  const missOrDrop = (code: string, qty: number, scanned: boolean): boolean => {
+    const isBarcode = scanned || isFullBarcode(code)
+    if (isBarcode) miss(code, qty)
+    // "6*" typed after a search that found nothing must not change the item scanned before it
+    else dropTarget()
+    return isBarcode
+  }
+  const lookUp = async (code: string, qty: number, scanned: boolean): Promise<boolean> => {
+    const product = (await pos.findByBarcode(code)) ?? billedAlready(lines, code)
     if (product) add(product, qty)
     else {
-      // "6*" typed after a failed scan must not change the item scanned before it
-      dropTarget()
-      setNotice({ tone: "error", text: `No item has the barcode "${code}"` })
+      const isRow = missOrDrop(code, qty, scanned)
+      setNotice({ tone: "error", text: isRow ? `Not billed: ${code} isn't in the list. Press Enter to type its price, or Delete to remove it` : `No item has the barcode "${code}"` })
     }
-    return product !== null
+    return product !== undefined
   }
   const lookups = useRef<Promise<unknown>>(Promise.resolve())
   /** True when the barcode was found. */
-  const scan = (barcode: string, qty = 1): Promise<boolean> => {
+  const scan = (barcode: string, qty = 1, scanned = true): Promise<boolean> => {
+    const code = barcode.trim()
     // never rejects: payment and hold wait for every lookup, so a failed one must not block them for good
-    const lookup = lookUp(barcode, qty).catch((err: unknown) => {
-      dropTarget()
-      setNotice({ tone: "error", text: `Not added, scan it again: ${ipcErrorMessage(err)}` })
+    const lookup = lookUp(code, qty, scanned).catch((err: unknown) => {
+      const isRow = missOrDrop(code, qty, scanned)
+      setNotice({ tone: "error", text: `${isRow ? "Not billed, press Enter to try again" : "The search failed, try again"}: ${ipcErrorMessage(err)}` })
       return false
     })
     lookups.current = Promise.all([lookups.current, lookup])
@@ -169,5 +178,16 @@ function useLimitedCart(setNotice: (notice: Notice | null) => void) {
   }
   /** Resolves once every scan so far is on the bill, so payment never opens on a total that is about to change. */
   const scansDone = () => lookups.current
-  return { ...cart, add, changeQty, scan, scansDone }
+  /** A red row becomes a line of the bill */
+  const billMissed = (barcode: string, product: Product) => {
+    const qty = missed.find((m) => m.barcode === barcode)?.qty
+    if (!qty || !fits(product.id, qty)) return
+    cart.setMissed(barcode, 0)
+    add(product, qty)
+  }
+  const pointToMissed = () => {
+    cart.highlight(lines.length)
+    setNotice({ tone: "error", text: `${missedText(missed)}: press Enter to type the price, or Delete to remove it` })
+  }
+  return { ...cart, add, changeQty, scan, scansDone, billMissed, pointToMissed }
 }

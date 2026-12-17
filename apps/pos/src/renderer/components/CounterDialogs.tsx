@@ -42,7 +42,7 @@ export function CounterDialogs({ dialog, session, billing, refresh, onSwitch, on
   }
   if (dialog.kind === "sales") return <SalesDialog notice={billing.notice} onPrint={billing.printSales} onClose={onClose} />
   if (dialog.kind === "cash" && shift) {
-    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m, true)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onPrintSlips={printSlips} onSales={staff?.role === "manager" ? openSales : null} onClose={onClose} />
+    return <CashDialog shift={shift} onMoved={(m) => void billing.printMovement(m, true)} onCount={() => onOpen({ kind: "close" })} onPrintLast={printLast} onPrintSlips={printSlips} onSales={staff?.role === "manager" ? openSales : null} onUnlisted={staff?.role === "manager" ? () => onOpen({ kind: "unlistedList" }) : null} onClose={onClose} />
   }
   if (dialog.kind === "close" && shift) {
     return (

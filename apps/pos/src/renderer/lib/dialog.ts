@@ -16,6 +16,9 @@ export type Dialog =
   | { kind: "pending"; pending: PendingMoney }
   | { kind: "clear" }
   | { kind: "remove"; line: CartLine }
+  | { kind: "unlisted"; barcode: string }
+  | { kind: "removeMissed"; barcode: string }
+  | { kind: "unlistedList" }
   | { kind: "zoom"; product: Product }
   | { kind: "login" }
   | { kind: "opening" }

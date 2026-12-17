@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { formatRupees } from "../../../shared/billing"
 import type { BillTotals, HeldBill } from "../../../shared/types"
+import { missedText, type MissedScan } from "../../../shared/unlisted"
 import { usePanes } from "../../hooks/usePanes"
 import { keepFocus } from "../../lib/focus"
 import { HeldDetails } from "./HeldDetails"
@@ -9,12 +10,13 @@ interface Props {
   held: HeldBill[]
   /** The bill on screen: when it has items it goes on hold as the chosen one comes back, so two are never mixed */
   onScreen: BillTotals
+  missedOnScreen: MissedScan[]
   onResume: (id: string) => Promise<void>
   onClose: () => void
 }
 
 /** Bills on hold (F4): the longest waiting first on the left, the chosen one's items on the right. */
-export function HeldDialog({ held, onScreen, onResume, onClose }: Props) {
+export function HeldDialog({ held, onScreen, missedOnScreen, onResume, onClose }: Props) {
   const [index, setIndex] = useState(0)
   const panes = usePanes((by) => setIndex(Math.max(0, Math.min(held.length - 1, index + by))))
   const box = useRef<HTMLDivElement>(null)
@@ -49,7 +51,7 @@ export function HeldDialog({ held, onScreen, onResume, onClose }: Props) {
             <ul className="w-[360px] shrink-0 overflow-y-auto border-r border-slate-200">
               {held.map((bill, i) => <HeldRow key={bill.id} bill={bill} selected={i === index} active={!panes.itemsActive} onClick={() => { panes.toList(); setIndex(i) }} />)}
             </ul>
-            <HeldDetails bill={chosen} onScreen={onScreen} panes={panes} onResume={resume} />
+            <HeldDetails bill={chosen} onScreen={onScreen} missedOnScreen={missedOnScreen} panes={panes} onResume={resume} />
           </div>
         ) : (
           <p className="p-8 text-center text-slate-400">No bills on hold. F3 holds the bill on screen.</p>
@@ -71,10 +73,10 @@ function HeldRow({ bill, selected, active, onClick }: { bill: HeldBill; selected
     <li ref={row} onClick={onClick} className={`cursor-pointer border-b border-slate-100 px-4 py-3 ${!selected ? "hover:bg-slate-50" : active ? "bg-amber-50 shadow-[inset_4px_0_0_#f59e0b]" : "bg-slate-100"}`}>
       <div className="flex justify-between gap-3 font-medium">
         {/* without a note, the first item is the best clue to whose bill it is */}
-        <span className="truncate">{bill.note ?? bill.lines[0].name}</span>
+        <span className="truncate">{bill.note ?? bill.lines[0]?.name ?? bill.missed[0].barcode}</span>
         <span className="tabular-nums">₹{formatRupees(bill.payablePaise)}</span>
       </div>
-      <div className="text-sm text-slate-500">{when} · {bill.itemCount} {bill.itemCount === 1 ? "item" : "items"}</div>
+      <div className="text-sm text-slate-500">{when} · {bill.itemCount} {bill.itemCount === 1 ? "item" : "items"}{bill.missed.length > 0 && <span className="text-red-600"> · {missedText(bill.missed)}</span>}</div>
     </li>
   )
 }

@@ -2,20 +2,27 @@ import { useEffect, useRef } from "react"
 import { formatRupees, lineTotals } from "../../shared/billing"
 import { taxLabel } from "../../shared/items"
 import type { CartLine, Product } from "../../shared/types"
+import type { MissedScan } from "../../shared/unlisted"
+import { MissedRow } from "./MissedRow"
+import { QtyStepper } from "./QtyStepper"
 import { ZoomableThumb } from "./ZoomableThumb"
 
 interface Props {
   lines: CartLine[]
+  /** Scans that found no item, below the lines */
+  missed: MissedScan[]
   /** Row the keyboard keys act on */
   highlighted: number
   /** Count being typed for the highlighted row (Enter makes it final) */
   pendingQty: number | null
   onChangeQty: (productId: string, delta: number) => void
   onZoom: (product: Product) => void
+  onChangeMissed: (barcode: string, delta: number) => void
+  onBillMissed: (barcode: string) => void
 }
 
-export function CartTable({ lines, highlighted, pendingQty, onChangeQty, onZoom }: Props) {
-  if (lines.length === 0) {
+export function CartTable({ lines, missed, highlighted, pendingQty, onChangeQty, onZoom, onChangeMissed, onBillMissed }: Props) {
+  if (lines.length + missed.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center text-slate-400">
         <p className="text-2xl font-medium">Scan an item to start the bill</p>
@@ -39,6 +46,10 @@ export function CartTable({ lines, highlighted, pendingQty, onChangeQty, onZoom 
           {lines.map((line, i) => (
             <CartRow key={line.product.id} index={i + 1} line={line} highlighted={i === highlighted} pendingQty={i === highlighted ? pendingQty : null} onChangeQty={onChangeQty} onZoom={onZoom} />
           ))}
+          {missed.map((m, i) => {
+            const isHighlighted = lines.length + i === highlighted
+            return <MissedRow key={m.barcode} missed={m} highlighted={isHighlighted} pendingQty={isHighlighted ? pendingQty : null} onChangeQty={onChangeMissed} onBill={onBillMissed} />
+          })}
         </tbody>
       </table>
     </div>
@@ -54,7 +65,6 @@ function CartRow({ index, line, highlighted, pendingQty, onChangeQty, onZoom }: 
     // scroll-mt-10 on the row keeps it clear of the sticky column header
     if (highlighted) row.current?.scrollIntoView({ block: "nearest" })
   }, [highlighted, qty])
-  const stepButton = "h-9 w-9 rounded-lg bg-slate-100 text-lg font-semibold hover:bg-slate-200 active:bg-slate-300"
   return (
     <tr ref={row} className={`scroll-mt-10 border-b border-slate-100 ${highlighted ? "bg-amber-50 shadow-[inset_4px_0_0_#f59e0b]" : ""}`}>
       <td className="px-4 py-3 text-slate-400">{index}</td>
@@ -70,24 +80,9 @@ function CartRow({ index, line, highlighted, pendingQty, onChangeQty, onZoom }: 
       </td>
       <td className="px-4 py-3 text-right tabular-nums">{formatRupees(product.pricePaise)}</td>
       <td className="px-4 py-3">
-        <div className="flex items-center justify-center gap-3">
-          <button tabIndex={-1} className={stepButton} onClick={() => onChangeQty(product.id, -1)} aria-label="Decrease">−</button>
-          <QtyCell qty={qty} pending={pendingQty} />
-          <button tabIndex={-1} className={stepButton} onClick={() => onChangeQty(product.id, 1)} aria-label="Increase">+</button>
-        </div>
+        <QtyStepper qty={qty} pending={pendingQty} onChange={(delta) => onChangeQty(product.id, delta)} />
       </td>
       <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatRupees(lineTotals(line).amountPaise)}</td>
     </tr>
-  )
-}
-
-/** The quantity, or the count being typed for it shown as an edit field until Enter. */
-function QtyCell({ qty, pending }: { qty: number; pending: number | null }) {
-  if (pending === null) return <span className="w-8 text-center text-lg font-semibold tabular-nums">{qty}</span>
-  return (
-    <span className="flex min-w-16 items-baseline justify-center gap-1 rounded-lg border-2 border-amber-500 bg-white px-2 py-1 text-lg font-bold tabular-nums text-amber-800">
-      {pending}
-      <span className="text-xs font-normal text-amber-600">↵</span>
-    </span>
   )
 }

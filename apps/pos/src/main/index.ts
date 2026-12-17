@@ -4,13 +4,13 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { app, BrowserWindow, ipcMain, Menu } from "electron"
 import { IPC } from "../shared/ipc"
 import type { ItemQuery } from "../shared/items"
-import type { OpenBillLine, PosSettings, SaleInput } from "../shared/types"
+import type { OpenBill, PosSettings, SaleInput } from "../shared/types"
 import { getBill, listBills, markPrinted, unprintedBills } from "./bills"
 import { openDatabase, SqliteError, type Db } from "./db"
 import { downloadProductImage, pendingThumbnails, saveThumbnail, type ResizedImages } from "./images"
 import { exploreItems, itemSales } from "./items"
 import { holdBill, listHeldBills, loadCurrentBill, resumeHeldBill, saveCurrentBill } from "./openBills"
-import { registerMoneyIpc, registerReportIpc, registerStaffIpc } from "./moneyIpc"
+import { registerMoneyIpc, registerReportIpc, registerStaffIpc, registerUnlistedIpc } from "./moneyIpc"
 import { sendToPrinter } from "./printer"
 import { registerDevScanner } from "./devScanner"
 import { findByBarcode, listProducts, seedSampleProducts } from "./products"
@@ -40,6 +40,7 @@ function registerIpc(db: Db, thumbDir: string): void {
   registerStaffIpc(db, session)
   registerMoneyIpc(db, session)
   registerReportIpc(db, session)
+  registerUnlistedIpc(db, session)
   ipcMain.handle(IPC.findByBarcode, (_e, barcode: string) => findByBarcode(db, barcode))
   ipcMain.handle(IPC.saveSale, (_e, input: SaleInput) => saveSale(db, input, getSettings(db).store.counterCode, session.stamp()))
   ipcMain.handle(IPC.getSettings, () => getSettings(db))
@@ -56,11 +57,11 @@ function registerIpc(db: Db, thumbDir: string): void {
     printing.add(job)
     return job.finally(() => printing.delete(job))
   })
-  ipcMain.handle(IPC.saveCurrentBill, (_e, lines: OpenBillLine[]) => saveCurrentBill(db, lines))
+  ipcMain.handle(IPC.saveCurrentBill, (_e, bill: OpenBill) => saveCurrentBill(db, bill))
   ipcMain.handle(IPC.loadCurrentBill, () => loadCurrentBill(db))
-  ipcMain.handle(IPC.holdBill, (_e, lines: OpenBillLine[], note: string) => holdBill(db, lines, note))
+  ipcMain.handle(IPC.holdBill, (_e, bill: OpenBill, note: string) => holdBill(db, bill, note))
   ipcMain.handle(IPC.listHeldBills, () => listHeldBills(db))
-  ipcMain.handle(IPC.resumeHeldBill, (_e, id: string, onScreen: OpenBillLine[]) => resumeHeldBill(db, id, onScreen))
+  ipcMain.handle(IPC.resumeHeldBill, (_e, id: string, onScreen: OpenBill) => resumeHeldBill(db, id, onScreen))
   ipcMain.handle(IPC.listBills, (_e, search: string) => listBills(db, search))
   ipcMain.handle(IPC.getBill, (_e, id: string) => getBill(db, id))
   ipcMain.handle(IPC.unprintedBills, () => unprintedBills(db))

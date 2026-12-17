@@ -38,3 +38,11 @@ export function createScanDetector(options = DEFAULT_SCAN_OPTIONS): ScanDetector
     },
   }
 }
+
+/**
+ * The barcode in a box that a scan was typed into. `seen` is what the detector caught, which lacks the start when the
+ * computer paused for a moment or the box got focus late; the box has all of it, perhaps after a search left there.
+ */
+export function scannedBarcode(boxText: string, seen: string): string {
+  return /^\d+$/.test(seen) ? (/\d+$/.exec(boxText)?.[0] ?? seen) : boxText
+}

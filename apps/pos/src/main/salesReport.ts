@@ -1,6 +1,8 @@
 import { dayStart, TOP_ITEMS, type Days, type HourSales, type ItemSold, type PersonSales, type SalesReport } from "../shared/salesReport"
+import { DEFAULT_NAME } from "../shared/unlisted"
 import type { Db } from "./db"
 import { between, moneyTotals, type Scope } from "./totals"
+import { TYPED_NAME } from "./unlisted"
 
 export class SalesReportError extends Error {}
 
@@ -29,17 +31,17 @@ function hoursOf(db: Db, { where, params }: Scope): HourSales[] {
   ).all(params) as HourSales[]
 }
 
-/** Everything sold less what came back, at the bill's prices; an item that only came back isn't listed. */
+/** Everything sold less what came back, at the bill's prices; an item that only came back isn't listed. One that isn't in the shop's list is known by its barcode. */
 function itemsOf(db: Db, { where, params }: Scope): ItemSold[] {
   return db.prepare(
-    `SELECT x.product_id AS productId, p.name, SUM(x.qty) AS qty, SUM(x.qty * x.price_paise) AS paise FROM (
+    `SELECT COALESCE(p.unlisted_code, p.id) AS productId, ${TYPED_NAME} AS name, SUM(x.qty) AS qty, SUM(x.qty * x.price_paise) AS paise FROM (
        SELECT l.product_id, l.qty, l.price_paise FROM sale_lines l JOIN sales s ON s.id = l.sale_id WHERE ${where("s")}
        UNION ALL SELECT l.product_id, -rl.qty, l.price_paise FROM refund_lines rl JOIN refunds r ON r.id = rl.refund_id
          JOIN sale_lines l ON l.sale_id = r.sale_id AND l.line_no = rl.line_no WHERE ${where("r")}
        UNION ALL SELECT l.product_id, rl.qty, l.price_paise FROM refund_undos u JOIN refunds r ON r.id = u.refund_id
          JOIN refund_lines rl ON rl.refund_id = r.id JOIN sale_lines l ON l.sale_id = r.sale_id AND l.line_no = rl.line_no WHERE ${where("u")}
-     ) x JOIN products p ON p.id = x.product_id GROUP BY x.product_id HAVING SUM(x.qty) > 0 ORDER BY p.name`,
-  ).all(params) as ItemSold[]
+     ) x JOIN products p ON p.id = x.product_id GROUP BY productId HAVING SUM(x.qty) > 0 ORDER BY name`,
+  ).all({ ...params, noName: DEFAULT_NAME }) as ItemSold[]
 }
 
 /** What this counter sold over some days. */

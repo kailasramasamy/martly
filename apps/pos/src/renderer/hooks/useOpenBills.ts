@@ -1,29 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ipcErrorMessage } from "../../shared/errors"
-import type { CartLine, HeldBill, OpenBillLine, RestoredBill } from "../../shared/types"
+import type { CartLine, HeldBill, OpenBill, RestoredBill } from "../../shared/types"
+import { missedText, type MissedScan } from "../../shared/unlisted"
 import { pos } from "../lib/api"
 import type { Notice } from "./useBilling"
 
 interface Options {
   lines: CartLine[]
+  missed: MissedScan[]
   clear: () => void
-  restore: (lines: CartLine[]) => void
+  restore: (lines: CartLine[], missed: MissedScan[]) => void
   setNotice: (notice: Notice) => void
 }
 
-const toOpenLines = (lines: CartLine[]): OpenBillLine[] =>
-  lines.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, pricePaise: product.pricePaise }))
+const toOpenBill = (lines: CartLine[], missed: MissedScan[]): OpenBill => ({
+  lines: lines.map(({ product, qty }) => ({ productId: product.id, name: product.name, qty, pricePaise: product.pricePaise })),
+  missed,
+})
 
-const items = (count: number) => `${count} ${count === 1 ? "item" : "items"}`
+/** "3 items, 1 item not billed" */
+const contents = ({ itemCount, missed }: RestoredBill) => [`${itemCount} ${itemCount === 1 ? "item" : "items"}`, ...(missed.length > 0 ? [missedText(missed)] : [])].join(", ")
 const cannotRead = (what: string) => (err: unknown): Notice => ({ tone: "error", text: `${what} can't be read: ${ipcErrorMessage(err)}` })
 
 /**
  * Bills that aren't paid yet. The one on screen is saved after every change and comes back after a power
  * cut; others can be held while the next customer is served.
  */
-export function useOpenBills({ lines, clear, restore, setNotice }: Options) {
-  const { recover, bringBack, note, changes, dismissChanges } = useCurrentBill(lines, restore, setNotice)
-  const { held, loadHeld, hold, resume, isBusy } = useHeldBills({ lines, clear, bringBack, setNotice })
+export function useOpenBills({ lines, missed, clear, restore, setNotice }: Options) {
+  const { recover, bringBack, note, changes, dismissChanges } = useCurrentBill({ lines, missed, restore, setNotice })
+  const { held, loadHeld, hold, resume, isBusy } = useHeldBills({ lines, missed, clear, bringBack, setNotice })
 
   useEffect(() => {
     let current = true
@@ -50,7 +55,8 @@ function unprintedReminder(): Promise<Notice | null> {
 }
 
 /** Keeps the bill on screen safe from a power cut. */
-function useCurrentBill(lines: CartLine[], restore: Options["restore"], setNotice: Options["setNotice"]) {
+function useCurrentBill({ lines, missed, restore, setNotice }: Omit<Options, "clear">) {
+  const empty = lines.length === 0 && missed.length === 0
   /** What's different about a bill that was brought back; shown until the cashier has read it */
   const [changes, setChanges] = useState<string[]>([])
   /** The note it was held with, offered again if it goes back on hold */
@@ -60,7 +66,7 @@ function useCurrentBill(lines: CartLine[], restore: Options["restore"], setNotic
   const [saving, setSaving] = useState<"off" | "from next item" | "on">("off")
 
   const bringBack = useCallback((bill: RestoredBill) => {
-    restore(bill.lines)
+    restore(bill.lines, bill.missed)
     setChanges(bill.changes)
     setNote(bill.note ?? "")
   }, [restore])
@@ -71,7 +77,7 @@ function useCurrentBill(lines: CartLine[], restore: Options["restore"], setNotic
       setSaving("on")
       if (!bill) return null
       bringBack(bill)
-      return bill.itemCount > 0 ? { tone: "info", text: `Unfinished bill restored (${items(bill.itemCount)}). Check it wasn't already paid.` } : null
+      return bill.itemCount > 0 || bill.missed.length > 0 ? { tone: "info", text: `Unfinished bill restored (${contents(bill)}). Check it wasn't already paid.` } : null
     }
     return pos.loadCurrentBill().then(read, (err) => {
       if (isCurrent()) setSaving("from next item")
@@ -82,12 +88,11 @@ function useCurrentBill(lines: CartLine[], restore: Options["restore"], setNotic
   useEffect(() => {
     // until the changes are read the saved bill keeps its old prices, so another power cut shows them again
     if (saving === "off" || changes.length > 0) return
-    if (saving === "from next item") return lines.length > 0 ? setSaving("on") : undefined
+    if (saving === "from next item") return empty ? undefined : setSaving("on")
     const fail = (err: unknown) => setNotice({ tone: "error", text: `A power cut would lose this bill, it can't be saved: ${ipcErrorMessage(err)}` })
-    void pos.saveCurrentBill(toOpenLines(lines)).catch(fail)
-  }, [lines, saving, changes, setNotice])
+    void pos.saveCurrentBill(toOpenBill(lines, missed)).catch(fail)
+  }, [lines, missed, empty, saving, changes, setNotice])
 
-  const empty = lines.length === 0
   useEffect(() => {
     if (empty) setNote("")
   }, [empty])
@@ -99,7 +104,7 @@ interface HeldOptions extends Omit<Options, "restore"> {
   bringBack: (bill: RestoredBill) => void
 }
 
-function useHeldBills({ lines, clear, bringBack, setNotice }: HeldOptions) {
+function useHeldBills({ lines, missed, clear, bringBack, setNotice }: HeldOptions) {
   const [held, setHeld] = useState<HeldBill[]>([])
   const running = useRef<Promise<void> | null>(null)
   const loadHeld = useCallback((): Promise<Notice | null> => pos.listHeldBills().then((bills) => {
@@ -122,17 +127,17 @@ function useHeldBills({ lines, clear, bringBack, setNotice }: HeldOptions) {
     return running.current
   }
   const hold = (note: string) => once(async () => {
-    await pos.holdBill(toOpenLines(lines), note)
+    await pos.holdBill(toOpenBill(lines, missed), note)
     clear()
     return { tone: "info", text: "Bill on hold. Press F4 to bring it back." }
   })
   const resume = (id: string) => once(async () => {
-    const bill = await pos.resumeHeldBill(id, toOpenLines(lines))
+    const bill = await pos.resumeHeldBill(id, toOpenBill(lines, missed))
     if (!bill) return { tone: "error", text: "That bill is no longer on hold" }
     // together, so the empty screen in between is never saved over the bill that came back
     clear()
     bringBack(bill)
-    return { tone: "info", text: `Held bill is back (${items(bill.itemCount)})${lines.length > 0 ? ". The other one is on hold." : ""}` }
+    return { tone: "info", text: `Held bill is back (${contents(bill)})${lines.length + missed.length > 0 ? ". The other one is on hold." : ""}` }
   })
   return { held, loadHeld, hold, resume, isBusy: () => running.current !== null }
 }

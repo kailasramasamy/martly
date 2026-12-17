@@ -30,28 +30,31 @@ export function useCounterKeys({ billing, dialog, setDialog, onPay, onHold, onHe
   useHotkeys({
     F1: () => idle && setDialog({ kind: "help" }),
     F2: () => idle && scanRef.current?.focus(),
-    F3: () => idle && billing.lines.length > 0 && onHold(),
+    F3: () => idle && !billing.isEmpty && onHold(),
     F4: () => idle && onHeld(),
     F5: () => idle && setDialog({ kind: "items" }),
     F6: () => idle && setDialog({ kind: "cash" }),
     F7: () => idle && onSwitch(),
     F8: () => idle && setDialog({ kind: "bills" }),
-    F9: () => idle && billing.lines.length > 0 && setDialog({ kind: "clear" }),
+    F9: () => idle && !billing.isEmpty && setDialog({ kind: "clear" }),
     F10: () => idle && billing.reprint(),
     F11: () => idle && onSettings(),
-    F12: () => idle && billing.totals.itemCount > 0 && onPay(),
+    F12: () => idle && !billing.isEmpty && onPay(),
   })
   useCartKeys(scanRef, {
     enabled: idle,
     highlighted: billing.highlighted,
-    count: billing.lines.length,
+    count: billing.rowCount,
     onAction: (action: CartKeyAction) => {
-      const line = billing.highlightedLine
+      const { highlightedLine: line, highlightedMissed: missed } = billing
+      const takesLast = action.type === "qty" && action.delta < 0 && (line ?? missed)?.qty === 1
       if (action.type === "move") billing.highlight(action.index)
       else if (action.type === "resetHighlight") billing.resetHighlight()
-      else if (!line) return
       // taking the last one off is a removal, so it asks first like Delete does
-      else if (action.type === "remove" || (action.type === "qty" && action.delta < 0 && line.qty === 1)) setDialog({ kind: "remove", line })
+      else if (missed && (action.type === "remove" || takesLast)) setDialog({ kind: "removeMissed", barcode: missed.barcode })
+      else if (missed && action.type === "qty") billing.changeMissed(missed.barcode, action.delta)
+      else if (!line) return
+      else if (action.type === "remove" || takesLast) setDialog({ kind: "remove", line })
       else if (action.type === "qty") billing.changeQty(line.product.id, action.delta)
       else setDialog({ kind: "zoom", product: line.product })
     },

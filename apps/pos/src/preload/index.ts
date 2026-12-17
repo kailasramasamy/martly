@@ -4,13 +4,15 @@ import type { PosApi } from "../shared/types"
 
 const api: PosApi = {
   findByBarcode: (barcode) => ipcRenderer.invoke(IPC.findByBarcode, barcode),
+  addUnlisted: (input, pin) => ipcRenderer.invoke(IPC.addUnlisted, input, pin),
+  listUnlisted: () => ipcRenderer.invoke(IPC.listUnlisted),
   saveSale: (input) => ipcRenderer.invoke(IPC.saveSale, input),
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   saveSettings: (settings) => ipcRenderer.invoke(IPC.saveSettings, settings),
   print: (bytes, saleId) => ipcRenderer.invoke(IPC.print, bytes, saleId),
-  saveCurrentBill: (lines) => ipcRenderer.invoke(IPC.saveCurrentBill, lines),
+  saveCurrentBill: (bill) => ipcRenderer.invoke(IPC.saveCurrentBill, bill),
   loadCurrentBill: () => ipcRenderer.invoke(IPC.loadCurrentBill),
-  holdBill: (lines, note) => ipcRenderer.invoke(IPC.holdBill, lines, note),
+  holdBill: (bill, note) => ipcRenderer.invoke(IPC.holdBill, bill, note),
   listHeldBills: () => ipcRenderer.invoke(IPC.listHeldBills),
   resumeHeldBill: (id, onScreen) => ipcRenderer.invoke(IPC.resumeHeldBill, id, onScreen),
   approveMoney: (request, pin) => ipcRenderer.invoke(IPC.approveMoney, request, pin),
