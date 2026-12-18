@@ -9,11 +9,11 @@ import { DepartmentBar } from "./department-bar"
 export const useTowns = () => useLoaderData({ from: "__root__" }).towns
 
 /** Header with the shopper's store, the store's departments (Home has its own tiles), the page, and the footer */
-export function ShopLayout({ store, q, departments = true, children }: { store: WebShopStore | null; q?: string; departments?: boolean; children: ReactNode }) {
+export function ShopLayout({ store, q, departments = true, search = true, children }: { store: WebShopStore | null; q?: string; departments?: boolean; search?: boolean; children: ReactNode }) {
   const towns = useTowns()
   return (
     <>
-      <SiteHeader store={store} towns={towns} q={q} />
+      <SiteHeader store={store} towns={towns} q={q} search={search} />
       {store && departments && <DepartmentBar />}
       <main className="pb-24">{children}</main>
       <SiteFooter towns={towns} />

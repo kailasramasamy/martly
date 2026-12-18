@@ -6,11 +6,19 @@ import { Icon } from "./icons"
 
 type Status = { tone: "info" | "warn"; text: string } | null
 
+interface SwitchOptions {
+  /** What to say when location is refused: the picker lists towns, the chooser only the town's stores */
+  locationOff?: string
+  /** Stay on the page when the store found can't deliver, so the shopper reads why before the page changes */
+  holdPickupOnly?: boolean
+}
+
 /** Reprices the page from a new store, as the app's store switch does */
-export function useSwitchStore(close: () => void, onChosen: () => void) {
+export function useSwitchStore(close: () => void, onChosen: () => void, options: SwitchOptions = {}) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<Status>(null)
+  const [pickupOnly, setPickupOnly] = useState<string | null>(null)
 
   const pick = async (data: Parameters<typeof chooseStore>[0]["data"]) => {
     setBusy(true)
@@ -18,8 +26,13 @@ export function useSwitchStore(close: () => void, onChosen: () => void) {
     setBusy(false)
     if (!result) return setStatus({ tone: "warn", text: "Couldn't change the store. Try again." })
     onChosen()
+    const warning = { tone: "warn" as const, text: `No store delivers to you yet. Showing ${result.name}, where you can pick up.` }
+    if (result.deliversToYou === false && options.holdPickupOnly) {
+      setStatus(warning)
+      return setPickupOnly(result.name)
+    }
     await router.invalidate()
-    if (result.deliversToYou === false) setStatus({ tone: "warn", text: `No store delivers to you yet. Showing ${result.name}, where you can pick up.` })
+    if (result.deliversToYou === false) setStatus(warning)
     else close()
   }
 
@@ -28,11 +41,11 @@ export function useSwitchStore(close: () => void, onChosen: () => void) {
     setStatus({ tone: "info", text: "Finding stores near you…" })
     navigator.geolocation.getCurrentPosition(
       (pos) => pick({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => setStatus({ tone: "warn", text: "Location is off. Pick your town below." }),
+      () => setStatus({ tone: "warn", text: options.locationOff ?? "Location is off. Pick your town below." }),
       { timeout: 10_000 },
     )
   }
-  return { busy, status, pick, locate }
+  return { busy, status, pick, locate, pickupOnly, proceed: () => router.invalidate() }
 }
 
 function TownStores({ town, current, onPick, disabled }: { town: WebTown; current: string | undefined; onPick: (id: string) => void; disabled: boolean }) {
